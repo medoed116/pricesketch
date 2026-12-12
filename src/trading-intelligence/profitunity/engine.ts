@@ -1,8 +1,10 @@
 import { alligator, fractals, williamsOscillators } from '../../chart/williams';
 import { closedPrefix, epsilon, identity, nonnegative, positiveInteger, validateInput } from '../smc/contracts';
 import type { EventTime, SmcInput } from '../smc/contracts';
-export const profitunityFamilies = ['divergent', 'wise', 'fractals', 'ao', 'ac', 'zones', 'dimensions'] as const;
-export type ProfitunityFamily = typeof profitunityFamilies[number];
+import { profileFeatures, profitunityFamilies, profitunityProfiles, supports } from './profiles';
+import type { ProfitunityFamily, ProfitunityProfile } from './profiles';
+export { profitunityFamilies, defaultProfile } from './profiles';
+export type { ProfitunityFamily, ProfitunityProfile } from './profiles';
 export type Side = 'bullish' | 'bearish';
 export type Colour = 'green' | 'red' | 'neutral';
 export interface GatorLine {
@@ -10,6 +12,11 @@ export interface GatorLine {
     shift: number;
 }
 export interface ProfitunityOptions {
+    profile?: ProfitunityProfile;
+    balanceLookback?: number | null;
+    zoneLimit?: 6 | 8 | null;
+    requireFractalContext?: boolean;
+    firstBreakTicks?: number;
     features?: readonly ProfitunityFamily[];
     gator?: {
         jaw: GatorLine;
@@ -29,10 +36,15 @@ export interface ProfitunityOptions {
 export function profitunityParameters(supplied: ProfitunityOptions = {}, tickSize = 1) {
     if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied) || !Number.isFinite(tickSize) || tickSize <= 0)
         throw new RangeError('Invalid Profitunity context');
-    const requested = supplied.features ?? [...profitunityFamilies];
+    const profile = supplied.profile ?? 'tc2004';
+    if (!profitunityProfiles.includes(profile))
+        throw new RangeError('Invalid Profitunity profile');
+    const requested = supplied.features ?? [...profileFeatures[profile]].filter(k => k !== 'balance');
     if (!Array.isArray(requested) || !Array.from(requested).every(k => profitunityFamilies.includes(k)) || new Set(requested).size !== requested.length)
         throw new RangeError('Invalid Profitunity features');
-    const features = profitunityFamilies.filter(k => requested.includes(k));
+    const features = profitunityFamilies.filter(k => (requested as readonly string[]).includes(k));
+    if (features.some(f => !supports(profile, f)))
+        throw new RangeError('Feature belongs to a different Profitunity edition');
     const line = (x: GatorLine) => {
         positiveInteger(x.period);
         if (!Number.isSafeInteger(x.shift) || x.shift < 0)
@@ -56,7 +68,23 @@ export function profitunityParameters(supplied: ProfitunityOptions = {}, tickSiz
         positiveInteger(setupMaxAge);
     nonnegative(breakTicks);
     nonnegative(breakTicks * tickSize);
-    return { features, gator: normalizedGator, requireGator: bool('requireGator', true), requireOppositeAo: bool('requireOppositeAo', false), requireSquat: bool('requireSquat', false), minLipsDistanceTicks, filterFractalTeeth: bool('filterFractalTeeth', true), excludeGapBreaks: bool('excludeGapBreaks', true), breakTicks, strictSequence: bool('strictSequence', true), setupMaxAge };
+    const firstBreakTicks = supplied.firstBreakTicks ?? 0, balanceLookback = supplied.balanceLookback ?? null;
+    const zoneLimit = supplied.zoneLimit === undefined ? 6 : supplied.zoneLimit;
+    nonnegative(firstBreakTicks);
+    nonnegative(firstBreakTicks * tickSize);
+    if (balanceLookback !== null)
+        positiveInteger(balanceLookback);
+    if (zoneLimit !== null && zoneLimit !== 6 && zoneLimit !== 8)
+        throw new RangeError('Zone limit: 6, 8 or experimental null');
+    if (profile !== 'ntd1998' && balanceLookback !== null)
+        throw new RangeError('Balance Line belongs to NTD1998');
+    if (features.includes('balance') && balanceLookback === null)
+        throw new RangeError('Задайте глубину поиска Balance Line; источник не определяет default');
+    if (profile !== 'profitunity2021' && (minLipsDistanceTicks !== null || supplied.requireSquat === true))
+        throw new RangeError('Distance/Squat filter belongs to Profitunity2021');
+    if (profile !== 'tc2004' && firstBreakTicks !== 0)
+        throw new RangeError('First wise man belongs to TC2004');
+    return { profile, firstBreakTicks, balanceLookback, zoneLimit, requireFractalContext: bool('requireFractalContext', profile === 'ntd1998'), features, gator: normalizedGator, requireGator: bool('requireGator', true), requireOppositeAo: bool('requireOppositeAo', false), requireSquat: bool('requireSquat', false), minLipsDistanceTicks, filterFractalTeeth: bool('filterFractalTeeth', true), excludeGapBreaks: bool('excludeGapBreaks', true), breakTicks, strictSequence: bool('strictSequence', true), setupMaxAge };
 }
 export interface ProfitunityObservation extends EventTime {
     time: number;
@@ -68,9 +96,16 @@ export interface ProfitunityObservation extends EventTime {
     aoColour: Colour;
     acColour: Colour;
     zone: Colour;
+    zoneReady: boolean;
     mfi?: number;
     squat?: boolean;
-    balanceLineEntry: 'unverified';
+    profile: ProfitunityProfile;
+    balanceLineEntry: 'not-applicable' | 'requires-lookback' | 'experimental-mql5-closed-bar';
+    fractalContext?: {
+        id: string;
+        index: number;
+        direction: Side;
+    };
     fractalHigh?: {
         id: string;
         index: number;
@@ -84,7 +119,7 @@ export interface ProfitunityObservation extends EventTime {
         confirmationIndex: number;
     };
 }
-export type ProfitunitySignalKind = 'divergent' | 'wise-1' | 'wise-2' | 'wise-3' | 'fractal-break' | 'ao-zero' | 'ao-saucer' | 'ao-twin' | 'ac' | 'zone';
+export type ProfitunitySignalKind = 'divergent' | 'wise-1' | 'wise-1-break' | 'wise-1-cancelled' | 'wise-1-ambiguous' | 'wise-2' | 'wise-3' | 'fractal-break' | 'ao-zero' | 'ao-saucer' | 'ao-twin' | 'ac' | 'zone' | 'balance-break';
 export interface ProfitunitySignal extends EventTime {
     id: string;
     kind: ProfitunitySignalKind;
@@ -94,11 +129,18 @@ export interface ProfitunitySignal extends EventTime {
     sourceIndex: number;
     sourceTime: number;
     comparisonIndex?: number;
-    evidence: 'secondary-reconstruction' | 'platform-definition' | 'project-observation';
+    profile: ProfitunityProfile;
+    stage: 'setup' | 'trigger' | 'observation';
+    evidence: 'experimental-secondary-reconstruction' | 'experimental-mql5-reconstruction' | 'platform-definition' | 'project-observation';
+    contextFractalId?: string;
+    referenceIndices?: number[];
+    decisionZone?: Colour;
+    decisionTeeth?: number;
     observation: ProfitunityObservation;
     lipsDistance?: number;
     lipsDistanceTicks?: number;
     firstId?: string;
+    firstConfirmationId?: string;
     secondId?: string;
     fractalId?: string;
     fractalConfirmationIndex?: number;
@@ -115,7 +157,7 @@ interface Level {
 export function profitunity(input: SmcInput, supplied: ProfitunityOptions = {}) {
     validateInput(input);
     const parameters = profitunityParameters(supplied, input.tickSize), prefix = closedPrefix(input), bars = input.bars.slice(0, prefix.length);
-    const config = { schema: 'profitunity-research-v1', tickSize: input.tickSize, ...parameters }, key = (suffix: string) => identity(input, config, suffix);
+    const config = { schema: 'profitunity-research-v2', tickSize: input.tickSize, ...parameters }, key = (suffix: string) => identity(input, config, suffix);
     const maps = {} as Record<'jaw' | 'teeth' | 'lips', Map<number, number>>;
     for (const name of ['jaw', 'teeth', 'lips'] as const)
         maps[name] = new Map(alligator(bars, parameters.gator[name].period, parameters.gator[name].shift).map(p => [Number(p.time), p.value]));
@@ -135,8 +177,16 @@ export function profitunity(input: SmcInput, supplied: ProfitunityOptions = {}) 
     let upper: Level | undefined, lower: Level | undefined;
     let setup: {
         first: ProfitunitySignal;
+        confirmed?: ProfitunitySignal;
         second?: ProfitunitySignal;
     } | undefined;
+    let fractalContext: {
+        id: string;
+        index: number;
+        direction: Side;
+    } | undefined;
+    let zoneGreen = 0, zoneRed = 0;
+    const consumedBalances = new Set<string>();
     let acBuyEmitted = false, acSellEmitted = false;
     let aoGreen = 0, aoRed = 0, acGreen = 0, acRed = 0, negativeTrough: {
         index: number;
@@ -159,23 +209,46 @@ export function profitunity(input: SmcInput, supplied: ProfitunityOptions = {}) 
         if (mfi !== undefined && !Number.isFinite(mfi))
             throw new RangeError('Non-finite BW MFI');
         const squat = mfi === undefined || prev?.mfi === undefined ? undefined : mfi < prev.mfi && bar.volume > prior.volume;
-        const observation: ProfitunityObservation = { index: i, time: bar.time, confirmedAt: bar.closeTime, availableAt: prefix.arrivals[i], jaw, teeth, lips, ao: a, ac: c, aoColour, acColour, zone, mfi, squat, balanceLineEntry: 'unverified' };
+        const observation: ProfitunityObservation = { index: i, time: bar.time, confirmedAt: bar.closeTime, availableAt: prefix.arrivals[i], jaw, teeth, lips, ao: a, ac: c, aoColour, acColour, zone, zoneReady: a !== undefined && c !== undefined && prev?.ao !== undefined && prev?.ac !== undefined, mfi, squat, profile: parameters.profile, balanceLineEntry: parameters.profile !== 'ntd1998' ? 'not-applicable' : parameters.balanceLookback === null ? 'requires-lookback' : 'experimental-mql5-closed-bar', fractalContext };
         observations.push(observation);
         aoGreen = aoColour === 'green' ? aoGreen + 1 : 0;
         aoRed = aoColour === 'red' ? aoRed + 1 : 0;
         acGreen = acColour === 'green' ? acGreen + 1 : 0;
         acRed = acColour === 'red' ? acRed + 1 : 0;
+        zoneGreen = zone === 'green' ? zoneGreen + 1 : 0;
+        zoneRed = zone === 'red' ? zoneRed + 1 : 0;
         if (acColour !== 'green')
             acBuyEmitted = false;
         if (acColour !== 'red')
             acSellEmitted = false;
         const emit = (kind: ProfitunitySignalKind, direction: Side, sourceIndex = i, links: Partial<ProfitunitySignal> = {}): ProfitunitySignal => {
-            const event: ProfitunitySignal = { id: key(`${kind}/${direction}/${bar.time}/${sourceIndex}`), kind, direction, index: i, time: bar.time, price: direction === 'bullish' ? bar.low : bar.high, sourceIndex, sourceTime: bars[sourceIndex].time, confirmedAt: bar.closeTime, availableAt: prefix.arrivals[i], evidence: kind.startsWith('wise') || kind === 'divergent' ? 'secondary-reconstruction' : kind === 'zone' ? 'project-observation' : 'platform-definition', observation, ...links };
+            const event: ProfitunitySignal = { id: key(`${kind}/${direction}/${bar.time}/${sourceIndex}`), kind, direction, index: i, time: bar.time, price: direction === 'bullish' ? bar.low : bar.high, sourceIndex, sourceTime: bars[sourceIndex].time, confirmedAt: bar.closeTime, availableAt: prefix.arrivals[i], profile: parameters.profile, stage: kind === 'wise-1' || kind === 'divergent' || kind.startsWith('ao-') || kind === 'ac' || kind === 'wise-2' ? 'setup' : kind === 'wise-1-cancelled' || kind === 'wise-1-ambiguous' ? 'observation' : 'trigger', evidence: kind.startsWith('wise') || kind === 'divergent' ? 'experimental-secondary-reconstruction' : kind === 'zone' || kind === 'balance-break' ? 'experimental-mql5-reconstruction' : 'platform-definition', observation, ...links };
             signals.push(event);
             return event;
         };
         if (setup && parameters.setupMaxAge !== null && i - setup.first.index > parameters.setupMaxAge)
             setup = undefined;
+        // Подтверждение I проверяется только на последующих закрытых барах.
+        if (has('wise') && setup && !setup.confirmed && setup.first.index < i) {
+            const first = setup.first, source = bars[first.index], up = first.direction === 'bullish';
+            const entry = up ? source.high : source.low;
+            const distance = up ? bar.high - entry : entry - bar.low;
+            const crossed = distance > e && distance + e >= parameters.firstBreakTicks * input.tickSize;
+            const invalid = up ? bar.low < source.low - e : bar.high > source.high + e;
+            const gap = up ? bar.low > entry + e : bar.high < entry - e;
+            if (invalid) {
+                emit(crossed ? 'wise-1-ambiguous' : 'wise-1-cancelled', first.direction, first.index, { firstId: first.id });
+                setup = undefined;
+            }
+            else if (crossed) {
+                if (gap && parameters.excludeGapBreaks) {
+                    emit('wise-1-cancelled', first.direction, first.index, { firstId: first.id, gap: true, overlap: false });
+                    setup = undefined;
+                }
+                else
+                    setup.confirmed = emit('wise-1-break', first.direction, first.index, { firstId: first.id, price: entry, gap, overlap: !gap });
+            }
+        }
         const directions: Side[] = [];
         if (prior && bar.high - bar.low > e) {
             const mid = bar.low + (bar.high - bar.low) / 2;
@@ -230,15 +303,15 @@ export function profitunity(input: SmcInput, supplied: ProfitunityOptions = {}) 
             if (has('fractals'))
                 emit('fractal-break', b.direction, b.level.index, links);
             if (has('wise') && breaks.length === 1 && !divergent.some(d => d !== b.direction) && (parameters.strictSequence ? setup?.second && setup.first.direction === b.direction && setup.second.index < i : true)) {
-                emit('wise-3', b.direction, b.level.index, { ...links, firstId: setup?.first.id, secondId: setup?.second?.id });
+                emit('wise-3', b.direction, b.level.index, { ...links, firstId: setup?.first.id, firstConfirmationId: setup?.confirmed?.id, secondId: setup?.second?.id });
                 setup = undefined;
             }
         }
         if (has('wise'))
             for (const direction of ['bullish', 'bearish'] as const) {
                 const streak = direction === 'bullish' ? aoGreen : aoRed;
-                if (streak === 3 && (parameters.strictSequence ? setup && !setup.second && setup.first.direction === direction && setup.first.index < i - 2 : true)) {
-                    const second = emit('wise-2', direction, i - 2, { firstId: setup?.first.id });
+                if ((parameters.strictSequence ? streak >= 3 && setup?.confirmed && !setup.second && setup.first.direction === direction && setup.confirmed.index < i - 2 : streak === 3)) {
+                    const second = emit('wise-2', direction, i - 2, { firstId: setup?.first.id, firstConfirmationId: setup?.confirmed?.id });
                     if (setup)
                         setup.second = second;
                 }
@@ -292,8 +365,44 @@ export function profitunity(input: SmcInput, supplied: ProfitunityOptions = {}) 
                 acSellEmitted = true;
             }
         }
-        if (has('zones') && zone !== 'neutral' && zone !== prev?.zone)
-            emit('zone', zone === 'green' ? 'bullish' : 'bearish');
+        const contextAllows = (direction: Side) => !parameters.requireFractalContext || fractalContext?.direction === direction;
+        if (has('zones') && prior && zone !== 'neutral') {
+            const direction: Side = zone === 'green' ? 'bullish' : 'bearish', count = zone === 'green' ? zoneGreen : zoneRed;
+            if (count >= 2 && (parameters.zoneLimit === null || count <= parameters.zoneLimit) && (direction === 'bullish' ? bar.close > prior.close + e : bar.close < prior.close - e) && contextAllows(direction))
+                emit('zone', direction, i - 1, { contextFractalId: fractalContext?.id });
+        }
+        if (has('balance') && prior && prev.zoneReady && prev.aoColour !== 'neutral' && prev.acColour !== 'neutral' && parameters.balanceLookback !== null) {
+            // Уровень зависит от прежних биржевых баров и текущего open; фактическое получение учтено в availableAt.
+            const decisionTeeth = maps.teeth.get(parameters.gator.teeth.shift === 0 ? prior.time : bar.time), decisionZone = prev.zone;
+            if (decisionTeeth !== undefined)
+                for (const direction of ['bullish', 'bearish'] as const) {
+                    const up = direction === 'bullish';
+                    if (!contextAllows(direction) || (up ? bar.open <= decisionTeeth + e : bar.open >= decisionTeeth - e))
+                        continue;
+                    const needed = decisionZone === (up ? 'green' : 'red') ? 1 : 2;
+                    let price = bar.open;
+                    const references: number[] = [];
+                    for (let j = i - 1; j >= Math.max(0, i - parameters.balanceLookback) && references.length < needed; j--) {
+                        const value = up ? bars[j].high : bars[j].low;
+                        if (up ? value > price + e && value > decisionTeeth + e : value < price - e && value < decisionTeeth - e) {
+                            price = value;
+                            references.push(j);
+                        }
+                    }
+                    if (references.length !== needed)
+                        continue;
+                    const sourceIndex = references.at(-1)!, consumed = `${direction}/${needed}/${sourceIndex}`;
+                    const distance = up ? bar.high - price : price - bar.low;
+                    if (!consumedBalances.has(consumed) && distance > e && distance + e >= parameters.breakTicks * input.tickSize) {
+                        consumedBalances.add(consumed);
+                        emit('balance-break', direction, sourceIndex, { price, referenceIndices: references, decisionZone, decisionTeeth, contextFractalId: fractalContext?.id, overlap: true, gap: false });
+                    }
+                }
+        }
+        if (breaks.length === 1)
+            fractalContext = { id: key(`fractal-break/${breaks[0].direction}/${bar.time}/${breaks[0].level.index}`), index: i, direction: breaks[0].direction };
+        else if (breaks.length > 1)
+            fractalContext = undefined;
         // Уровни подтверждения текущего бара поступают после всех его пробоев.
         for (const f of confirmations.get(i) ?? []) {
             const level: Level = { id: key(`fractal/${f.direction}/${bars[f.index].time}`), index: f.index, price: f.price, confirmationIndex: i, qualified: teeth !== undefined && (f.direction === 'bullish' ? f.price > teeth + e : f.price < teeth - e) };
@@ -305,6 +414,11 @@ export function profitunity(input: SmcInput, supplied: ProfitunityOptions = {}) 
         observation.fractalHigh = upper;
         observation.fractalLow = lower;
     }
-    return { parameters, processedBars: bars.length, signals, observations, evidenceStatus: { booksComplete: false, wiseMen: 'secondary-reconstruction' as const, angulation: 'official-distance-concept-2021' as const,
-            distanceAnchor: 'nearest-bar-edge-project-convention' as const, balanceLineEntry: 'unverified' as const } };
+    return { parameters, processedBars: bars.length, signals, observations, evidenceStatus: {
+            profile: parameters.profile, experimental: true, booksComplete: false,
+            wiseMen: parameters.profile === 'tc2004' ? 'experimental-secondary-reconstruction' : 'not-applicable',
+            angulation: parameters.profile === 'profitunity2021' ? 'official-distance-concept-2021' : 'unverified-or-not-applicable',
+            distanceAnchor: 'nearest-bar-edge-project-convention',
+            balanceLineEntry: parameters.profile === 'ntd1998' ? 'experimental-mql5-139' : 'not-applicable'
+        } };
 }

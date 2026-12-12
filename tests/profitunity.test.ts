@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { profitunity, profitunityParameters, profitunityFamilies } from '../src/trading-intelligence/profitunity/engine';
+import { profitunity as calculate, profitunityParameters, profitunityFamilies } from '../src/trading-intelligence/profitunity/engine';
 import { calculateProfitunity, preflightProfitunity, profitunityLimits } from '../src/trading-intelligence/profitunity/transport';
 import { defaultProfitunityConfig, restoreProfitunityConfig } from '../src/chart/profitunity-settings';
 import { alligator, fractals, williamsOscillators } from '../src/chart/williams';
@@ -7,6 +7,12 @@ import { fixture, wise, wiseRows, mirror, expectedAo, expectedWise } from './fix
 import type { Row } from './fixtures/profitunity/manual';
 import type { ProfitunityOptions } from '../src/trading-intelligence/profitunity/engine';
 import type { SmcInput } from '../src/trading-intelligence/smc/contracts';
+// В старых локальных примерах явно выбираем независимый профиль и standalone NTD-условия.
+function profitunity(input: SmcInput, options: ProfitunityOptions = {}) {
+    const features = options.features ?? [];
+    const profile = options.profile ?? (features.some(f => ['ao', 'ac', 'zones', 'dimensions', 'balance'].includes(f)) ? 'ntd1998' : features.includes('divergent') ? 'profitunity2021' : 'tc2004');
+    return calculate(input, { profile, ...(profile === 'ntd1998' ? { requireFractalContext: false } : {}), ...options });
+}
 test('Manual complete OHLC: first/second/third wise men and bullish/bearish mirrors, links and times', () => {
     for (const reflected of [false, true]) {
         const source = reflected ? mirror(wise) : wise, r = profitunity(source, { features: ['wise'] });
@@ -17,10 +23,13 @@ test('Manual complete OHLC: first/second/third wise men and bullish/bearish mirr
             expect(e.availableAt).toBe((e.index + 1) * 60);
             expect(e.time).toBe(e.index * 60);
             expect(e.sourceTime).toBe(e.sourceIndex * 60);
-            expect(e.evidence).toBe('secondary-reconstruction');
+            expect(e.evidence).toBe('experimental-secondary-reconstruction');
             expect(e.observation).toBe(r.observations[e.index]);
         }
-        const [one, two, three] = r.signals;
+        const [one, confirmation, two, three] = r.signals;
+        expect(confirmation.firstId).toBe(one.id);
+        expect(two.firstConfirmationId).toBe(confirmation.id);
+        expect(three.firstConfirmationId).toBe(confirmation.id);
         expect(one.lipsDistance).toBe(4);
         expect(one.lipsDistanceTicks).toBe(40);
         expect(two.firstId).toBe(one.id);
@@ -80,10 +89,10 @@ test('Divergent Bar is not generic Reversal/Pin: body colour irrelevant, midpoin
     expect(profitunity(early, { ...p, requireGator: false }).signals.length).toBe(1);
 });
 test('Three colours need four AO values; warmup, independent vs strict sequence, expiry and repeated run', () => {
-    expect(profitunity({ ...wise, bars: wise.bars.slice(0, 43) }, { features: ['wise'] }).signals.map(s => s.kind)).toEqual(['wise-1']);
-    expect(profitunity(wise, { features: ['wise'], setupMaxAge: 3 }).signals.map(s => s.kind)).toEqual(['wise-1', 'wise-2']);
-    expect(profitunity(wise, { features: ['wise'], requireSquat: true }).signals.map(s => s.kind)).toEqual(['wise-1', 'wise-2', 'wise-3']);
-    expect(profitunity(wise, { features: ['wise'], minLipsDistanceTicks: 41 }).signals).toEqual([]);
+    expect(profitunity({ ...wise, bars: wise.bars.slice(0, 43) }, { features: ['wise'] }).signals.map(s => s.kind)).toEqual(['wise-1', 'wise-1-break']);
+    expect(profitunity(wise, { features: ['wise'], setupMaxAge: 3 }).signals.map(s => s.kind)).toEqual(['wise-1', 'wise-1-break']);
+    expect(profitunity(wise, { features: ['wise'], firstBreakTicks: 1 }).signals.map(s => s.kind)).toEqual(['wise-1', 'wise-1-break', 'wise-2', 'wise-3']);
+    expect(() => calculate(wise, { profile: 'tc2004', features: ['wise'], minLipsDistanceTicks: 41 })).toThrow();
     const noFirst = { ...wise, bars: wise.bars.map((b, i) => i === 40 ? { ...b, close: 93 } : b) };
     expect(profitunity(noFirst, { features: ['wise'] }).signals).toEqual([]);
     expect(profitunity(noFirst, { features: ['wise'], strictSequence: false }).signals.some(s => s.kind === 'wise-2')).toBe(true);
@@ -120,7 +129,7 @@ test('AO zero/saucer and AC/zone combinations use existing oscillator values and
         expect(o.acColour).toBe(s.direction === 'bullish' ? 'green' : 'red');
     }
     for (const o of r.observations) {
-        expect(o.balanceLineEntry).toBe('unverified');
+        expect(o.balanceLineEntry).toBe('requires-lookback');
         if (o.zone !== 'neutral') {
             expect(o.aoColour).toBe(o.zone);
             expect(o.acColour).toBe(o.zone);
@@ -166,7 +175,7 @@ test('Canonical parameters/ID, tick/version isolation, negative/small/large pric
         expect(profitunity(s, p).signals.map(s => [s.kind, s.index])).toEqual(expectedWise.map(s => [s.kind, s.index]));
     }
     const irregular = { ...wise, asOf: 1e7, bars: wise.bars.map((b, i) => ({ ...b, time: i * i * 100, closeTime: i * i * 100 + 30, availableAt: i * i * 100 + 30 })) };
-    expect(profitunity(irregular, p).signals.map(s => s.index)).toEqual([40, 43, 48]);
+    expect(profitunity(irregular, p).signals.map(s => s.index)).toEqual([40, 41, 44, 48]);
 });
 test('Runtime parameter/numerical validation, no arbitrary angulation threshold, empty results and old API untouched', () => {
     expect(profitunityParameters().minLipsDistanceTicks).toBeNull();

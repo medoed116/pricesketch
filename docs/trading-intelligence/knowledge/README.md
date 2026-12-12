@@ -38,3 +38,5 @@
 [Classic Price Action: определения, источники, API и причинность](classic-price-action.md)
 
 [Bill Williams / Profitunity: издания, аудит, формальные условия и ограничения](profitunity.md)
+
+[Profitunity v2: отдельные версии, Balance Line / Zones и подтверждение I](profitunity-profiles-validation.md)

@@ -2,7 +2,7 @@ import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
 import { isHidden, onLayerChange } from '../drawings/visibility';
 import { smcChartInput } from './smc-view';
-import { profitunityFamilies, profitunityParameters } from '../trading-intelligence/profitunity/engine';
+import { profitunityFamilies, profitunityParameters, defaultProfile } from '../trading-intelligence/profitunity/engine';
 import type { ProfitunityFamily, ProfitunitySignal } from '../trading-intelligence/profitunity/engine';
 import { preflightProfitunity, profitunityLimits } from '../trading-intelligence/profitunity/transport';
 import type { ProfitunityEntry, ProfitunityJob, ProfitunityResponse } from '../trading-intelligence/profitunity/transport';
@@ -39,7 +39,7 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
             if (!state.config.enabled)
                 continue;
             try {
-                const options = profitunityParameters({ ...state.config.options, features: [family] }, tick || 1);
+                const options = profitunityParameters({ profile: defaultProfile(family), ...state.config.options, features: [family] }, tick || 1);
                 jobs.push({ family, options, observations: family === 'dimensions' || state.config.showAlligator });
             }
             catch (error) {
@@ -60,6 +60,7 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
             status(`Отказ: лимит ${profitunityLimits.bars} свечей; уменьшите историю`);
             return;
         }
+        const stateProfile = (family: ProfitunityFamily) => jobs.find(j => j.family === family)!.options.profile!;
         const requestId = generation;
         try {
             const input = smcChartInput(data, symbol, frame, tick, revision, Date.now() / 1000);
@@ -95,10 +96,10 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
                     const s = states.get(entry.family)!;
                     if (entry.family === 'dimensions') {
                         const last = entry.observations.at(-1), format = (n: number | undefined) => n === undefined ? 'прогрев' : n.toFixed(3);
-                        s.status.textContent = last ? `Fractals ${last.fractalHigh ? '↑' : ''}${last.fractalLow ? '↓' : ''} · AO ${format(last.ao)} · AC ${format(last.ac)} · зона ${last.zone} · Teeth ${format(last.teeth)}; вход Balance Line не подтверждён` : 'Недостаточно данных';
+                        s.status.textContent = last ? `Fractals ${last.fractalHigh ? '↑' : ''}${last.fractalLow ? '↓' : ''} · AO ${format(last.ao)} · AC ${format(last.ac)} · зона ${last.zoneReady ? last.zone : 'прогрев'} · Teeth ${format(last.teeth)}; Balance Line ${last.balanceLineEntry}` : 'Недостаточно данных';
                     }
                     else
-                        s.status.textContent = `${entry.signals.length} событий · ${['wise', 'divergent'].includes(entry.family) ? 'реконструкция' : 'платформенные условия'} · последний бар исключён`;
+                        s.status.textContent = `${entry.signals.length} событий · ${'эксперимент · ' + (stateProfile(entry.family))} · последний бар исключён`;
                 }
                 stop();
                 refresh();
@@ -158,7 +159,7 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
                                     g.save();
                                     g.fillStyle = config[signal.direction];
                                     g.strokeStyle = config[signal.direction];
-                                    if (config.showAngulation && signal.lipsDistance !== undefined && signal.observation.lips !== undefined) {
+                                    if (config.showAngulation && signal.profile === 'profitunity2021' && signal.lipsDistance !== undefined && signal.observation.lips !== undefined) {
                                         const edge = series.priceToCoordinate(up ? data[signal.index].high : data[signal.index].low), lip = series.priceToCoordinate(signal.observation.lips);
                                         if (edge !== null && lip !== null) {
                                             g.setLineDash([2, 3]);
@@ -178,7 +179,7 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
                                         g.fill();
                                     }
                                     if (config.labels && offset < 3) {
-                                        const short: Record<ProfitunitySignal['kind'], string> = { 'divergent': 'BDB*', 'wise-1': 'I*', 'wise-2': 'II*', 'wise-3': 'III*', 'fractal-break': 'Fr', 'ao-zero': 'AO0', 'ao-saucer': 'AO∪', 'ao-twin': 'AO2', 'ac': 'AC', 'zone': 'Zone' };
+                                        const short: Record<ProfitunitySignal['kind'], string> = { 'divergent': 'BDB*', 'wise-1': 'I setup*', 'wise-1-break': up ? 'I↑*' : 'I↓*', 'wise-1-cancelled': 'I×*', 'wise-1-ambiguous': 'I?*', 'wise-2': 'II*', 'wise-3': 'III*', 'fractal-break': 'Fr', 'ao-zero': 'AO0', 'ao-saucer': 'AO∪', 'ao-twin': 'AO2', 'ac': 'AC', 'zone': 'Zone*', 'balance-break': 'BL*' };
                                         g.font = '10px system-ui';
                                         g.fillText(short[signal.kind], Math.max(2, Math.min(x + radius + 2, size.width - 55)), yy + 3);
                                     }
@@ -221,7 +222,7 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
         dialog.querySelector<HTMLButtonElement>('.method-open')!.onclick = () => {
             try {
                 const next = read();
-                profitunityParameters({ ...next.options, features: [family] }, tick || 1);
+                profitunityParameters({ profile: defaultProfile(family), ...next.options, features: [family] }, tick || 1);
                 state.config = next;
                 save();
                 dialog.close();

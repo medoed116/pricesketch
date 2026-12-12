@@ -4,11 +4,11 @@ description: Исследование, расчёты и аудит Bill William
 ---
 # Bill Williams / Profitunity
 
-Применять совместно с pricesketch-trading-intelligence. Сначала читать `docs/trading-intelligence/knowledge/profitunity.md` и `profitunity-validation.md` от корня репозитория.
+Применять совместно с pricesketch-trading-intelligence. Сначала читать `docs/trading-intelligence/knowledge/profitunity.md` и `profitunity-profiles-validation.md` от корня репозитория.
 
 1. Различать Trading Chaos1, New Trading Dimensions, Trading Chaos2 и последующие изменения курса Profitunity. Оглавление не доказывает условий модели. При изменении статуса источников записывать реально изученные страницы/издание/дату.
-2. Не выдавать вторичную реконструкцию трёх мудрецов за подтверждённый текст книги. Полные главы недоступны, Balance Line entry и исходная угловая модель остаются unverified. Не включать их скрытно.
-3. Bullish/Bearish Divergent Bar не общий Price Action Reversal Bar/Pin Bar. First/Second/Third Wise Men не Five Magic Bullets. Пять технических измерений NTD не произвольная смесь правил разных книг.
+2. Не выдавать вторичную реконструкцию трёх мудрецов за подтверждённый текст книги. Полные главы и исходная угловая модель недоступны. Balance Line/зоны MQL5/139 — явная экспериментальная closed-OHLC адаптация; не авторская эквивалентность. Глубина поиска без default, не подставлять10 из примера.
+3. Bullish/Bearish Divergent Bar не общий Price Action Reversal Bar/Pin Bar. First/Second/Third Wise Men не Five Magic Bullets. Появление I — setup, пробой сигнальной свечи — отдельное последующее событие. Не разрешать условия одного профиля внутри другого. Пять технических измерений NTD не произвольная смесь правил разных книг.
 4. Переиспользовать действующие Alligator/AO/AC/Fractals. Alligator вычисляется на медиане и сдвигается вправо; видимое значение i получено из i−shift. Для fractal хранить anchor/confirmation отдельно. Закрытые префиксы, cumulative availability и версии обязательны.
 5. Angulation2021 — измеренное расстояние до Lips, без выдуманного численного порога. Не называть экранный угол математической авторской ангуляцией TC2. Порог владельца — настройка, не авторское число.
 6. Подтверждать ручные OHLC, зеркала, прогрев, цвета/равенства, сочетания, gaps, префиксы и асимметрию доступности. Не считать исполненной заявку по OHLC-сигналу и не предполагать порядок двух пробоев внутри бара.
