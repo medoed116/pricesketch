@@ -36,3 +36,5 @@
 [Multi-Timeframe Engine и валидация этапа10](smc-ict/multi-timeframe-validation.md)
 
 [Classic Price Action: определения, источники, API и причинность](classic-price-action.md)
+
+[Bill Williams / Profitunity: издания, аудит, формальные условия и ограничения](profitunity.md)

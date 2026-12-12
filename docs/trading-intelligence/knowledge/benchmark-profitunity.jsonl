@@ -1,0 +1,2 @@
+{"size":500,"coreMs":16.984108,"signals":348,"observations":500,"adapterMs":59.93001699999999,"transportOk":true,"transportedSignals":348,"scope":"cloud batch timing; not Worker RTT, retained RAM, phone or author equivalence"}
+{"size":5000,"coreMs":51.318157,"signals":3468,"observations":5000,"adapterMs":176.53639100000004,"transportOk":false,"refusal":"RangeError: Profitunity: превышен бюджет результата; уменьшите историю или число семейств","scope":"cloud batch timing; not Worker RTT, retained RAM, phone or author equivalence"}

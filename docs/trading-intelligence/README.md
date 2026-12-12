@@ -26,3 +26,5 @@ Update these documents when source code or data publication behavior changes. Ke
 [Multi-Timeframe Engine](knowledge/smc-ict/multi-timeframe-engine.md) · [Проверки этапа10](knowledge/smc-ict/multi-timeframe-validation.md)
 
 [Classic Price Action: определения, источники, API и причинность](knowledge/classic-price-action.md)
+
+[Bill Williams / Profitunity: издания, аудит, формальные условия и ограничения](knowledge/profitunity.md)
