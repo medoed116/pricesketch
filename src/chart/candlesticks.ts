@@ -1,5 +1,6 @@
 import { mountSmc } from './smc-integration';
 import { mountPriceAction } from './price-action-integration';
+import { mountProfitunity } from './profitunity-integration';
 import type { GerchikSetup } from './gerchik-scanner';
 import type { Level } from './level-engine';
 import { harmonicOverlay } from './harmonic-overlay';
@@ -103,6 +104,7 @@ export function mountChart(container: HTMLElement) {
   }
   const smc = mountSmc(chart, candles);
   const priceAction = mountPriceAction(chart, candles);
+  const profitunity = mountProfitunity(chart, candles);
   const indicators = mountIndicators(chart, candles, setVolume, () => priceStep(currentTicker) ?? 0);
 
   const levels: ISeriesApi<'Line'>[] = [];
@@ -211,6 +213,7 @@ export function mountChart(container: HTMLElement) {
       indicators.setData(data);
       smc.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
       priceAction.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
+      profitunity.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
       notifyMarketState();
     },
     updateTail(previous: MoexCandle[], data: MoexCandle[], start: number): void {
@@ -240,6 +243,7 @@ export function mountChart(container: HTMLElement) {
       indicators.setData(data);
       smc.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
       priceAction.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
+      profitunity.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
       notifyMarketState();
     },
     onNearStart(load: () => void): void {
