@@ -56,12 +56,12 @@ test('Ожидание D ограничено длительностью XA и 4
     const limit=Math.min(40,2.5*length);
     for(let i=0;i<=limit;i++) bars.push(bar(c+i,178.37-i*.1));
     expect(detect(bars,.01,config)[0]?.status).toBe('forming');
-    expect(detect([...bars,bar(c+limit+1,150)],.01,config)).toHaveLength(0);
+    expect(detect([...bars,bar(c+limit+1,150),bar(c+limit+2,150)],.01,config)).toHaveLength(0);
     const turn=bars.slice(0,c+8);
     for(let i=0;i<4;i++) turn.push(bar(turn.length,177.7+i*.1));
     expect(detect(turn,.01,config)).toHaveLength(0);
     const touched=bars.slice(0,c+1);
-    touched.push(bar(c+1,121.4),bar(c+2,170),bar(c+3,171));
+    touched.push(bar(c+1,160),bar(c+2,150),bar(c+3,121.4),bar(c+4,170),bar(c+5,171));
     expect(detect(touched,.01,config).find(p=>p.name==='Gartley')?.status).toBe('completed');
   }
 });
@@ -76,6 +76,6 @@ test('Gartley и Crab на одной волне дают один активн�
   const candidates=['Crab','Gartley'].map(name=>detect(bars,.01,config,p=>p.name===name)[0]);
   expect(candidates.map(p=>p.status)).toEqual(['forming','forming']);
   expect(detect(bars,.01,config).map(p=>p.name)).toEqual(['Gartley']);
-  bars.push(bar(44,candidates[1].d));
+  bars.push(bar(44,candidates[1].d),bar(45,candidates[1].d));
   expect(detect(bars,.01,config).map(p=>p.status)).toEqual(['in_prz']);
 });

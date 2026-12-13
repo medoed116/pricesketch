@@ -23,6 +23,7 @@ const green = '#36c8a5';
 const red = '#ef7083';
 
 export interface ChartMarketState {
+  dataVersion?:number;
   ticker?: Instrument['ticker'];
   timeframe: Timeframe;
   candles: MoexCandle[];
@@ -80,13 +81,16 @@ export function mountChart(container: HTMLElement) {
   let currentData: MoexCandle[] = [];
   let currentTicker: Instrument['ticker'] | undefined;
   let currentTimeframe: Timeframe = '1h';
+  let currentDataVersion:number|undefined;
   const bounceMarkers = createSeriesMarkers(candles, []);
   const zones: ISeriesApi<'Baseline'>[] = [];
   const bounceLines: ReturnType<typeof candles.createPriceLine>[] = [];
+  let elderForce:ISeriesApi<'Histogram'>|undefined;
+  const elderImpulseMarkers=createSeriesMarkers(candles,[]);
   const elderMarkers = createSeriesMarkers(candles, []);
   const marketStateListeners = new Set<(state: ChartMarketState) => void>();
   function notifyMarketState(): void {
-    const state = { ticker: currentTicker, timeframe: currentTimeframe, candles: currentData };
+    const state = { ticker: currentTicker, timeframe: currentTimeframe, candles: currentData, dataVersion:currentDataVersion };
     for (const listener of marketStateListeners) listener(state);
   }
   function setVolume(visible: boolean): void {
@@ -109,7 +113,7 @@ export function mountChart(container: HTMLElement) {
 
   const levels: ISeriesApi<'Line'>[] = [];
   return {
-    drawSetup(setup?: GerchikSetup) {
+    drawSetup(setup?: GerchikSetup,appearance={buyColor:green,sellColor:red}) {
       for (const line of bounceLines.splice(0)) candles.removePriceLine(line);
       bounceMarkers.setMarkers([]);
       for (const zone of zones.splice(0)) chart.removeSeries(zone);
@@ -117,8 +121,8 @@ export function mountChart(container: HTMLElement) {
       const long = setup.direction === 'LONG';
       const indices = [setup.bars.bsuIndex, setup.bars.bpu1Index, setup.bars.bpu2Index];
       bounceMarkers.setMarkers(indices.map((index, n) => ({
-        time: currentData[index].time as UTCTimestamp, text: (setup.strategy === 'BOUNCE' ? ['БСУ','БПУ1','БПУ2'] : ['Поджатие / База','Пробой',setup.mode === 'RETEST' ? 'Ретест' : 'Импульс'])[n],
-        position: long ? 'belowBar' : 'aboveBar', shape: 'circle', size: .5, color: long ? green : red,
+        time: currentData[index].time as UTCTimestamp, text: (setup.strategy === 'BOUNCE' ? ['БСУ','БПУ1','БПУ2'] : setup.strategy==='FALSE_BREAKOUT'?['Уровень','Ложный пробой','Подтверждено']:['Поджатие / База','Пробой',setup.mode === 'RETEST' ? 'Ретест' : 'Импульс'])[n],
+        position: long ? 'belowBar' : 'aboveBar', shape: 'circle', size: .5, color: long ? appearance.buyColor : appearance.sellColor,
       })));
       const band = (from: number, to: number, bottom: number, top: number, color: string) => {
         if (!currentData[from] || !currentData[to] || from >= to) return;
@@ -151,14 +155,14 @@ export function mountChart(container: HTMLElement) {
         if (price !== null) bounceLines.push(candles.createPriceLine({ price, title, color, lineWidth: 1 }));
       }
     },
-    drawLevels(items: Level[]) {
+    drawLevels(items: Level[],color?:string) {
       while (levels.length > items.length) chart.removeSeries(levels.pop()!);
       items.forEach((level, i) => {
         const series = levels[i] ??= chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false,
           lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null });
         const start = currentData.find(c => c.time >= level.confirmedAt);
         const end = currentData.at(-1);
-        series.applyOptions({ title: 'D1 · сила ' + level.strengthScore, lastValueVisible: true, color: level.type === 'mirror' ? '#dba85b' : level.type === 'support' ? '#469988' : '#b16977' });
+        series.applyOptions({ title: 'D1 · сила ' + level.strengthScore, lastValueVisible: true, color: color??(level.type === 'mirror' ? '#dba85b' : level.type === 'support' ? '#469988' : '#b16977') });
         series.setData(start && end ? (start === end ? [end] : [start,end]).map(c => ({ time: c.time as UTCTimestamp, value: level.price })) : []);
       });
     },
@@ -167,11 +171,16 @@ export function mountChart(container: HTMLElement) {
     alertSnapshot: drawings.alertSnapshot,
     checkAlerts: drawings.checkAlerts,
     setTapeMarket: types.setMarket,
-    setElderMarkers(markers: { time: number; side: 'buy' | 'sell'; early?: boolean }[]): void {
+    setElderAnalysis(force?:{time:number;value:number}[],impulse:{time:number;color:string}[]=[]):void {
+      if(force){if(!elderForce){elderForce=chart.addSeries(HistogramSeries,{title:'Elder Force Index',color:'#769ee8',lastValueVisible:true,priceLineVisible:false},chart.panes().length);chart.panes().at(-1)?.setStretchFactor(1);}elderForce.setData(force.map(p=>({...p,time:p.time as UTCTimestamp})));}
+      else if(elderForce){chart.removeSeries(elderForce);elderForce=undefined;}
+      elderImpulseMarkers.setMarkers(impulse.map(p=>({time:p.time as UTCTimestamp,color:p.color,position:'inBar',shape:'circle',text:'I',size:.5})));
+    },
+    setElderMarkers(markers: { time: number; side: 'buy' | 'sell'; early?: boolean }[],appearance={buyColor:green,sellColor:red}): void {
       elderMarkers.setMarkers(markers.map(marker => ({
         time: marker.time as UTCTimestamp,
         position: marker.side === 'buy' ? 'belowBar' : 'aboveBar',
-        color: marker.side === 'buy' ? green : red,
+        color: marker.side === 'buy' ? appearance.buyColor : appearance.sellColor,
         shape: marker.side === 'buy' ? 'arrowUp' : 'arrowDown',
         text: marker.early ? 'E' : marker.side === 'buy' ? 'B' : 'S',
         size: 1,
@@ -188,16 +197,17 @@ export function mountChart(container: HTMLElement) {
     },
     subscribeMarketState(listener: (state: ChartMarketState) => void): () => void {
       marketStateListeners.add(listener);
-      listener({ ticker: currentTicker, timeframe: currentTimeframe, candles: currentData });
+      listener({ ticker: currentTicker, timeframe: currentTimeframe, candles: currentData, dataVersion:currentDataVersion });
       return () => marketStateListeners.delete(listener);
     },
-    show(data: MoexCandle[], timeframe: Timeframe, prepend: number | null, ticker?: Instrument['ticker']): void {
+    show(data: MoexCandle[], timeframe: Timeframe, prepend: number | null, ticker?: Instrument['ticker'],dataVersion?:number): void {
       const scale = chart.timeScale();
       const range = prepend === null ? null : scale.getVisibleLogicalRange();
       if (prepend === null) chart.clearCrosshairPosition();
       scale.applyOptions({ timeVisible: timeframe !== 'D' && timeframe !== 'W' && timeframe !== 'M' });
       candles.setData(data.map(candleBar));
       currentData = data;
+      currentDataVersion=dataVersion;
       currentTimeframe = timeframe;
       types.setData(data);
       volume?.setData(data.map(volumeBar));
@@ -216,7 +226,7 @@ export function mountChart(container: HTMLElement) {
       profitunity.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
       notifyMarketState();
     },
-    updateTail(previous: MoexCandle[], data: MoexCandle[], start: number): void {
+    updateTail(previous: MoexCandle[], data: MoexCandle[], start: number,dataVersion=currentDataVersion): void {
       const scale = chart.timeScale();
       const range = scale.getVisibleLogicalRange();
       const removed = previous.length - start;
@@ -238,6 +248,7 @@ export function mountChart(container: HTMLElement) {
         scale.setVisibleLogicalRange({ from: (range.from + shift) as Logical, to: (range.to + shift) as Logical });
       }
       currentData = data;
+      currentDataVersion=dataVersion;
       types.updateTail(data, start, rewrite ? removed : 0);
       drawings.updateData(data);
       indicators.setData(data);

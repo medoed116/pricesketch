@@ -1,4 +1,5 @@
 import type { MoexCandle } from '../data/moex';
+import {gerchikParameters,type GerchikOptions} from './gerchik-options';
 
 export interface Level {
   id: string;
@@ -17,7 +18,8 @@ function average(values: number[], period: number) {
 }
 
 export class LevelEngine {
-  constructor(private readonly daily: readonly MoexCandle[], private readonly tick: number) {}
+  readonly parameters:GerchikOptions;
+  constructor(private readonly daily: readonly MoexCandle[], private readonly tick: number,options:Partial<GerchikOptions>={}) {this.parameters=gerchikParameters(options);}
 
   private cached?: ReturnType<LevelEngine['dailyState']>;
   private dailyState(dayStart: number) {
@@ -27,7 +29,7 @@ export class LevelEngine {
     for (const [i, bar] of bars.entries()) {
       const range = bar.high - bar.low;
       const baseline = average(ranges14, 14);
-      const tolerance = Math.max(this.tick, (baseline || range) * 0.02);
+      const tolerance = Math.max(this.tick, (baseline || range) * this.parameters.toleranceFraction);
       const confirmedAt = bars[i + 1]?.time ?? dayStart;
       const paranormal = i >= 14 && range > 2 * baseline;
       for (const zone of zones) {
@@ -55,7 +57,7 @@ export class LevelEngine {
         }
         const l = zone.level;
         l.touchesCount++;
-        if (!l.strengthScore && (paranormal || l.touchesCount >= 3)) {
+        if (!l.strengthScore && (paranormal || l.touchesCount >= this.parameters.minTouches)) {
           l.confirmedAt = confirmedAt;
           l.strengthScore = paranormal ? 2 : 1;
         }
@@ -94,7 +96,7 @@ export class LevelEngine {
     const { levels, open, atr5, atrD1 } = this.cached;
     const distance = open === undefined ? null : Math.abs(currentPrice - open);
     const passedAtrPercent = atrD1 && distance !== null ? 100 * distance / atrD1 : null;
-    return { levels, atr5, atrD1, passedAtrPercent,
+    return { levels:levels.map(l=>({...l})), atr5, atrD1, passedAtrPercent,
       remainingAtrPoints: distance !== null && atrD1 !== null ? Math.max(0, atrD1 - distance) : null,
       atrExhausted: passedAtrPercent !== null && passedAtrPercent >= 80 };
   }

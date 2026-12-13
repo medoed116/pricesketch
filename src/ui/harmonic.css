@@ -21,3 +21,12 @@ dialog.hunter-sheet {width:min(760px,96vw);max-height:82dvh;background:#232325;c
 .hunter-scroll button.outcome-profit, .hunter-scroll button.outcome-stop { border: 1px solid transparent; }
 .hunter-scroll button.outcome-profit { border-color: #d8b456; }
 .hunter-scroll button.outcome-stop { border-color: #ef7083; }
+
+/* Настройки остаются доступны на узком экране и в landscape. */
+#settings-hunter label,#gerchik-author-options label { display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;overflow-wrap:anywhere; }
+#settings-hunter input,#settings-hunter select,#gerchik-author-options input { max-width:46%;min-height:44px; }
+#settings-hunter input[type=checkbox] { min-height:20px; }
+.hunter-sheet .debug-heading { order:2; }
+.hunter-sheet[open] { display:flex;flex-direction:column;overflow:hidden; }
+.hunter-sheet button,.hunter-card button { min-height:44px; }
+.hunter-scroll { min-height:0; }

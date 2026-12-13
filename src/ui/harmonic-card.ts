@@ -30,7 +30,7 @@ export function harmonicCard(choose: (pattern: Pattern) => void) {
     if (!p) return;
     index=models.indexOf(p);
     const format=createPriceLabelFormatter(ticker);
-    summary.textContent=(p.bull?'▲ ':'▼ ')+p.name+' · '+patternStatus[p.status];
+    summary.textContent=(p.bull?'▲ ':'▼ ')+p.name+(p.experimental?' · эксперимент':'')+' · '+patternStatus[p.status];
     summary.style.color=p.bull?'#76e0c1':'#ffa4b2';
     count.textContent=(index+1)+' / '+models.length;
     prev.disabled=next.disabled=models.length<2;

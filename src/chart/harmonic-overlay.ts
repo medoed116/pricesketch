@@ -9,6 +9,7 @@ export function harmonicOverlay(chart:IChartApi, series:ISeriesApi<'Candlestick'
   let refresh: (()=>void) | undefined;
   let format = createPriceLabelFormatter();
   let ratios=true, fill=true;
+  let appearance={bullColor:'#36c8a5',bearColor:'#ef7083',targets:true};
   const scale=chart.timeScale();
   const levels = [
     {key:'d', label:'Entry', color:'#596677'},
@@ -18,7 +19,7 @@ export function harmonicOverlay(chart:IChartApi, series:ISeriesApi<'Candlestick'
   ] as const;
   const axisLabels = levels.map(level=>({
     coordinate:()=>model ? series.priceToCoordinate(model[level.key]) ?? -1000 : -1000,
-    visible:()=>Boolean(model) && !isHidden('indicators'),
+    visible:()=>Boolean(model) && !isHidden('indicators') && (level.key==='d'||appearance.targets),
     text:()=>model ? level.label+' '+format(model[level.key]) : '',
     textColor:()=>'#fff', backColor:()=>level.color,
   }));
@@ -40,7 +41,7 @@ export function harmonicOverlay(chart:IChartApi, series:ISeriesApi<'Candlestick'
         const dy=series.priceToCoordinate(p.d);
         if (dx===null || dy===null) return;
         const d={x:dx,y:dy};
-        const color=p.bull?'#36c8a5':'#ef7083';
+        const color=p.bull?appearance.bullColor:appearance.bearColor;
         function path(points: typeof vertices) {
           g.beginPath(); g.moveTo(points[0].x,points[0].y);
           for (const v of points.slice(1)) g.lineTo(v.x,v.y);
@@ -48,9 +49,9 @@ export function harmonicOverlay(chart:IChartApi, series:ISeriesApi<'Candlestick'
         g.save(); g.font='11px system-ui'; g.lineWidth=1.5; g.strokeStyle=color;
         if (fill) {
           g.fillStyle=color+'20';
-          for (const triangle of [[x,a,b],[b,c,d]]) { path(triangle); g.fill(); }
+          for (const triangle of (p.name==='AB=CD'?[[a,b,c],[b,c,d]]:[[x,a,b],[b,c,d]])) { path(triangle); g.fill(); }
         }
-        path(vertices); g.stroke(); g.setLineDash(p.touch===undefined?[4,3]:[]); path([c,d]); g.stroke();
+        path(p.name==='AB=CD'?vertices.slice(1):vertices); g.stroke(); g.setLineDash(p.touch===undefined?[4,3]:[]); path([c,d]); g.stroke();
         g.fillStyle=color;
         if (ratios) {
           g.setLineDash([2,4]);
@@ -64,8 +65,10 @@ export function harmonicOverlay(chart:IChartApi, series:ISeriesApi<'Candlestick'
         const width=Math.min(96,size.width*.25), left=dx-width/2;
         g.fillStyle=color+(p.status==='in_prz'?'60':'30'); g.fillRect(left,top,width,Math.max(2,bottom-top));
         g.fillStyle=color; g.fillText('PRZ',left+2,(top+bottom)/2-2);
-        for (const [i,v] of [...vertices,d].entries()) g.fillText('XABCD'[i],v.x+3,v.y-4);
+        for (const [i,v] of [...vertices,d].entries()) {const label=p.name==='Shark'?'OXABC'[i]:p.name==='AB=CD'?(i===0?'':' ABCD'[i]):'XABCD'[i];if(label)g.fillText(label,v.x+3,v.y-4);}
+        g.fillText(p.name+(p.experimental?' · эксперимент':''),c.x,c.y+16);
         for (const level of levels) {
+          if(level.key!=='d'&&!appearance.targets)continue;
           const y=series.priceToCoordinate(p[level.key]);
           if (y===null) continue;
           g.strokeStyle=level.color;
@@ -78,7 +81,8 @@ export function harmonicOverlay(chart:IChartApi, series:ISeriesApi<'Candlestick'
   };
   series.attachPrimitive(primitive);
   onLayerChange(()=>refresh?.());
-  return (p?:Pattern,ticker?:Instrument['ticker'],focus=false,showRatios=true,showFill=true)=>{
+  return (p?:Pattern,ticker?:Instrument['ticker'],focus=false,showRatios=true,showFill=true,style?:typeof appearance)=>{
+    if(style)appearance=style;
     model=p; ratios=showRatios; fill=showFill; format=createPriceLabelFormatter(ticker);
     if (focus && p) {
       const logical=(time:number)=>scale.timeToIndex(time as UTCTimestamp);

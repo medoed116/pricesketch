@@ -6,7 +6,7 @@ import type { MarketPage } from '../data/market';
 import type { harmonicOverlay } from '../chart/harmonic-overlay';
 import { priceStep } from '../drawings/price-labels';
 import { defaults,detect,historyLimit,rules } from '../harmonic/patterns';
-import type { Pattern } from '../harmonic/patterns';
+import type { HarmonicConfig, Model, Pattern } from '../harmonic/patterns';
 import './harmonic.css';
 
 const hunterFrames = timeframes.filter(frame => (intradaySeconds[frame] ?? Infinity) >= 3600);
@@ -21,9 +21,17 @@ export function installHunter(draw: ReturnType<typeof harmonicOverlay>,select:(i
     <label>Шаг глубины <input name="step" type="number" min="1" max="45" value="5"></label>
     <label>Допуск коэффициентов <input name="tolerance" type="number" min="0" max="0.05" step="0.01" value="0.04"></label>
     <label>Буфер SL, шагов цены <input name="bufferTicks" type="number" min="1" max="100" value="1"></label>
+    <label>SL <select name="stopBasis"><option value="prz">За PRZ (прежний проектный)</option><option value="origin">За X/O или PRZ</option></select></label>
     <label>Цели по ноге <select name="basis"><option>CD</option><option>AD</option></select></label>
     <label>Направление <select name="direction"><option>Все</option><option>Long</option><option>Short</option></select></label>
-    ${Object.keys(rules).map(name=>`<label><input name="${name}" type="checkbox" checked> ${name}</label>`).join('')}
+    ${Object.keys(rules).map((name,i)=>`<label><input name="${name}" type="checkbox" ${i<4?'checked':''}> ${name}${i>=4?' · эксперимент':''}</label><label>Допуск ${name}<input name="tol-${name}" type="number" min="0" max="0.25" step="0.001" value="0.04"></label>`).join('')}
+    <label>Shark: отдельная PRZ OX <select name="sharkAnchor"><option value="0.886">0.886</option><option value="1.13">1.13</option></select></label>
+    <label>Контекст EMA13 <select name="contextTrend"><option value="off">Без фильтра</option><option value="with">По тренду</option><option value="against">Против тренда</option></select></label>
+    <label>Близость PRZ к прежнему pivot, тиков (0=выкл.)<input name="levelDistanceTicks" type="number" min="0" value="0"></label>
+    <label>Цвет Long<input name="bullColor" type="color" value="#36c8a5"></label>
+    <label>Цвет Short<input name="bearColor" type="color" value="#ef7083"></label>
+    <label><input name="targets" type="checkbox" checked> SL и цели (проектные)</label>
+    <p>PRZ — прогноз, не сигнал разворота. Shark: OXABC; AB=CD без X. Новые шаблоны — вторичные реконструкции, не сертификация автора.</p>
     <label><input name="ratios" type="checkbox" checked> Коэффициенты</label>
     <label><input name="fill" type="checkbox" checked> Заливка</label>
     <label><input name="broken" type="checkbox" checked> Сломанные модели</label>`;
@@ -36,7 +44,7 @@ export function installHunter(draw: ReturnType<typeof harmonicOverlay>,select:(i
     const stored=JSON.parse(localStorage.getItem(key)??'{}');
     enabled.checked=stored.enabled===true;
     for (const input of controls) {
-      if (input instanceof HTMLInputElement && input.type==='checkbox') input.checked=stored[input.name]!==false;
+      if (input instanceof HTMLInputElement && input.type==='checkbox') input.checked=typeof stored[input.name]==='boolean'?stored[input.name]:input.defaultChecked;
       else if (typeof stored[input.name]==='string') {
         const initial=input.value;
         input.value=stored[input.name];
@@ -82,7 +90,7 @@ export function installHunter(draw: ReturnType<typeof harmonicOverlay>,select:(i
     const stamp=page.dataVersion+'/'+page.updatedAt+'/'+page.candles.at(-1)?.time;
     let result=cache.get(k);
     if (result?.stamp!==stamp) {
-      const config={...defaults};
+      const config:HarmonicConfig={...defaults,stopBasis:values.get('stopBasis')!.value==='origin'?'origin':'prz',contextTrend:values.get('contextTrend')!.value as HarmonicConfig['contextTrend'],levelDistanceTicks:Number(values.get('levelDistanceTicks')!.value),modelTolerance:Object.fromEntries(Object.keys(rules).map(name=>[name,Number(values.get(`tol-${name}`)!.value)])) as Partial<Record<Model,number>>,sharkAnchor:Number(values.get('sharkAnchor')!.value)===1.13?1.13:.886};
       for (const field of ['minDepth','maxDepth','step','bufferTicks','tolerance'] as const) config[field]=Number(values.get(field)!.value);
       config.basis=values.get('basis')!.value==='AD'?'AD':'CD';
       result={stamp,models:detect(page.candles.slice(-500),priceStep(i.ticker)!,config,visible)};
@@ -102,7 +110,7 @@ export function installHunter(draw: ReturnType<typeof harmonicOverlay>,select:(i
     const selection=pending?.key===mkKey(i,f)?pending:undefined;
     const p=selection ? models.find(m=>m.id===selection.id) : undefined;
     card(models.filter(m=>m===p || m.status==='forming' || m.status==='in_prz'),p,i.ticker);
-    draw(p,i.ticker,Boolean(selection?.focus),checked('ratios'),checked('fill'));
+    draw(p,i.ticker,Boolean(selection?.focus),checked('ratios'),checked('fill'),{bullColor:values.get('bullColor')!.value,bearColor:values.get('bearColor')!.value,targets:checked('targets')});
     if (selection && p) selection.focus=false;
   }
   let recentHistory = new Set<Pattern>();

@@ -26,9 +26,9 @@ export function installGerchikHistory(chart: ReturnType<typeof mountChart>) {
       return;
     }
     const trades = GerchikLevelScanner(state.candles,engine,tick);
-    summary.textContent = (['BOUNCE','BREAKOUT'] as const).map(type=>{
+    summary.textContent = (['BOUNCE','BREAKOUT','FALSE_BREAKOUT'] as const).map(type=>{
       const s = summarize(trades,type);
-      return (type === 'BOUNCE' ? 'Отбои' : 'Пробои') + ': '+s.count+' закрытых · WinRate '+s.winRate.toFixed(1)+'% · средний R:R '+s.meanRR.toFixed(2)+' · '+s.resultR.toFixed(2)+'R';
+      return (type === 'BOUNCE' ? 'Отбои' : type==='FALSE_BREAKOUT'?'Ложные пробои':'Пробои') + ': '+s.count+' закрытых · WinRate '+s.winRate.toFixed(1)+'% · средний R:R '+s.meanRR.toFixed(2)+' · '+s.resultR.toFixed(2)+'R';
     }).join('\n') + '\nНезависимые сетапы без комиссий. При TP/SL на одной свече учитывается SL. Вход после подтверждения при касании Entry в течение 3 баров.';
     if (!trades.length) list.textContent = 'На загруженном участке сетапов нет.';
     for (const trade of trades.slice(-60).reverse()) {
@@ -41,7 +41,7 @@ export function installGerchikHistory(chart: ReturnType<typeof mountChart>) {
         setup.strategy,setup.direction,setup.rejectionReason ?? trade.outcome,'R:R '+setup.riskRewardRatio?.toFixed(2)].join(' · ');
       const captured = state;
       row.onclick = () => {
-        chart.drawSetup(setup);
+        chart.drawSetup(setup,engine!.parameters);
         chart.focusCandle(captured.candles[setup.bars.bpu2Index].time);
         dialog.close();
       };
