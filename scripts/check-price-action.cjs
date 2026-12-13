@@ -28,7 +28,7 @@ const assert = require('node:assert/strict');
     await page.locator('[data-price-action=inside] >label input').uncheck();
     await page.evaluate(() => window.paTest.large()); const before = workers;
     await page.locator('[data-price-action=inside] >label input').check();
-    assert((await page.locator('[data-price-action=inside] >output').textContent()).startsWith('Отказ:')); assert.equal(workers, before);
+    await page.waitForFunction(()=>{const t=document.querySelector('[data-price-action=inside] >output').textContent;return t.includes('форм')&&t.includes('Анализ 500 из');});assert.equal(workers,before+1);
     await page.locator('[data-price-action=inside] >label input').uncheck();
     assert.deepEqual(errors, []);
     const ui = await browser.newPage();
@@ -57,6 +57,6 @@ const assert = require('node:assert/strict');
     assert.equal(await ui.evaluate(k => JSON.parse(localStorage.getItem(k)).bullish, key), '#123456');
     await ui.reload(); await ui.waitForSelector('[data-price-action=inside]', { state: 'attached' });
     assert.equal(await ui.evaluate(k => JSON.parse(localStorage.getItem(k)).bullish, key), '#123456');
-    console.log(JSON.stringify({ verification, results, mobileChecks, lazyWorkers: true, staleSwitch: true, limitBeforeWorker: true, persistence: true, errors }));
+    console.log(JSON.stringify({ verification, results, mobileChecks, lazyWorkers: true, staleSwitch: true, boundedCalculationWindow: true, persistence: true, errors }));
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

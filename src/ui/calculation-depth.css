@@ -1,0 +1,12 @@
+.calculation-depth {margin:6px 0;padding:4px 8px;border:1px solid #414145;border-radius:8px;color:#bbbcc6;font-size:12px;min-width:0}
+.calculation-depth summary {min-height:44px;display:list-item;align-content:center;cursor:pointer}
+.calculation-depth label {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.calculation-depth input {width:100px;min-width:0;max-width:48%;min-height:44px;font:inherit;font-size:16px;background:#17191f;color:inherit;border:1px solid #555;border-radius:6px;padding:6px}
+.calculation-depth button {min-height:44px;max-width:100%;padding:6px 12px;font:inherit;background:#30323b;color:#eee;border:1px solid #555;border-radius:6px}
+.calculation-depth a {display:block;min-height:44px;align-content:center;color:#8ccddd}
+.calculation-depth p,.calculation-depth output {display:block;line-height:1.5;overflow-wrap:anywhere}
+.calculation-range {display:block;padding:4px 8px;color:#adbbc9;font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.analysis-window-badge {position:absolute;left:8px;bottom:32px;z-index:8;max-width:calc(100% - 16px);font:11px system-ui;color:#c4d1df;background:#101721dd;border:1px solid #435061;border-radius:7px;touch-action:manipulation}
+.analysis-window-badge[hidden] {display:none}
+.analysis-window-badge summary {min-height:44px;padding:8px;box-sizing:border-box;align-content:center;cursor:pointer;overflow-wrap:anywhere}
+.analysis-window-badge >div {max-height:30dvh;max-width:430px;overflow:auto;padding:0 8px;line-height:1.5;overflow-wrap:anywhere}
