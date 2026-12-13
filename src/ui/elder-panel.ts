@@ -1,12 +1,16 @@
 import type { mountChart, ChartMarketState } from '../chart/candlesticks';
 import { elderScanSignal, elderWarmupBars } from '../chart/elder-signals';
-import type { ElderOscillator, ElderSignal } from '../chart/elder-signals';
+import type { ElderContext, ElderOscillator, ElderSignal } from '../chart/elder-signals';
 import { installElderHistory } from './elder-history';
 import { instruments, intradaySeconds, timeframes } from '../data/instruments';
 import type { Instrument, Timeframe } from '../data/instruments';
 import { loadDataVersion, loadMarketPage } from '../data/market';
 import type { MoexCandle } from '../data/moex';
 import './elder-panel.css';
+import { smcChartInput } from '../chart/smc-view';
+import { priceStep } from '../drawings/price-labels';
+export const elderHigherFrames:Partial<Record<Timeframe,Timeframe>>={'1m':'5m','5m':'30m','10m':'1h','15m':'1h','30m':'3h','1h':'D','3h':'D','4h':'D',D:'W',W:'M'};
+
 
 const preferenceKey = 'pricesketch.elder.oscillator';
 const stylePreferenceKey = 'pricesketch.elder.trading-style';
@@ -25,6 +29,7 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
   document.querySelector<HTMLButtonElement>('#elder-open')!.addEventListener('click', () => {
     document.querySelector<HTMLDialogElement>('#strategies')!.close();
     dialog.showModal();
+    applyCurrent(current);
   });
 
   const dialog = document.createElement('dialog');
@@ -52,8 +57,18 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
       <button type="button" data-action="start">Запустить обход</button>
       <button type="button" data-action="stop" disabled>Остановить</button>
     </div>
+    <div class="elder-controls elder-parameters">
+      <label><input type="checkbox" data-option="showForce"> Force Index на графике</label>
+      <label><input type="checkbox" data-option="showImpulse"> HTF Impulse на свечах</label>
+      <label>Старший таймфрейм <select data-option="higherFrame"><option value="auto">Авто (явная карта)</option>${timeframes.map(f=>`<option>${f}</option>`).join('')}</select></label>
+      <label>HTF MACD <select data-option="screenRule"><option value="slope">Наклон гистограммы</option><option value="sign">Знак гистограммы (проектный)</option></select></label>
+      <label>Force Index <select data-option="forcePeriod"><option value="2">EMA2</option><option value="13">EMA13</option></select></label>
+      <label><input type="checkbox" data-option="impulseFilter"> Фильтр Impulse System (HTF)</label>
+      <label>Цвет покупки <input type="color" data-option="buyColor" value="#36c8a5"></label>
+      <label>Цвет продажи <input type="color" data-option="sellColor" value="#ef7083"></label>
+    </div>
     <p class="elder-summary" role="status">Выберите инструмент или запустите обход.</p>
-    <p class="elder-method">Старший экран: EMA 65/130 и MACD (60,130,45). Сильный сигнал требует разворота осциллятора и закрытия за экстремумом предыдущей свечи. Если на последней закрытой свече сигнала нет, показывается последнее найденное срабатывание в загруженной истории; нажмите строку, чтобы перейти к нему на графике.</p>
+    <p class="elder-method">Экспериментальная формализация Triple Screen; авторская сверка неполна. Настоящий HTF: EMA13, MACD12/26/9; без доступного старшего ряда — WAIT. Impulse: наклон EMA13 и гистограммы. Pullback и последующий пробой — разные закрытые бары. Фильтр боковика, стоп20 и TP1,5R — проектные эвристики. История загруженных данных не воспроизводит фактические задержки прошлых торгов.</p>
     <div class="elder-list"><div class="elder-list-head"><span>Инструмент · период</span><span>Сигнал</span><span>Вход · стоп</span></div><ul></ul></div>
     </section>`;
   document.body.append(dialog);
@@ -73,6 +88,29 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
   const stopButton = dialog.querySelector<HTMLButtonElement>('[data-action="stop"]')!;
   const flatFilterInput = dialog.querySelector<HTMLInputElement>('.elder-flat-filter input')!;
   const styleButtons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-style]')];
+  const settingsKey='pricesketch.elder.author-options';
+  const fields=[...dialog.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-option]')];
+  try { const saved=JSON.parse(localStorage.getItem(settingsKey)??'{}');for(const f of fields){const v=saved[f.dataset.option!];if(v!==undefined){if(f instanceof HTMLInputElement&&f.type==='checkbox')f.checked=v===true;else f.value=String(v);}}}catch{/* Сохраняем прежние значения. */}
+  const option=(name:string)=>fields.find(f=>f.dataset.option===name)!;
+  function higherFrame(frame:Timeframe):Timeframe|undefined {const selected=option('higherFrame').value;return selected==='auto'?elderHigherFrames[frame]:timeframes.indexOf(selected as Timeframe)>timeframes.indexOf(frame)?selected as Timeframe:undefined;}
+  const higher=new Map<string,MoexCandle[]>();
+  const loadTokens=new Map<string,number>();
+  const contexts=new Map<string,ElderContext>();
+  let currentLoad:AbortController|undefined;
+  function contextFor(instrument:Instrument,frame:Timeframe,candles:MoexCandle[]):ElderContext|undefined {
+    const htfFrame=higherFrame(frame),data=higher.get(instrument.ticker+'/'+frame+'/'+htfFrame);
+    contexts.delete(instrument.ticker+'/'+frame);
+    if(!htfFrame||!data)return;
+    const now=Date.now()/1000,tick=priceStep(instrument.ticker)??.01;
+    const context:ElderContext={ltf:smcChartInput(candles,instrument.ticker,frame,tick,0,now),htf:smcChartInput(data,instrument.ticker,htfFrame,tick,0,now),screenRule:option('screenRule').value==='sign'?'sign':'slope',forcePeriod:Number(option('forcePeriod').value),impulseFilter:(option('impulseFilter') as HTMLInputElement).checked};
+    contexts.set(instrument.ticker+'/'+frame,context);return context;
+  }
+  async function loadHigher(instrument:Instrument,frame:Timeframe,signal:AbortSignal,version?:number) {
+    const htf=higherFrame(frame);if(!htf)return;
+    const key=instrument.ticker+'/'+frame+'/'+htf,token=(loadTokens.get(key)??0)+1;loadTokens.set(key,token);
+    const page=await loadMarketPage(instrument,htf,0,signal,'no-cache',version);
+    if(!signal.aborted&&loadTokens.get(key)===token)higher.set(key,page.candles);
+  }
   const rows = new Map<string, ScanRow>();
   const lastSeen = new Map<string, number>();
   let current: ChartMarketState = { timeframe: '1h', candles: [] };
@@ -83,7 +121,7 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
   let audio: AudioContext | undefined;
   let titleTimer = 0;
   const originalTitle = document.title;
-  const updateHistory = installElderHistory(dialog, chart, () => oscillatorSelect.value as ElderOscillator, () => flatFilterInput.checked);
+  const updateHistory = installElderHistory(dialog, chart, () => oscillatorSelect.value as ElderOscillator, () => flatFilterInput.checked, state=>contexts.get((state.ticker??'')+'/'+state.timeframe),()=>({buyColor:option('buyColor').value,sellColor:option('sellColor').value,showForce:(option('showForce') as HTMLInputElement).checked,showImpulse:(option('showImpulse') as HTMLInputElement).checked}));
   const tabButtons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-tab]')];
   for (const button of tabButtons) button.addEventListener('click', () => {
     const tab = button.dataset.tab;
@@ -98,8 +136,8 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
   const stateKey = (ticker: string, frame: Timeframe) => `${ticker}/${frame}`;
   function displayPrice(value?: number): string { return value === undefined ? '—' : price.format(value); }
   function visibleFrames(): Timeframe[] { return styleFrames[tradingStyle]; }
-  function signalFor(candles: MoexCandle[]): Pick<ScanRow, 'signal'|'historical'|'flatFiltered'|'ready'|'warmup'> {
-    const result = elderScanSignal(candles, oscillatorSelect.value as ElderOscillator, flatFilterInput.checked);
+  function signalFor(candles: MoexCandle[], instrument?:Instrument, frame?:Timeframe): Pick<ScanRow, 'signal'|'historical'|'flatFiltered'|'ready'|'warmup'> {
+    const result = elderScanSignal(candles, oscillatorSelect.value as ElderOscillator, flatFilterInput.checked,instrument&&frame?contextFor(instrument,frame,candles):undefined);
     const { historical, flatFiltered, ready, warmup, ...signal } = result;
     return { signal, historical, flatFiltered, ready, warmup };
   }
@@ -114,7 +152,7 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
     const instrument = instruments.find(candidate => candidate.ticker === current.ticker);
     if (instrument && frames.includes(current.timeframe) && current.candles.length) {
       rows.set(stateKey(instrument.ticker, current.timeframe), {
-        instrument, timeframe: current.timeframe, candles: current.candles, ...signalFor(current.candles),
+        instrument, timeframe: current.timeframe, candles: current.candles, ...signalFor(current.candles,instrument,current.timeframe),
       });
     }
     renderRows();
@@ -139,14 +177,14 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
 
   oscillatorSelect.addEventListener('change', () => {
     try { localStorage.setItem(preferenceKey, oscillatorSelect.value); } catch { /* Выбор действует до закрытия страницы. */ }
-    for (const row of rows.values()) Object.assign(row, signalFor(row.candles));
+    for (const row of rows.values()) Object.assign(row, signalFor(row.candles,row.instrument,row.timeframe));
     renderRows();
     updateHistory(current);
   });
 
   flatFilterInput.addEventListener('change', () => {
     try { localStorage.setItem(flatPreferenceKey, String(flatFilterInput.checked)); } catch { /* Выбор действует до закрытия страницы. */ }
-    for (const row of rows.values()) Object.assign(row, signalFor(row.candles));
+    for (const row of rows.values()) Object.assign(row, signalFor(row.candles,row.instrument,row.timeframe));
     renderRows();
     updateHistory(current);
   });
@@ -176,7 +214,7 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
 
   function updateRow(instrument: Instrument, timeframe: Timeframe, candles: MoexCandle[], notify: boolean): void {
     const key = stateKey(instrument.ticker, timeframe);
-    const computed = signalFor(candles);
+    const computed = signalFor(candles,instrument,timeframe);
     const { signal } = computed;
     const seen = lastSeen.get(key);
     const row = { instrument, timeframe, candles, ...computed };
@@ -201,7 +239,7 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
       button.type = 'button';
       button.className = `elder-row elder-${row.signal.status.toLowerCase().replace(' ', '-')}`;
       const signalTime = row.historical ? new Date(row.signal.candleTime * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-      const note = row.historical ? `Срабатывание · ${signalTime}` : row.signal.status === 'WAIT' && !row.ready ? `Прогрев ${Math.max(0, row.candles.length - 1)}/${row.warmup}` : row.signal.status === 'WAIT' && row.flatFiltered ? 'Отфильтровано: боковик' : '';
+      const note = row.historical ? `Срабатывание · ${signalTime}` : row.signal.status === 'WAIT' && !row.ready ? `Нужны ≥${row.warmup} закрытых HTF; без HTF — WAIT` : row.signal.status === 'WAIT' && row.flatFiltered ? 'Отфильтровано: боковик' : '';
       button.innerHTML = `<span>${row.instrument.ticker} <small>${row.timeframe}</small></span>
         <span class="elder-row-signal"><strong>${row.signal.status}</strong>${note ? `<small>${note}</small>` : ''}</span>
         <span>${row.signal.entry === undefined ? '—' : `${displayPrice(row.signal.entry)} · ${displayPrice(row.signal.stop)}`}</span>`;
@@ -218,13 +256,20 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
 
   function applyCurrent(state: ChartMarketState): void {
     current = state;
-    updateHistory(state);
     const instrument = instruments.find(candidate => candidate.ticker === state.ticker);
+    if(instrument)contextFor(instrument,state.timeframe,state.candles);
+    updateHistory(state);
     if (instrument && visibleFrames().includes(state.timeframe) && state.candles.length) {
       updateRow(instrument, state.timeframe, state.candles, false);
       const row = rows.get(stateKey(instrument.ticker, state.timeframe));
+      updateHistory(state);
       summary.textContent = `${instrument.ticker} · ${state.timeframe} · ${row?.signal.status ?? 'WAIT'}${row?.historical ? ' · последнее срабатывание в истории' : ''}`;
     }
+    if(!instrument)return;
+    currentLoad?.abort();
+    if(!dialog.open&&badge.hidden&&!(option('showForce') as HTMLInputElement).checked&&!(option('showImpulse') as HTMLInputElement).checked&&!dialog.querySelector<HTMLInputElement>('.elder-markers input')?.checked)return;
+    const controller=currentLoad=new AbortController(),captured=state;
+    void loadHigher(instrument,state.timeframe,controller.signal).then(()=>{if(controller.signal.aborted||current!==captured)return;updateRow(instrument,state.timeframe,state.candles,false);updateHistory(state);summary.textContent=`${instrument.ticker} · ${state.timeframe} → ${higherFrame(state.timeframe)??'HTF недоступен'}`;}).catch(()=>{if(!controller.signal.aborted)summary.textContent='HTF недоступен — WAIT';});
   }
 
   async function scan(signal: AbortSignal): Promise<void> {
@@ -244,6 +289,8 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
             ? current.candles
             : (await loadMarketPage(instrument, timeframe, 0, signal, 'no-cache', version)).candles;
           if (signal.aborted) return;
+          await loadHigher(instrument,timeframe,signal,version);
+          if(signal.aborted)return;
           updateRow(instrument, timeframe, candles, true);
         } catch {
           if (signal.aborted) return;
@@ -302,8 +349,16 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
   });
   dialog.querySelector<HTMLButtonElement>('[data-action="close"]')!.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
+    currentLoad?.abort();
     if (collapseRequested) collapseRequested = false;
     else { restartRequested = false; scanController?.abort(); }
   });
+  for(const field of fields)field.addEventListener('change',()=>{
+    const saved=Object.fromEntries(fields.map(f=>[f.dataset.option,f instanceof HTMLInputElement&&f.type==='checkbox'?f.checked:f.value]));
+    try{localStorage.setItem(settingsKey,JSON.stringify(saved));}catch{/* Настройки сессии. */}
+    dialog.style.setProperty('--elder-buy',option('buyColor').value);dialog.style.setProperty('--elder-sell',option('sellColor').value);
+    for(const row of rows.values())Object.assign(row,signalFor(row.candles,row.instrument,row.timeframe));renderRows();applyCurrent(current);
+  });
+  dialog.style.setProperty('--elder-buy',option('buyColor').value);dialog.style.setProperty('--elder-sell',option('sellColor').value);
   chart.subscribeMarketState(applyCurrent);
 }

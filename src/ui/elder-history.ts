@@ -1,5 +1,5 @@
-import { elderHistory } from '../chart/elder-signals';
-import type { ElderOscillator, ElderOutcome } from '../chart/elder-signals';
+import { elderHistory,elderChartData } from '../chart/elder-signals';
+import type { ElderContext, ElderOscillator, ElderOutcome } from '../chart/elder-signals';
 import type { mountChart, ChartMarketState } from '../chart/candlesticks';
 
 const markerKey = 'pricesketch.elder.chart-markers';
@@ -10,6 +10,8 @@ export function installElderHistory(
   chart: ReturnType<typeof mountChart>,
   oscillator: () => ElderOscillator,
   filterFlat: () => boolean,
+  context: (state:ChartMarketState)=>ElderContext|undefined = ()=>undefined,
+  appearance=()=>({buyColor:'#36c8a5',sellColor:'#ef7083',showForce:false,showImpulse:false}),
 ): (state: ChartMarketState) => void {
   const panel = document.createElement('section');
   panel.className = 'elder-history';
@@ -26,17 +28,21 @@ export function installElderHistory(
   const list = panel.querySelector<HTMLUListElement>('.elder-history-list')!;
   const checkbox = panel.querySelector<HTMLInputElement>('input')!;
   try { checkbox.checked = localStorage.getItem(markerKey) === 'true'; } catch { /* Используется значение по умолчанию. */ }
+  let lastState:ChartMarketState|undefined;
   checkbox.addEventListener('change', () => {
     try { localStorage.setItem(markerKey, String(checkbox.checked)); } catch { /* Выбор действует до закрытия страницы. */ }
-    if (!checkbox.checked) chart.setElderMarkers([]);
+    if(lastState)update(lastState);
   });
 
-  return state => {
-    const result = elderHistory(state.candles, oscillator(), 30, filterFlat());
+  const update=(state:ChartMarketState) => {
+    lastState=state;
+    const style=appearance(),ctx=context(state);
+    if(style.showForce||style.showImpulse){const data=elderChartData(state.candles,ctx);chart.setElderAnalysis(style.showForce?data.force:undefined,style.showImpulse?data.impulse:[]);}else chart.setElderAnalysis();
+    const result = elderHistory(state.candles, oscillator(), 30, filterFlat(), context(state));
     const oscName = oscillator() === 'stochastic' ? 'Stochastic' : 'Force Index';
     const oscValue = result.oscillatorValue === undefined ? '—' : result.oscillatorValue.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
     const frame = state.ticker ? `${state.ticker} · ${state.timeframe}` : state.timeframe;
-    diagnostics.textContent = `${frame} · Свечей: ${state.candles.length} · Экран 1: ${result.screen1} · ${oscName}: ${oscValue}${result.ready ? '' : ` · Прогрев ${state.candles.length}/${result.warmup}`}${result.flatFiltered ? ' · Сигнал отфильтрован: боковик' : ''}`;
+    diagnostics.textContent = `${frame} · Свечей: ${state.candles.length} · Экран 1: ${result.screen1} · ${oscName}: ${oscValue}${result.ready ? '' : ` · Нужны ≥${result.warmup} закрытых HTF и доступный контекст`}${result.flatFiltered ? ' · Сигнал отфильтрован: боковик' : ''}`;
     diagnostics.classList.toggle('elder-diagnostics-filtered', result.flatFiltered);
     const tp = result.events.filter(event => event.outcome === 'tp').length;
     const sl = result.events.filter(event => event.outcome === 'sl').length;
@@ -56,8 +62,9 @@ export function installElderHistory(
       item.append(button);
       list.append(item);
     }
-    if (checkbox.checked) chart.setElderMarkers(result.events.map(event => ({
-      time: event.candleTime, side: event.side, early: event.status === 'EARLY BUY',
-    })));
+    chart.setElderMarkers((checkbox.checked?result.events:[]).map(event => ({
+      time: event.candleTime, side: event.side, early: event.status.startsWith('EARLY'),
+    })),style);
   };
+  return update;
 }

@@ -129,3 +129,17 @@
 /* Итоговые сделки получают тонкую рамку; открытые и ожидающие остаются без неё. */
 .elder-history-row.outcome-profit { outline: 1px solid #d8b456; outline-offset: -1px; border-radius: 7px; }
 .elder-history-row.outcome-stop { outline: 1px solid #ef7083; outline-offset: -1px; border-radius: 7px; }
+
+/* Заголовок/закрытие внизу, сенсорные элементы не меньше44px. */
+.elder-sheet .debug-heading { order:10; border-top:1px solid var(--border); border-bottom:0; }
+.elder-sheet button,.elder-sheet select,.elder-sheet label { min-height:44px!important; }
+.elder-sheet .debug-heading button { min-width:44px; }
+.elder-parameters { max-height:120px; overflow:auto; }
+.elder-parameters input[type=color] { width:44px; height:44px; }
+.elder-row strong,.elder-history-row strong { overflow-wrap:anywhere; }
+.elder-strong-buy strong,.elder-history-row.elder-buy strong { color:var(--elder-buy,#36c8a5); }
+.elder-strong-sell strong,.elder-history-row.elder-sell strong { color:var(--elder-sell,#ef7083); }
+.elder-scanner { overflow:auto; }
+.elder-list-head,.elder-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); }
+.elder-sheet .debug-heading { margin-inline:0; width:100%; box-sizing:border-box; padding-inline:0; }
+.elder-sheet .debug-heading >div { min-width:0; }

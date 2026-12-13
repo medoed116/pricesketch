@@ -1,12 +1,12 @@
 import { BounceStrategy } from './bounce-strategy';
 import type { BounceSetup } from './bounce-strategy';
-import { BreakoutStrategy } from './breakout-strategy';
-import type { BreakoutSetup } from './breakout-strategy';
+import { BreakoutStrategy,FalseBreakoutStrategy } from './breakout-strategy';
+import type { BreakoutSetup,FalseBreakoutSetup } from './breakout-strategy';
 import type { LevelEngine } from './level-engine';
 import type { MoexCandle } from '../data/moex';
 import { candleStart } from '../data/aggregate';
 
-export type GerchikSetup = BounceSetup | BreakoutSetup;
+export type GerchikSetup = BounceSetup | BreakoutSetup | FalseBreakoutSetup;
 export interface Trade {
   setup: GerchikSetup;
   outcome: 'TP' | 'SL' | 'OPEN' | 'PENDING';
@@ -24,7 +24,7 @@ export function GerchikLevelScanner(bars: readonly MoexCandle[], engine: LevelEn
   };
   for (let i = 0; i < bars.length - 1; i++) snapshot(i);
   for (let i = 4; i < bars.length - 1; i++) {
-    const setups: GerchikSetup[] = [...BounceStrategy(bars,i,snapshot(i),tick), ...BreakoutStrategy(bars,i,snapshot,tick)];
+    const setups: GerchikSetup[] = [...BounceStrategy(bars,i,snapshot(i),tick,engine.parameters), ...BreakoutStrategy(bars,i,snapshot,tick,engine.parameters),...FalseBreakoutStrategy(bars,i,snapshot(i),tick,engine.parameters)];
     for (const setup of setups) {
       const anchor = setup.strategy === 'BOUNCE' ? setup.bars.bpu1Index : setup.breakoutIndex;
       const key = [setup.strategy,setup.levelPrice,setup.direction,anchor,setup.strategy === 'BREAKOUT' ? setup.mode : ''].join('/');

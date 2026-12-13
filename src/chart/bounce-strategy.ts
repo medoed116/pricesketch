@@ -1,5 +1,6 @@
 import type { LevelEngine } from './level-engine';
 import type { MoexCandle } from '../data/moex';
+import {gerchikParameters,type GerchikOptions} from './gerchik-options';
 
 type Snapshot = ReturnType<LevelEngine['snapshot']>;
 export interface BounceSetup {
@@ -17,17 +18,18 @@ export interface BounceSetup {
   rejectionReason: 'CHOP' | 'APPROACH' | 'ATR' | 'NO_TARGET' | 'INSUFFICIENT_RR' | null;
 }
 
-export function BounceStrategy(bars: readonly MoexCandle[], i: number, day: Snapshot, minStop: number): BounceSetup[] {
+export function BounceStrategy(bars: readonly MoexCandle[], i: number, day: Snapshot, minStop: number,options:Partial<GerchikOptions>={}): BounceSetup[] {
+  const params=gerchikParameters(options);
   const atr = day.atrD1;
   if (!atr || i < 3 || !bars[i] || minStop > .15 * atr) return [];
-  const levels = day.levels.filter(l => !l.isBroken);
+  const levels = day.levels.filter(l => !l.isBroken&&l.confirmedAt<=bars[i].time);
   const results: BounceSetup[] = [];
   for (const level of levels) {
     const p = level.price;
     const long = level.side === 'support';
     const sign = long ? 1 : -1;
     const gap = (b: MoexCandle) => long ? b.low - p : p - b.high;
-    const stop = Math.max(.10 * atr, minStop);
+    const stop = Math.max(params.stopFraction * atr, minStop);
     const luft = .20 * stop;
     if (gap(bars[i]) < 0 || gap(bars[i]) > luft || sign * (bars[i].close - p) <= 0) continue;
     for (let j = i - 1; j >= Math.max(1, i - 2); j--) {
@@ -50,7 +52,7 @@ export function BounceStrategy(bars: readonly MoexCandle[], i: number, day: Snap
         ? (nearest <= remaining ? nearest : Math.min(remaining, .85 * atr)) : null;
       const rr = distance === null ? null : distance / Math.abs(entry-stopLoss);
       const reason = chop ? 'CHOP' : rough ? 'APPROACH' : day.atrExhausted || remaining === null ? 'ATR'
-        : rr === null ? 'NO_TARGET' : rr < 3 ? 'INSUFFICIENT_RR' : null;
+        : rr === null ? 'NO_TARGET' : rr < params.minRR ? 'INSUFFICIENT_RR' : null;
       results.push({ strategy:'BOUNCE', direction:long?'LONG':'SHORT', levelPrice:p, bars:{bsuIndex:k,bpu1Index:j,bpu2Index:i},
         entryPrice:entry, stopLoss, takeProfit:distance === null ? null : entry + sign*distance,
         luftSize:luft, riskRewardRatio:rr, atrUsedPercent:day.passedAtrPercent, valid:reason === null, rejectionReason:reason });

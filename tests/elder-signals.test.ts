@@ -1,6 +1,9 @@
 import { test, expect } from 'bun:test';
 import { elderScanSignal, elderSignal } from '../src/chart/elder-signals';
 
+import {smcChartInput} from '../src/chart/smc-view';
+function context(candles:ReturnType<typeof trendCandles>,direction=1){const now=1e8;const htf=Array.from({length:50},(_,i)=>{const close=300+direction*i*i*.1;return {time:i*18000,open:close,high:close+.1,low:close-.1,close,volume:1000};});return {ltf:smcChartInput(candles,'S','1h',.01,0,now),htf:smcChartInput(htf,'S','5h',.01,0,now)};}
+
 function trendCandles(direction: 1 | -1) {
   const candles = Array.from({ length: 260 }, (_, index) => {
     const close = 100 + index * direction * 0.15;
@@ -18,12 +21,12 @@ function trendCandles(direction: 1 | -1) {
 }
 
 test('Сигнал Элдера вычисляется по последней закрытой свече с уровнями предыдущей свечи и локальным стопом', () => {
-  const buy = elderSignal(trendCandles(1), 'force');
+  const buy = elderSignal(trendCandles(1), 'force',false,context(trendCandles(1)));
   expect(buy.status).toBe('STRONG BUY');
   expect(buy.entry).toBeGreaterThan(0);
   expect(buy.stop).toBeLessThan(buy.entry!);
 
-  const sell = elderSignal(trendCandles(-1), 'force');
+  const sell = elderSignal(trendCandles(-1), 'force',false,context(trendCandles(-1),-1));
   expect(sell.status).toBe('STRONG SELL');
   expect(sell.entry).toBeLessThan(sell.stop!);
 
@@ -37,7 +40,7 @@ test('Сканер сохраняет последнее историческо�
   const candles = trendCandles(1);
   const lastClose = candles.at(-1)!.close;
   for (let i = 0; i < 5; i++) candles.push({ time: (260 + i) * 3600, open: lastClose, high: lastClose + 0.03, low: lastClose - 0.03, close: lastClose, volume: 1000 });
-  const result = elderScanSignal(candles, 'force', false);
+  const result = elderScanSignal(candles, 'force', false,context(candles));
   expect(result.status).toBe('STRONG BUY');
   expect(result.historical).toBe(true);
   expect(result.candleTime).toBe(258 * 3600);
