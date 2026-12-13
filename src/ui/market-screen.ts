@@ -117,7 +117,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
     selection.history = history;
     displayed = selection;
     demo = false;
-    chart.show(history.candles, selection.frame, position >= 0 ? position : null, selection.instrument.ticker);
+    chart.show(history.candles, selection.frame, position >= 0 ? position : null, selection.instrument.ticker,history.dataVersion);
     legend.showInstrument(selection.instrument);
     updateQuote(selection, history);
     showFrame(selection.frame);
@@ -132,7 +132,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
       history.candles = [...current.candles.slice(0, offset), ...first.candles];
       const start = firstChangedCandle(current.candles, history.candles, offset);
       if (start < Math.max(history.candles.length, current.candles.length)) {
-        chart.updateTail(current.candles, history.candles, start);
+        chart.updateTail(current.candles, history.candles, start,history.dataVersion);
       }
       selection.history = history;
       updateQuote(selection, history);

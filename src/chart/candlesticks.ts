@@ -23,6 +23,7 @@ const green = '#36c8a5';
 const red = '#ef7083';
 
 export interface ChartMarketState {
+  dataVersion?:number;
   ticker?: Instrument['ticker'];
   timeframe: Timeframe;
   candles: MoexCandle[];
@@ -80,6 +81,7 @@ export function mountChart(container: HTMLElement) {
   let currentData: MoexCandle[] = [];
   let currentTicker: Instrument['ticker'] | undefined;
   let currentTimeframe: Timeframe = '1h';
+  let currentDataVersion:number|undefined;
   const bounceMarkers = createSeriesMarkers(candles, []);
   const zones: ISeriesApi<'Baseline'>[] = [];
   const bounceLines: ReturnType<typeof candles.createPriceLine>[] = [];
@@ -88,7 +90,7 @@ export function mountChart(container: HTMLElement) {
   const elderMarkers = createSeriesMarkers(candles, []);
   const marketStateListeners = new Set<(state: ChartMarketState) => void>();
   function notifyMarketState(): void {
-    const state = { ticker: currentTicker, timeframe: currentTimeframe, candles: currentData };
+    const state = { ticker: currentTicker, timeframe: currentTimeframe, candles: currentData, dataVersion:currentDataVersion };
     for (const listener of marketStateListeners) listener(state);
   }
   function setVolume(visible: boolean): void {
@@ -195,16 +197,17 @@ export function mountChart(container: HTMLElement) {
     },
     subscribeMarketState(listener: (state: ChartMarketState) => void): () => void {
       marketStateListeners.add(listener);
-      listener({ ticker: currentTicker, timeframe: currentTimeframe, candles: currentData });
+      listener({ ticker: currentTicker, timeframe: currentTimeframe, candles: currentData, dataVersion:currentDataVersion });
       return () => marketStateListeners.delete(listener);
     },
-    show(data: MoexCandle[], timeframe: Timeframe, prepend: number | null, ticker?: Instrument['ticker']): void {
+    show(data: MoexCandle[], timeframe: Timeframe, prepend: number | null, ticker?: Instrument['ticker'],dataVersion?:number): void {
       const scale = chart.timeScale();
       const range = prepend === null ? null : scale.getVisibleLogicalRange();
       if (prepend === null) chart.clearCrosshairPosition();
       scale.applyOptions({ timeVisible: timeframe !== 'D' && timeframe !== 'W' && timeframe !== 'M' });
       candles.setData(data.map(candleBar));
       currentData = data;
+      currentDataVersion=dataVersion;
       currentTimeframe = timeframe;
       types.setData(data);
       volume?.setData(data.map(volumeBar));
@@ -223,7 +226,7 @@ export function mountChart(container: HTMLElement) {
       profitunity.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
       notifyMarketState();
     },
-    updateTail(previous: MoexCandle[], data: MoexCandle[], start: number): void {
+    updateTail(previous: MoexCandle[], data: MoexCandle[], start: number,dataVersion=currentDataVersion): void {
       const scale = chart.timeScale();
       const range = scale.getVisibleLogicalRange();
       const removed = previous.length - start;
@@ -245,6 +248,7 @@ export function mountChart(container: HTMLElement) {
         scale.setVisibleLogicalRange({ from: (range.from + shift) as Logical, to: (range.to + shift) as Logical });
       }
       currentData = data;
+      currentDataVersion=dataVersion;
       types.updateTail(data, start, rewrite ? removed : 0);
       drawings.updateData(data);
       indicators.setData(data);

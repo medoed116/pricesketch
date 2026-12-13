@@ -37,7 +37,7 @@ export function installElderHistory(
   const update=(state:ChartMarketState) => {
     lastState=state;
     const style=appearance(),ctx=context(state);
-    if(style.showForce||style.showImpulse){const data=elderChartData(state.candles,ctx);chart.setElderAnalysis(style.showForce?data.force:undefined,style.showImpulse?data.impulse:[]);}else chart.setElderAnalysis();
+    if(ctx&&(style.showForce||style.showImpulse)){const data=elderChartData(state.candles,ctx);chart.setElderAnalysis(style.showForce?data.force:undefined,style.showImpulse?data.impulse:[]);}else chart.setElderAnalysis();
     const result = elderHistory(state.candles, oscillator(), 30, filterFlat(), context(state));
     const oscName = oscillator() === 'stochastic' ? 'Stochastic' : 'Force Index';
     const oscValue = result.oscillatorValue === undefined ? '—' : result.oscillatorValue.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
