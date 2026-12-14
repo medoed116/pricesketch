@@ -42,3 +42,7 @@
 ## Итог проверок перед PR
 
 `bun test`:598 pass,0 fail,76 файлов;25 новых адресных тестов. `bun run build` и существующий isolated smoke build (`bun x vite build --config tests/worker-smoke/vite.config.ts`) — success. Локальные markdown-ссылки проверены. Итоговый diff содержит только новое временное ядро/fixtures/benchmark и разрешённые документы контекста; существующие вычислители/Worker/UI/data/settings не затронуты. CI актуального PR HEAD проверяется отдельно в GitHub, локальный успех его не заменяет.
+
+## Подэтап16.1.1
+
+[Hardening/performance](kill-zones-hardening.md) дополняет исходную приёмку:25 прежних Kill Zones тестов и весь baseline598 сохраняются; добавлены regression/every-prefix/differential/resource/cache tests. Замороженная08d2 используется как независимая неизменённая реализация, кроме явно подтверждённых дефектов. Матрица500/1000/2000/3264/5000/50000,3 повтора, median/max, formatToParts, полные hashes и отдельный cleanup RSS/heap сохранены в новых JSONL. Исходные бенчмарки выше не переписываются.
