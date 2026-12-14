@@ -30,4 +30,3 @@ export function frozenSmcShapes(adapter: string, result: any, bars: readonly Moe
         return shape;
     }).flatMap((s: SmcShape, i: number) => adapter === 'dealing-range' ? [{ ...s, high: zones[i].eq, text: 'Discount' }, { ...s, low: zones[i].eq, text: 'Premium' }, { ...s, low: zones[i].eq, high: zones[i].eq, level:true,text: 'EQ' }, { ...s, low: zones[i].ote.low, high: zones[i].ote.high, text: 'OTE' }] : [s]);
 }
-
