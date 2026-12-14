@@ -2,6 +2,23 @@
 
 This roadmap is a proposal for staged expert-system adoption. It does not authorize production-code changes on its own.
 
+## Актуальная контрольная точка после PR129
+
+База main: `69524721cf7b5e65dfbbd9599744411618d42f45`. Этапы1–15 реализованы по принятому владельцем статусу; незакрытые критерии авторской эквивалентности сохраняются. PR76–129 объединены: номера видны в локальной shallow-истории main. PR129:573 успешных теста.
+
+Владелец подтвердил плавную **совместную** работу BPR/Liquidity/Dealing Range/Order Blocks на физическом iPhone при TF3h и глубине3264: прокрутка, масштабирование и переключение TF без субъективно заметных задержек/зависаний. Это пользовательская качественная проверка, не инструментальная сертификация FPS/RAM. [Числовые одиночные отчёты и их ограничения](chart-projection-capacity.md) сохраняются отдельно; новый отзыв не подменяет отсутствующие memory/FPS измерения.
+
+Chart Projection этих четырёх —3264, Raw Bounded —1000, default глубины —500. Существующие защитные бюджеты, персональное mobile-first назначение, разметка и приоритеты Classic Price Action/Profitunity сохраняются.
+
+## Следующие этапы16–18
+
+- **16 — расширенный ICT:**16.1 Kill Zones;16.2 SMT Divergence;16.3 Inducement;16.4 Power of Three;16.5 Silver Bullet;16.6 Unicorn Model. [Ядро16.1](knowledge/smc-ict/kill-zones-engine.md) — отдельный аудит, без production UI; авторские часы пока не подтверждены. Работа16.2 не начата и требует отдельного задания.
+- **17 — мультитаймфреймовый анализ:** использовать существующий MTF Engine; не дублировать его и не считать будущую интеграцию уже выполненной.
+- **18 — собственная аналитическая система:** только по будущей спецификации владельца, без выдуманных торговых правил.
+- [Отложенные направления](deferred.md), открытые источники/валидация и все исторические checkpoints ниже сохраняются. Регламент сохранения контекста: [workflow](development-workflow.md). Следующая проверка полноты — не позднее PR139.
+
+Ниже сохранён первоначальный план/исторический журнал. Его старые формулировки next-stage не заменяют актуальную контрольную точку выше.
+
 ## Stage 1 — Knowledge and standards
 
 - Establish the project skill, specialist references, conventions, source register, mathematical and validation standards, and preliminary inventory.
@@ -306,3 +323,7 @@ Worker слой всех9 адаптеров не означает готовн�
 ### Рабочая ёмкость Chart Projection3264
 
 [После предоставленных iPhone-отчётов](chart-projection-capacity.md) только BPR/Liquidity/Dealing Range/Order Blocks в Chart Projection получают рабочую ёмкость3264. Raw bounded1000, default500, сохранение глубины, result budgets и память/cleanup gate прежние. Сообщённые телефонные время/heartbeat не подтверждают FPS/RAM или совместную нагрузку. Персональное назначение и приоритеты Classic Price Action/Profitunity сохраняются.
+
+### Контрольная точка16.1 — вычислительное ядро для независимого аудита
+
+Ветка `codex/ict-kill-zones`, база после PR129: `69524721cf7b5e65dfbbd9599744411618d42f45`. Новое `src/trading-intelligence/time/`: IANA/DST resolver, versioned custom/experimental profiles, scheduled windows и closed-prefix observations. [Валидация](knowledge/smc-ict/kill-zones-validation.md):598 pass, build/smoke success;500/5000/50000 в отдельных процессах, JSONL. [Исследование](knowledge/smc-ict/kill-zones-sources.md) не подтверждает авторские часы/DST ICT; NY PM preset и MOEX торговая применимость остаются открытыми. PR подготавливается без слияния, production UI не подключён. Следующий шаг — независимый аудит16.1 и успешный CI актуального HEAD;16.2 только по отдельному заданию.
