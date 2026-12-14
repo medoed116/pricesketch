@@ -26,6 +26,8 @@ export class IncrementalLiquidityEngine {
     private options: LiquidityOptions = {};
     private stats?: LiquidityStats;
     constructor(input: SmcInput, options: LiquidityOptions = {}, stats?: LiquidityStats) { this.reset(input, options, stats); }
+    /** Числовые счётчики без копирования/публикации истории. */
+    get diagnosticCounts(){let geometries=0,activations=0;for(const z of this.core.result.zones){geometries+=z.geometries.length;activations+=z.activations.length;}return {zones:this.core.result.zones.length,geometries,activations,events:this.core.result.events.length};}
     get processedBars(): number { return this.cursor; }
     reset(input: SmcInput, supplied: LiquidityOptions = this.options, stats: LiquidityStats | undefined = this.stats): void {
         validateInput(input);

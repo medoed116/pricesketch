@@ -1,9 +1,19 @@
+import { stressRows, diagnosticScenarios, type DiagnosticScenario } from './stress-workload';
+import { diagnosticHeavyAdapters, type DiagnosticHeavyAdapter } from '../workers/capacity';
 import type { Adapter } from '../workers/adapters';
 import type { SmcInput } from '../smc/contracts';
 /** Только синтетические OHLC для диагностики; не источник котировок и не стратегия. */
-export function diagnosticWorkload(adapter: Adapter, count: number) {
+export function diagnosticWorkload(adapter: Adapter, count: number, scenario: DiagnosticScenario = 'ordinary') {
+    if (!diagnosticScenarios.includes(scenario))
+        throw new Error('Invalid diagnostic scenario');
     if (!Number.isSafeInteger(count) || count < 0 || count > 6011)
         throw new Error('Diagnostic input limit');
+    if (scenario !== 'ordinary') {
+        if (!diagnosticHeavyAdapters.includes(adapter as DiagnosticHeavyAdapter))
+            throw new Error('Stress scenario supports four heavy adapters');
+        const { rows, options } = stressRows(adapter as DiagnosticHeavyAdapter, count, scenario);
+        return { input: { symbol: 'DIAGNOSTIC-SYNTHETIC', timeframe: '1m', version: `diagnostic-stress-v1:${adapter}:${scenario}`, tickSize: .1, asOf: (count + 1) * 60, bars: rows.map(([open, high, low, close], i) => ({ time: i * 60, closeTime: (i + 1) * 60, availableAt: (i + 1) * 60, closed: true, volume: 100, open, high, low, close })) } satisfies SmcInput, command: { options } as any };
+    }
     const cycle = [10, 12, 8, 14, 10, 13, 14.1, 9.9, 14.2, 9, 15, 8, 16, 10, 17, 9];
     const bars = Array.from({ length: count }, (_, i) => {
         const close = 100 + cycle[i % cycle.length] + Math.sin(i * .13), open = i ? 100 + cycle[(i - 1) % cycle.length] + Math.sin((i - 1) * .13) : close - .2;

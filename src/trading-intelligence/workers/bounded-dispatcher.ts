@@ -1,3 +1,4 @@
+import {workerHistoryCapacity,validateCapacityCommand,type WorkerCapacityProfile} from './capacity';
 import { adapters, adapterLimits, contextFor, checkPayload } from './adapters';
 import type { Adapter } from './adapters';
 import { validateInput } from '../smc/contracts';
@@ -5,7 +6,7 @@ import { bindDeltaBootstrap } from '../smc/delta-session';
 import { boundedDeltaHeader } from '../smc/bounded-sync-views';
 import type { BoundedWorkerRequest, BoundedWorkerResponse } from './bounded-protocol';
 /** Pull/ACK блокирует mutations; bootstrap не вызывает snapshot/synchronize. */
-export function createBoundedWorkerDispatcher() {
+export function createBoundedWorkerDispatcher(profile:WorkerCapacityProfile='production',onPrepared?:(engine:any)=>void) {
     let engine: any, session: any, producer: any, outstanding: any, adapter: Adapter | undefined, id = '', epoch = 0, last = 0, count = 0, disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const closeSync = () => { clearTimeout(timer); timer = undefined; producer?.close(); producer = undefined; outstanding = undefined; };
@@ -31,10 +32,11 @@ export function createBoundedWorkerDispatcher() {
                 throw new Error('PROTOCOL: identity');
             const limits = adapterLimits[r.adapter], limit = (n: number, m: number) => { if (!Number.isSafeInteger(n) || n < 0 || n > m)
                 throw new Error('LIMIT: pilot capacity'); };
+            validateCapacityCommand(r.adapter,c,profile);
             last = r.requestId;
             let payload: any;
             if (fresh) {
-                limit(c.input.bars.length, limits.history);
+                limit(c.input.bars.length, workerHistoryCapacity(r.adapter,profile));
                 validateInput(c.input);
                 contextFor(r.adapter, c.input, c);
                 if (c.journalCapacity !== undefined && (!Number.isSafeInteger(c.journalCapacity) || c.journalCapacity < 1 || c.journalCapacity > 20000))
@@ -48,6 +50,7 @@ export function createBoundedWorkerDispatcher() {
                 epoch = r.epoch;
                 count = c.input.bars.length;
                 capacity = c.journalCapacity ?? 4096;
+                onPrepared?.(engine);
                 payload = start();
             }
             else if (c.kind === 'resync')
@@ -91,7 +94,7 @@ export function createBoundedWorkerDispatcher() {
                     throw new Error('PROTOCOL: bootstrap required');
                 if (c.kind === 'append') {
                     limit(c.bars.length, limits.packet);
-                    limit(count + c.bars.length, limits.history);
+                    limit(count + c.bars.length, workerHistoryCapacity(r.adapter,profile));
                     engine.append(c.bars, c.asOf);
                     count += c.bars.length;
                 }
@@ -100,7 +103,7 @@ export function createBoundedWorkerDispatcher() {
                 else if (c.kind === 'updateOpen')
                     engine.updateOpen(c.index, c.bar, c.asOf);
                 else if (c.kind === 'updateSnapshot') {
-                    limit(c.input.bars.length, limits.history);
+                    limit(c.input.bars.length, workerHistoryCapacity(r.adapter,profile));
                     engine.updateSnapshot(c.input);
                     count = c.input.bars.length;
                 }
