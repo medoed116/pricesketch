@@ -1,3 +1,4 @@
+import {projectSmcShapes} from './chart-projection';
 import { BoundedSyncLifetime } from './bounded-sync';
 import type { SyncOptions } from './bounded-sync';
 import { boundedDeltaHeader } from './bounded-sync-views';
@@ -21,6 +22,8 @@ export class IncrementalDisplacementEngine {
     private received = -Infinity;
     private options: DisplacementOptions = { ...defaultDisplacement };
     constructor(input: SmcInput, options: DisplacementOptions = defaultDisplacement) { this.reset(input, options); }
+    /** Detached геометрия для Worker; полный граф ядра не покидает engine. */
+    chartShapes() {return projectSmcShapes('displacement',this.core.result,this.bars,1);}
     get processedBars(): number { return this.cursor; }
     reset(input: SmcInput, options: DisplacementOptions = this.options): void {
         validateInput(input);

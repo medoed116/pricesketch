@@ -1,3 +1,4 @@
+import {projectSmcShapes} from './chart-projection';
 import { BoundedSyncLifetime } from './bounded-sync';
 import type { SyncOptions } from './bounded-sync';
 import { boundedDeltaHeader } from './bounded-sync-views';
@@ -28,6 +29,8 @@ export class IncrementalBprEngine {
     constructor(input: SmcInput, options: BprOptions = {}) { this.reset(input, options); }
     /** Числовые счётчики без копирования/публикации истории. */
     get diagnosticCounts(){return {sourceFvgs:this.sources.zones.length,zones:this.core.result.zones.length,events:this.core.result.events.length};}
+    /** Detached геометрия для Worker; полный граф ядра не покидает engine. */
+    chartShapes() {return projectSmcShapes('bpr',this.core.result,this.bars,1);}
     get processedBars(): number { return this.cursor; }
     get mode(): 'incremental' { return 'incremental'; }
     reset(input: SmcInput, options: BprOptions = this.options): void {

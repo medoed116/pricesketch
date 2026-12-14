@@ -1,3 +1,4 @@
+import {projectSmcShapes} from './chart-projection';
 import { BoundedSyncLifetime, SyncArrayView } from './bounded-sync';
 import type { SyncOptions } from './bounded-sync';
 import { boundedDeltaHeader } from './bounded-sync-views';
@@ -21,6 +22,8 @@ export class IncrementalPivotEngine {
     private received = -Infinity;
     private options!: PivotOptions;
     constructor(input: SmcInput, options: PivotOptions) { this.reset(input, options); }
+    /** Detached геометрия для Worker; полный граф ядра не покидает engine. */
+    chartShapes() {return projectSmcShapes('pivots',{[Symbol.iterator]:()=>function*(confirmed:any[],preliminary:any[]){yield* confirmed;yield* preliminary;}(this.confirmed,this.preliminary)},this.bars,1);}
     get processedBars(): number { return this.cursor; }
     reset(input: SmcInput, options: PivotOptions = this.options): void {
         validateInput(input);

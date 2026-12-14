@@ -1,3 +1,4 @@
+import {projectSmcShapes} from './chart-projection';
 import { BoundedSyncLifetime } from './bounded-sync';
 import type { SyncOptions } from './bounded-sync';
 import { boundedDeltaHeader } from './bounded-sync-views';
@@ -26,6 +27,8 @@ export class IncrementalOrderBlockEngine {
     constructor(input: SmcInput, options: OrderBlockOptions = {}, stats?: OrderBlockStats) { this.reset(input, options, stats); }
     /** Числовые счётчики без копирования/публикации истории. */
     get diagnosticCounts(){let blocks=0,breakers=0;for(const z of this.core.result.zones)if(z.kind==='breaker')breakers++;else blocks++;return {candidates:this.core.result.candidates.length,blocks,breakers,events:this.core.result.events.length};}
+    /** Detached геометрия для Worker; полный граф ядра не покидает engine. */
+    chartShapes() {return projectSmcShapes('order-block',this.core.result,this.bars,1);}
     get processedBars(): number { return this.cursor; }
     reset(input: SmcInput, supplied: OrderBlockOptions = this.options, stats: OrderBlockStats | undefined = this.stats): void {
         validateInput(input);

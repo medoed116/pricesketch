@@ -1,3 +1,4 @@
+import {projectSmcShapes} from './chart-projection';
 import { BoundedSyncLifetime } from './bounded-sync';
 import type { SyncOptions } from './bounded-sync';
 import { boundedDeltaHeader } from './bounded-sync-views';
@@ -22,6 +23,8 @@ export class IncrementalFvgEngine {
     private displacement?: DisplacementCore;
     private previousImpulse = false;
     constructor(input: SmcInput, minTicks = 1, impulseOptions?: DisplacementOptions) { this.reset(input, minTicks, impulseOptions); }
+    /** Detached геометрия для Worker; полный граф ядра не покидает engine. */
+    chartShapes() {return projectSmcShapes('fvg',this.core.zones,this.bars,1);}
     get processedBars(): number { return this.cursor; }
     get mode(): 'incremental' { return 'incremental'; }
     reset(input: SmcInput, minTicks = this.minTicks, impulseOptions: DisplacementOptions | null | undefined = this.impulse): void {

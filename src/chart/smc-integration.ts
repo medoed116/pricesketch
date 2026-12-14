@@ -4,11 +4,11 @@ import {smcDefaultParameters} from './smc-defaults';
 import { parameterFields } from './smc-parameter-fields';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
-import { createBoundedWorkerClient } from '../trading-intelligence/workers/bounded-client';
+import { createSmcChartWorkerClient } from '../trading-intelligence/workers/chart-client';
 import { adapterLimits, contextFor } from '../trading-intelligence/workers/adapters';
 import type { Adapter } from '../trading-intelligence/workers/adapters';
 import { isHidden, onLayerChange } from '../drawings/visibility';
-import { smcChartInput, smcShapes, smcHorizontalEnd } from './smc-view';
+import { smcChartInput, smcHorizontalEnd } from './smc-view';
 import type { SmcShape } from './smc-view';
 const names: Record<Adapter, string> = { fvg: 'FVG', ifvg: 'IFVG', bpr: 'BPR', displacement: 'ATR / Displacement', pivots: 'Swing Pivots', structure: 'Market Structure', liquidity: 'Liquidity', 'dealing-range': 'Dealing Range / OTE', 'order-block': 'Order Blocks / Breakers' };
 
@@ -28,7 +28,7 @@ export function mountSmc(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
     const states = new Map<Adapter, {
         config: Config;
         shapes: SmcShape[];
-        worker?: ReturnType<typeof createBoundedWorkerClient>;
+        worker?: ReturnType<typeof createSmcChartWorkerClient>;
         generation: number;
         status: HTMLOutputElement;
     }>();
@@ -122,9 +122,9 @@ export function mountSmc(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
         }
         busy = true;
         s.status.textContent = 'Расчёт… · '+range;
-        let worker: ReturnType<typeof createBoundedWorkerClient>;
+        let worker: ReturnType<typeof createSmcChartWorkerClient>;
         try {
-            worker = s.worker = createBoundedWorkerClient(a);
+            worker = s.worker = createSmcChartWorkerClient(a);
         }
         catch (e) {
             s.status.textContent = 'Отказ Worker: ' + calculationFailure(e);
@@ -133,12 +133,12 @@ export function mountSmc(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
             drain();
             return;
         }
-        const input = smcChartInput(window.bars, symbol, frame, tick, revision, snapshotAt), bars = window.bars;
+        const input = smcChartInput(window.bars, symbol, frame, tick, revision, snapshotAt);
         const command: any = a === 'fvg' ? { kind: 'init', input, ...s.config.parameters } : { kind: 'init', input, options: s.config.parameters };
         void worker.request(command).then(() => {
             if (generation !== s.generation || !s.config.enabled)
                 return;
-            s.shapes = smcShapes(a, worker.snapshot(), bars);
+            s.shapes = worker.shapes();
             s.status.textContent = `${s.shapes.length} объектов · ${range}`;
             publishCalculationWindow('smc-'+a,names[a],window,'Готово');
             refresh();

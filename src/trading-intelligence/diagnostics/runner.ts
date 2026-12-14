@@ -1,3 +1,5 @@
+import { createSmcChartWorkerClient, SmcChartWorkerClient } from '../workers/chart-client';
+import type { ChartMetrics } from '../workers/chart-protocol';
 import { validateDiagnosticSelection } from './selection';
 import { runAuxiliaryDiagnostics } from './auxiliary';
 import { createBoundedWorkerClient } from '../workers/bounded-client';
@@ -8,8 +10,10 @@ import { diagnosticHeavyAdapters, type DiagnosticHeavyAdapter } from '../workers
 import { diagnosticScenarios, verifiedDiagnosticLoad, type DiagnosticScenario } from './stress-workload';
 import { diagnosticWorkload } from './workload';
 const all: Adapter[] = ['fvg', 'ifvg', 'bpr', 'displacement', 'pivots', 'structure', 'liquidity', 'dealing-range', 'order-block'];
-export async function runMobileDiagnostics(selected: string, count: number, signal: AbortSignal, onRow: (r: unknown) => void, extended = false, scenario: DiagnosticScenario = 'ordinary') {
+export async function runMobileDiagnostics(selected: string, count: number, signal: AbortSignal, onRow: (r: unknown) => void, extended = false, scenario: DiagnosticScenario = 'ordinary', transport: 'bounded-v1' | 'smc-chart-v1' = 'bounded-v1') {
     validateDiagnosticSelection(selected, count, extended);
+    if (!['bounded-v1', 'smc-chart-v1'].includes(transport))
+        throw new Error('Invalid diagnostic transport');
     if (!diagnosticScenarios.includes(scenario) || scenario !== 'ordinary' && !diagnosticHeavyAdapters.includes(selected as DiagnosticHeavyAdapter))
         throw new Error('Invalid diagnostic scenario');
     if (selected === 'price-action' || selected === 'profitunity')
@@ -26,7 +30,8 @@ export async function runMobileDiagnostics(selected: string, count: number, sign
         const { input, command } = diagnosticWorkload(adapter, count + appendCount, scenario);
         if (expanded)
             input.version = `diagnostic-heavy-v1:${scenario}`;
-        const diagnostic = heavy ? createDiagnosticClient(adapter as DiagnosticHeavyAdapter, expanded) : undefined, client = diagnostic?.client ?? createBoundedWorkerClient(adapter, 15000);
+        const diagnostic = transport === 'bounded-v1' && heavy ? createDiagnosticClient(adapter as DiagnosticHeavyAdapter, expanded) : undefined, client = transport === 'smc-chart-v1' ? (expanded ? new SmcChartWorkerClient(new Worker(new URL('./chart-extended.worker.ts', import.meta.url), { type: 'module' }), adapter, 15000, 'diagnostic-heavy-v1') : createSmcChartWorkerClient(adapter)) : diagnostic?.client ?? createBoundedWorkerClient(adapter, 15000);
+        let projection: ChartMetrics | undefined, totalProjectionBytes = 0, totalTransferJsonBytes = 0;
         let row: any;
         const abort = () => client.terminate();
         signal.addEventListener('abort', abort, { once: true });
@@ -38,9 +43,14 @@ export async function runMobileDiagnostics(selected: string, count: number, sign
             const timer = setInterval(() => { const now = performance.now(); heartbeatMaxMs = Math.max(heartbeatMaxMs, now - last); last = now; ticks++; }, 4), start = performance.now(), heapBefore = heap();
             try {
                 await client.request(command);
+                if (client instanceof SmcChartWorkerClient && client.lastMetrics) {
+                    projection ??= structuredClone(client.lastMetrics);
+                    totalProjectionBytes += client.lastMetrics.utf8JsonBytes;
+                    totalTransferJsonBytes += client.lastTransferJsonBytes;
+                }
                 const rttMs = performance.now() - start;
                 await new Promise(r => setTimeout(r, 8));
-                return { rttMs, applyMs: client.lastApplyMs, heapBefore, heapAfter: heap() };
+                return { rttMs, transferJsonBytes: client instanceof SmcChartWorkerClient ? client.lastTransferJsonBytes : undefined, applyMs: client.lastApplyMs, heapBefore, heapAfter: heap() };
             }
             finally {
                 clearInterval(timer);
@@ -60,11 +70,11 @@ export async function runMobileDiagnostics(selected: string, count: number, sign
         finally {
             signal.removeEventListener('abort', abort);
             client.terminate();
-            const telemetry = diagnostic?.telemetry();
+            const telemetry = diagnostic?.telemetry() ?? (projection ? { counts: projection.counts, engineMs: projection.calculationMs } : undefined);
             const load = heavy ? verifiedDiagnosticLoad(adapter as DiagnosticHeavyAdapter, count, scenario, telemetry?.counts) : undefined;
             if (row?.status === 'ok' && load?.loadVerified === false)
                 row.status = 'invalid-workload';
-            onRow({ ...row, elapsedMs: performance.now() - started, heartbeatMaxMs: ticks ? heartbeatMaxMs : null, ticks, scenario, productionHistoryLimit: adapterLimits[adapter].history, diagnosticHistoryLimit: expanded ? 3264 : adapterLimits[adapter].history, counts: telemetry?.counts ?? null, engineMs: telemetry?.engineMs ?? null, ...load, cleanup: client.diagnostics });
+            onRow({ ...row, transport, projection, totalTransferJsonBytes: transport === 'smc-chart-v1' ? totalTransferJsonBytes : undefined, totalProjectionBytes: transport === 'smc-chart-v1' ? totalProjectionBytes : undefined, elapsedMs: performance.now() - started, heartbeatMaxMs: ticks ? heartbeatMaxMs : null, ticks, scenario, productionHistoryLimit: adapterLimits[adapter].history, diagnosticHistoryLimit: expanded ? 3264 : adapterLimits[adapter].history, counts: telemetry?.counts ?? null, engineMs: telemetry?.engineMs ?? null, ...load, cleanup: client.diagnostics });
         }
         await new Promise(r => setTimeout(r, 0));
     }

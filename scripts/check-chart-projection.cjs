@@ -1,0 +1,15 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),fs=require('fs'),assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{
+ const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ await page.goto('http://127.0.0.1:4257/pricesketch/tests/worker-smoke/index.html?chart-projection=1');await page.waitForFunction(()=>document.querySelector('#result').textContent!=='running',null,{timeout:60000});const smoke=JSON.parse(await page.locator('#result').innerText());assert.equal(smoke.status,'ok',JSON.stringify(smoke));assert.equal(smoke.rows.length,9);console.log('Real module Workers: nine adapters match frozen projection');
+ await page.goto('http://127.0.0.1:4258/pricesketch/diagnostics/');await page.selectOption('#transport','smc-chart-v1');
+ for(const adapter of ['bpr','liquidity','dealing-range','order-block'])for(const count of [2000,3264])for(const scenario of ['formations','contacts']){
+  await page.selectOption('#adapter',adapter);await page.selectOption('#size',String(count));await page.selectOption('#scenario',scenario);await page.check('#extended');await page.click('#start');await page.waitForFunction(()=>!document.querySelector('#start').disabled,null,{timeout:30000});
+  const report=JSON.parse(await page.inputValue('#report')),row=report.results[0];assert.equal(row.status,'ok',JSON.stringify(row));assert.equal(row.loadVerified,true);assert.equal(Object.values(row.cleanup).some(Boolean),false);assert(row.projection.utf8JsonBytes>0);fs.appendFileSync(process.env.DIAGNOSTICS_JSONL||'work/chart-projection-browser.jsonl',JSON.stringify({environment:'cloud Chromium; not iPhone',userAgent:report.userAgent,viewport:report.viewport,...row})+'\n');console.log(adapter,count,scenario,row.projection.shapes,row.projection.utf8JsonBytes,Math.round(row.init.rttMs));
+ }
+ // Отмена реального Worker, затем новый запуск. Никаких старых результатов после отмены.
+ await page.selectOption('#adapter','order-block');await page.selectOption('#size','3264');await page.selectOption('#scenario','contacts');await page.check('#extended');await page.click('#start');await page.click('#cancel');await page.waitForFunction(()=>!document.querySelector('#start').disabled);assert.equal(JSON.parse(await page.inputValue('#report')).results[0]?.status,'cancelled');
+ await page.selectOption('#size','65');await page.selectOption('#scenario','ordinary');await page.click('#start');await page.waitForFunction(()=>!document.querySelector('#start').disabled);assert.equal(JSON.parse(await page.inputValue('#report')).results[0]?.status,'ok');
+ for(const width of [320,430]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
+ assert.deepEqual(errors,[]);console.log('Diagnostic cancellation/recovery, cleanup and mobile widths passed');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
