@@ -1,8 +1,8 @@
 import { adapters, checkPayload, contextFor } from './adapters';
 import type { Adapter } from './adapters';
 import { validateInput } from '../smc/contracts';
-import { preflightInputLimits } from './input-preflight';
-import { workerHistoryCapacity, type WorkerCapacityProfile } from './capacity';
+import {preflightChartInputLimits,chartHistoryCapacity} from './chart-capacity';
+import { type WorkerCapacityProfile } from './capacity';
 import { validateShapes, shapeUtf8Bytes, chartMessageUtf8Bytes } from './chart-protocol';
 import type { ChartRequest, ChartResponse } from './chart-protocol';
 /** Отдельный визуальный транспорт; прежний bounded dispatcher не изменяется. */
@@ -20,7 +20,7 @@ export function createChartDispatcher(profile: WorkerCapacityProfile = 'producti
                 const fresh = c.kind === 'init' || c.kind === 'reset';
                 if (adapter && adapter !== r.adapter || (fresh ? r.epoch <= epoch || id && id !== r.engineId : r.epoch !== epoch || id !== r.engineId || !engine))
                     throw new Error('PROTOCOL: chart identity');
-                preflightInputLimits(r.adapter, c, profile);
+                preflightChartInputLimits(r.adapter, c, profile);
                 const start = performance.now();
                 if (fresh) {
                     validateInput(c.input);
@@ -41,7 +41,7 @@ export function createChartDispatcher(profile: WorkerCapacityProfile = 'producti
                     return { ...header, ok: true, payload: null };
                 }
                 else if (c.kind === 'append') {
-                    if (count + c.bars.length > workerHistoryCapacity(r.adapter, profile))
+                    if (count + c.bars.length > chartHistoryCapacity(r.adapter, profile))
                         throw new Error('LIMIT: chart history');
                     engine.append(c.bars, c.asOf);
                     count += c.bars.length;

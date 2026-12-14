@@ -1,8 +1,10 @@
 # SMC Chart Projection v1 — спецификация
 
+Актуализация ёмкости после PR128: [Chart Projection3264](chart-projection-capacity.md). Данные бенчмарков ниже сохраняют исторический контекст исходного PR; текущий chart history cap для четырёх тяжёлых adapters —3264, raw —1000.
+
 Цель: график получает только прежние SmcShape, а не bootstrap/Delta граф вычислителя. Все9 engines формируют detached формы непосредственно из собственных core collections. Snapshot, bounded sync, registry serialization, Compact History и полный clone результата в этом пути не вызываются. Математика и старый bounded API остаются неизменными.
 
-Проекция повторяет действующее отображение: все исторические версии геометрии, зоны, уровни, маркеры, состояния active/end, подписи. Цвета/opacity/active/history/labels остаются на стороне renderer и настройки не мигрируют. Параметры вычислителей передаются и нормализуются прежними contracts. Скрытое усечение запрещено: весь shape payload либо принимается атомарно, либо даётся явный отказ. Shape budgets используют прежние adapter payloadItems/characters; input history/packet и диагностический exception остаются прежними.
+Проекция повторяет действующее отображение: все исторические версии геометрии, зоны, уровни, маркеры, состояния active/end, подписи. Цвета/opacity/active/history/labels остаются на стороне renderer и настройки не мигрируют. Параметры вычислителей передаются и нормализуются прежними contracts. Скрытое усечение запрещено: весь shape payload либо принимается атомарно, либо даётся явный отказ. Shape budgets используют прежние adapter payloadItems/characters; packet и диагностический exception прежние; chart input history актуализирован отдельной политикой3264.
 
 Отдельный transport `smc-chart-v1`: один request in-flight, без очереди; requestId/engineId/epoch/context, строгие envelopes, preflight до clone/state mutation, timeout/error/cancel/terminate и stale protection. Init/reset создают новый epoch, resync повторяет текущую проекцию. Append/advance/updateOpen/updateSnapshot используют прежние incremental операции; на каждом ответе заменяется только плоский набор форм. Это не Delta API вычислений.
 
@@ -16,7 +18,7 @@
 
 `createSmcChartWorkerClient(adapter)` используется графиком лениво. Предыдущий `createBoundedWorkerClient` и bounded projection/business validators не меняются. В chart protocol нет registry/bootstrap continuity: это атомарная замена всей **геометрии**, не всего графа вычислений. Один in-flight; повторный запрос при pending отклоняется. После transport/validation fault старые формы недоступны, Worker закрывается; для восстановления создаётся новый клиент. Локальный invalid init/reset не меняет клиент. Terminate/dispose удаляют pending/timer/listeners/result/context. Смена символа/таймфрейма дополнительно защищена прежним generation UI.
 
-`shapes()` доступен только ready и копирует только плоские формы для владельца renderer. Обычный Worker не принимает диагностический override из wire. Диагностический entrypoint разрешает только прежние четыре synthetic адаптера и точные2000/3264. Input history/packet и payloadItems/characters не повышены. Лимит полного bounded-графа не заменяется лимитом геометрии: оба отдельных пути сохраняют собственные проверки.
+`shapes()` доступен только ready и копирует только плоские формы для владельца renderer. Обычный Worker не принимает диагностический override из wire. Диагностический entrypoint разрешает только прежние четыре synthetic адаптера и точные2000/3264. Raw input history, packet и payloadItems/characters не повышены; рабочий chart input history теперь3264 для четырёх adapters. Лимит полного bounded-графа не заменяется лимитом геометрии: оба отдельных пути сохраняют собственные проверки.
 
 ## Метрики
 
@@ -54,4 +56,4 @@ PLAYWRIGHT_MODULE=/path/to/playwright-core node scripts/check-chart-projection.c
 | order-block | 2000 | 285 / 352 | 20.8 / 27.8 | 53.7 / 344.8 | 11.0 / 9.0 | 18.0 / 8.8 |
 | order-block | 3264 | 466 / 576 | 33.7 / 45.2 | 60.8 / 821.1 | 16.0 / 14.4 | 7.7 / 26.1 |
 
-f/c: formations/contacts. Большой DR3264 отдаёт13044 формы, heartbeat до65.5ms в этом одиночном облачном прогоне: это сохраняемое ограничение, не основание повышать рабочие лимиты. В production остаются глубина500 по умолчанию и прежние adapter caps. Полный mobile memory/compact/chunked initial-sync gate и необходимость физических iPhone-замеров сохраняются.
+f/c: formations/contacts. Большой DR3264 отдаёт13044 формы, heartbeat до65.5ms в этом одиночном облачном прогоне: это сохраняемое ограничение, не основание повышать рабочие лимиты. На момент этих измерений действовали глубина500 по умолчанию и прежние adapter caps; новая chart capacity описана по ссылке выше. Полный mobile memory/compact/chunked initial-sync gate и необходимость физических iPhone-замеров сохраняются.

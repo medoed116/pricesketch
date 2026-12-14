@@ -100,7 +100,7 @@ for (const a of allAdapters)
             c.terminate();
         }
     }, 30000);
-test('Chart local invalid reset/init is atomic; production rejects history before clone/post', async () => {
+test('Chart local invalid reset/init is atomic; production rejects oversized history before clone/post', async () => {
     const w = workload('displacement', 40, 'ordinary'), p = new Port(), c = new SmcChartWorkerClient(p, 'displacement');
     try {
         await expect(c.request({ kind: 'init', input: w.input, options: { period: 0 } } as any)).rejects.toThrow();
@@ -121,7 +121,7 @@ test('Chart local invalid reset/init is atomic; production rejects history befor
     for (const a of ['bpr', 'liquidity', 'dealing-range', 'order-block'] as const) {
         const p = new Port(), c = new SmcChartWorkerClient(p, a);
         try {
-            const x = diagnosticWorkload(a, 2000, 'formations');
+            const x = diagnosticWorkload(a, 3265, 'formations');
             await expect(c.request({ kind: 'init', input: x.input, ...x.command } as any)).rejects.toThrow('LIMIT');
             expect(p.sent).toBe(0);
             expect(adapterLimits[a].history).toBe(1000);

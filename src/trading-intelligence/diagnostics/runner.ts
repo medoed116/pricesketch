@@ -1,3 +1,4 @@
+import {chartHistoryCapacity} from '../workers/chart-capacity';
 import { createSmcChartWorkerClient, SmcChartWorkerClient } from '../workers/chart-client';
 import type { ChartMetrics } from '../workers/chart-protocol';
 import { validateDiagnosticSelection } from './selection';
@@ -21,12 +22,13 @@ export async function runMobileDiagnostics(selected: string, count: number, sign
     for (const adapter of selected === 'all' ? all : [selected as Adapter]) {
         if (signal.aborted)
             break;
+        const productionLimit=transport==='smc-chart-v1'?chartHistoryCapacity(adapter):adapterLimits[adapter].history;
         const heavy = diagnosticHeavyAdapters.includes(adapter as DiagnosticHeavyAdapter), expanded = heavy && [2000, 3264].includes(count);
-        if (count > adapterLimits[adapter].history && !expanded) {
-            onRow({ adapter, count, status: 'refusal', reason: 'unchanged history limit', limit: adapterLimits[adapter].history });
+        if (count > productionLimit && !expanded) {
+            onRow({ adapter, count, status: 'refusal', reason: 'unchanged history limit', limit: productionLimit });
             continue;
         }
-        const appendCount = expanded ? 0 : Math.min(11, adapterLimits[adapter].history - count);
+        const appendCount = expanded ? 0 : Math.min(11, productionLimit - count);
         const { input, command } = diagnosticWorkload(adapter, count + appendCount, scenario);
         if (expanded)
             input.version = `diagnostic-heavy-v1:${scenario}`;
@@ -74,7 +76,7 @@ export async function runMobileDiagnostics(selected: string, count: number, sign
             const load = heavy ? verifiedDiagnosticLoad(adapter as DiagnosticHeavyAdapter, count, scenario, telemetry?.counts) : undefined;
             if (row?.status === 'ok' && load?.loadVerified === false)
                 row.status = 'invalid-workload';
-            onRow({ ...row, transport, projection, totalTransferJsonBytes: transport === 'smc-chart-v1' ? totalTransferJsonBytes : undefined, totalProjectionBytes: transport === 'smc-chart-v1' ? totalProjectionBytes : undefined, elapsedMs: performance.now() - started, heartbeatMaxMs: ticks ? heartbeatMaxMs : null, ticks, scenario, productionHistoryLimit: adapterLimits[adapter].history, diagnosticHistoryLimit: expanded ? 3264 : adapterLimits[adapter].history, counts: telemetry?.counts ?? null, engineMs: telemetry?.engineMs ?? null, ...load, cleanup: client.diagnostics });
+            onRow({ ...row, transport, projection, totalTransferJsonBytes: transport === 'smc-chart-v1' ? totalTransferJsonBytes : undefined, totalProjectionBytes: transport === 'smc-chart-v1' ? totalProjectionBytes : undefined, elapsedMs: performance.now() - started, heartbeatMaxMs: ticks ? heartbeatMaxMs : null, ticks, scenario, rawHistoryLimit:adapterLimits[adapter].history,productionHistoryLimit:productionLimit, diagnosticHistoryLimit: expanded ? 3264 : productionLimit, counts: telemetry?.counts ?? null, engineMs: telemetry?.engineMs ?? null, ...load, cleanup: client.diagnostics });
         }
         await new Promise(r => setTimeout(r, 0));
     }
