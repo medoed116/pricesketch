@@ -298,3 +298,7 @@ Worker слой всех9 адаптеров не означает готовн�
 ### Расширенная диагностика2000/3264
 
 [Диагностический профиль](extended-diagnostics.md) разрешает только BPR/Liquidity/Dealing Range/Order Blocks и синтетические initial sync на2000/3264. Production capacity, настройки глубины графика и все result/chunk budgets остаются прежними. Нагруженные formations/contacts проверяются по фактическим подтверждённым объектам; отказ транспорта не считается успешной публикацией. Владелец сообщил об успешном OB1000 на физическом iPhone (init65ms, heartbeat14ms); новые размеры требуют отдельных телефонных измерений. Memory/compact/chunked mobile gate, персональное назначение и приоритеты Classic Price Action/Profitunity сохраняются.
+
+### SMC Chart Projection
+
+[Визуальный Worker-путь](smc-chart-projection.md) всех9 engines отдаёт только прежние SmcShape прямо из core, без snapshot/clone/full registry передачи. Старый bounded API и его business/budget checks не ослаблены; production limits прежние. Диагностика позволяет сравнить raw bounded и chart projection;2000/3264 formations/contacts доставлены в Chromium без усечения, JSONL сохранён. Требуются физические iPhone measurements геометрии/памяти/heartbeat; mobile memory gate сохраняется. Персональное назначение, ручная разметка и приоритеты Classic Price Action/Profitunity не меняются.

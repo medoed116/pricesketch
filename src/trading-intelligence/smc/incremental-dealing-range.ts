@@ -1,3 +1,4 @@
+import {projectSmcShapes} from './chart-projection';
 import { BoundedSyncLifetime } from './bounded-sync';
 import type { SyncOptions } from './bounded-sync';
 import { dealingRangeSyncView } from './bounded-sync-views';
@@ -24,6 +25,8 @@ export class IncrementalDealingRangeEngine {
     constructor(input: SmcInput, options: DealingRangeOptions = {}) { this.reset(input, options); }
     /** Числовые счётчики без копирования/публикации истории. */
     get diagnosticCounts(){return {ranges:this.core.result.ranges.length,events:this.core.result.events.length,observations:this.core.result.observations.length};}
+    /** Detached геометрия для Worker; полный граф ядра не покидает engine. */
+    chartShapes() {return projectSmcShapes('dealing-range',this.core.result,this.bars,1);}
     get processedBars(): number { return this.cursor; }
     reset(input: SmcInput, supplied: DealingRangeOptions = this.options): void {
         validateInput(input);

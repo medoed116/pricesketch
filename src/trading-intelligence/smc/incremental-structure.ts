@@ -1,3 +1,4 @@
+import {projectSmcShapes} from './chart-projection';
 import { BoundedSyncLifetime } from './bounded-sync';
 import type { SyncOptions } from './bounded-sync';
 import { structureSyncView } from './bounded-sync-views';
@@ -25,6 +26,8 @@ export class IncrementalStructureEngine {
     private received = -Infinity;
     private options: StructureOptions | number = {};
     constructor(input: SmcInput, pivotOptions: PivotOptions, supplied: StructureOptions | number = {}) { this.reset(input, pivotOptions, supplied); }
+    /** Detached геометрия для Worker; полный граф ядра не покидает engine. */
+    chartShapes() {return projectSmcShapes('structure',this.core.result,this.bars,1);}
     get processedBars(): number { return this.cursor; }
     reset(input: SmcInput, pivotOptions: PivotOptions = this.pivotOptions, supplied: StructureOptions | number = this.options): void {
         validateInput(input);
