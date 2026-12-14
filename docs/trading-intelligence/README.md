@@ -34,3 +34,5 @@ Update these documents when source code or data publication behavior changes. Ke
 [Авторские стратегии: аудит, источники и формальные соглашения](author-strategies/audit.md) · [Валидация и ограничения](author-strategies/validation.md)
 
 [Глубина расчёта отдельно от истории графика и диагностика iPhone](calculation-depth.md)
+
+- [Расширенная диагностика2000/3264](extended-diagnostics.md): изолированный synthetic Worker, нагруженные формации, прежние бюджеты и ручная проверка iPhone.

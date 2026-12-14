@@ -26,6 +26,8 @@ export class IncrementalBprEngine {
     private displacement?: DisplacementCore;
     private previousImpulse = false;
     constructor(input: SmcInput, options: BprOptions = {}) { this.reset(input, options); }
+    /** Числовые счётчики без копирования/публикации истории. */
+    get diagnosticCounts(){return {sourceFvgs:this.sources.zones.length,zones:this.core.result.zones.length,events:this.core.result.events.length};}
     get processedBars(): number { return this.cursor; }
     get mode(): 'incremental' { return 'incremental'; }
     reset(input: SmcInput, options: BprOptions = this.options): void {

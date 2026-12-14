@@ -1,3 +1,4 @@
+import {workerHistoryCapacity,type WorkerCapacityProfile} from './capacity';
 import { preflightInputLimits } from './input-preflight';
 import { adapters, adapterLimits, contextFor, sameContext, checkPayload } from './adapters';
 import type { Adapter } from './adapters';
@@ -31,7 +32,8 @@ export class BoundedSmcWorkerClient<A extends Adapter> {
     lastSync = { chunks: 0, estimatedBytes: 0, utf8: 0, nodes: 0, validationMs: 0 };
     get state() { return this.status; }
     get diagnostics() { return { pending: !!this.pending, staging: !!this.staging, timer: !!this.pending?.timer, consumer: !!this.consumer, sessionMetadata: this.checkpoint ? 1 : 0 }; }
-    constructor(private port: WorkerPort, private timeoutMs = 10000, readonly adapter: A) {
+    constructor(private port: WorkerPort, private timeoutMs = 10000, readonly adapter: A,private readonly capacityProfile:WorkerCapacityProfile='production') {
+        workerHistoryCapacity(adapter,capacityProfile);
         if (!Object.hasOwn(adapters, adapter) || !Number.isFinite(timeoutMs) || timeoutMs <= 0)
             throw new Error('Invalid bounded client options');
         for (const type of ['message', 'error', 'messageerror'])
@@ -118,10 +120,10 @@ export class BoundedSmcWorkerClient<A extends Adapter> {
         if (this.status === 'faulted' && !['init', 'reset', 'resync', 'dispose'].includes(command.kind))
             throw new Error('Worker resync required');
         // Весь локальный preflight до epoch/sequence/state mutation.
-        preflightInputLimits(this.adapter,command);
+        preflightInputLimits(this.adapter,command,this.capacityProfile);
         const c = structuredClone(command), fresh = c.kind === 'init' || c.kind === 'reset';
         let expectedContext: any = this.consumer?.metadata.context ?? this.checkpoint?.context;
-        if ('input' in c && c.input.bars.length > adapterLimits[this.adapter].history || c.kind === 'append' && c.bars.length > adapterLimits[this.adapter].packet)
+        if ('input' in c && c.input.bars.length > workerHistoryCapacity(this.adapter,this.capacityProfile) || c.kind === 'append' && c.bars.length > adapterLimits[this.adapter].packet)
             throw new Error('LIMIT: pilot input');
         if (fresh) {
             const init = c as Extract<WorkerCommand<A>, {

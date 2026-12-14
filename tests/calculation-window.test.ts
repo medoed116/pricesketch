@@ -62,7 +62,7 @@ test('Diagnostics require one adapter and consent above500; over-limit refusal c
     let calls = 0;
     globalThis.Worker = function () { calls++; throw new Error('Unexpected Worker'); } as any;
     try {
-        for (const [adapter, n] of [['liquidity', 1017], ['order-block', 3264], ['bpr', 6000], ['price-action', 6000], ['profitunity', 6000]] as const) {
+        for (const [adapter, n] of [['liquidity', 1017], ['order-block', 5000], ['bpr', 6000], ['price-action', 6000], ['profitunity', 6000]] as const) {
             const out: any[] = [];
             await runMobileDiagnostics(adapter, n, new AbortController().signal, r => out.push(r), true);
             expect(out[0].status).toBe('refusal');

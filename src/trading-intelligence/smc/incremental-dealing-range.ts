@@ -22,6 +22,8 @@ export class IncrementalDealingRangeEngine {
     private received = -Infinity;
     private options: DealingRangeOptions = {};
     constructor(input: SmcInput, options: DealingRangeOptions = {}) { this.reset(input, options); }
+    /** Числовые счётчики без копирования/публикации истории. */
+    get diagnosticCounts(){return {ranges:this.core.result.ranges.length,events:this.core.result.events.length,observations:this.core.result.observations.length};}
     get processedBars(): number { return this.cursor; }
     reset(input: SmcInput, supplied: DealingRangeOptions = this.options): void {
         validateInput(input);

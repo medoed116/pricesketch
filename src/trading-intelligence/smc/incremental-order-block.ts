@@ -24,6 +24,8 @@ export class IncrementalOrderBlockEngine {
     private options: OrderBlockOptions = {};
     private stats?: OrderBlockStats;
     constructor(input: SmcInput, options: OrderBlockOptions = {}, stats?: OrderBlockStats) { this.reset(input, options, stats); }
+    /** Числовые счётчики без копирования/публикации истории. */
+    get diagnosticCounts(){let blocks=0,breakers=0;for(const z of this.core.result.zones)if(z.kind==='breaker')breakers++;else blocks++;return {candidates:this.core.result.candidates.length,blocks,breakers,events:this.core.result.events.length};}
     get processedBars(): number { return this.cursor; }
     reset(input: SmcInput, supplied: OrderBlockOptions = this.options, stats: OrderBlockStats | undefined = this.stats): void {
         validateInput(input);
