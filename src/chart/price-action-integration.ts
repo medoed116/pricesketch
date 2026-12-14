@@ -1,3 +1,5 @@
+import {calculationWindow,calculationRangeText,calculationFailure} from './calculation-window';
+import {calculationDepth,mountCalculationDepth,publishCalculationWindow} from '../ui/calculation-depth';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
 import { isHidden, onLayerChange } from '../drawings/visibility';
@@ -14,6 +16,7 @@ export function mountPriceAction(chart: IChartApi, series: ISeriesApi<'Candlesti
         config: PaConfig;
         status: HTMLOutputElement;
     }>();
+    let calculationData:MoexCandle[]=[];
     let data: MoexCandle[] = [], symbol = '', frame = '', tick = 0, revision = 0, generation = 0;
     let signals: PriceActionSignal[] = [], worker: Worker | undefined, timer: ReturnType<typeof setTimeout> | undefined, refresh = () => { }, disposed = false;
     const stop = () => { generation++; if (timer)
@@ -23,6 +26,7 @@ export function mountPriceAction(chart: IChartApi, series: ISeriesApi<'Candlesti
     } worker = undefined; };
     const run = () => {
         stop();
+        publishCalculationWindow('price-action','Price Action');
         signals = [];
         refresh();
         if (disposed)
@@ -49,18 +53,17 @@ export function mountPriceAction(chart: IChartApi, series: ISeriesApi<'Candlesti
             return;
         }
         // Проверка размера до slice/map и structuredClone.
-        if (data.length - 1 > priceActionLimits.bars) {
-            status(`Отказ: лимит ${priceActionLimits.bars} свечей; уменьшите историю`);
-            return;
-        }
+        const window=calculationWindow(data,calculationDepth(),priceActionLimits.bars),range=calculationRangeText(window);
+        calculationData=window.bars;
+        publishCalculationWindow('price-action','Price Action',window);
         const requestId = generation;
         try {
-            const input = smcChartInput(data, symbol, frame, tick, revision, Date.now() / 1000);
+            const input = smcChartInput(calculationData, symbol, frame, tick, revision, Date.now() / 1000);
             preflightPriceAction(input, jobs);
             worker = new Worker(new URL('../trading-intelligence/price-action/worker.ts', import.meta.url), { type: 'module' });
-            status('Расчёт Price Action…');
+            status('Расчёт Price Action… · '+range);
             const fail = (text: string) => { if (generation !== requestId)
-                return; stop(); signals = []; status(text); refresh(); };
+                return; stop(); signals = []; status(calculationFailure(text)+' · '+range);publishCalculationWindow('price-action','Price Action',window,text); refresh(); };
             worker.onmessage = (event: MessageEvent<PaResponse>) => {
                 if (generation !== requestId)
                     return;
@@ -77,9 +80,9 @@ export function mountPriceAction(chart: IChartApi, series: ISeriesApi<'Candlesti
                     fail('Отказ: неверный результат Worker');
                     return;
                 }
-                signals = r.signals;
+                signals = r.signals;publishCalculationWindow('price-action','Price Action',window,'Готово');
                 for (const j of jobs)
-                    states.get(j.kind)!.status.textContent = `${signals.filter(s => s.kind === j.kind).length} форм · последний бар исключён`;
+                    states.get(j.kind)!.status.textContent = `${signals.filter(s => s.kind === j.kind).length} форм · ${range}`;
                 stop();
                 refresh();
             };
@@ -90,7 +93,7 @@ export function mountPriceAction(chart: IChartApi, series: ISeriesApi<'Candlesti
         }
         catch (e) {
             stop();
-            status('Отказ: ' + String(e));
+            status('Отказ: ' + calculationFailure(e)+' · '+range);publishCalculationWindow('price-action','Price Action',window,'Отказ: '+String(e));
         }
     };
     series.attachPrimitive({ attached(p) { refresh = p.requestUpdate; }, paneViews: () => [{ zOrder: () => 'top', renderer: () => ({ draw(target) {
@@ -100,7 +103,7 @@ export function mountPriceAction(chart: IChartApi, series: ISeriesApi<'Candlesti
                             const occupied = new Map<number, number>();
                             for (const signal of signals) {
                                 const config = states.get(signal.kind)!.config;
-                                if (!config.enabled || (!config.history && signal.index !== data.length - 2))
+                                if (!config.enabled || (!config.history && signal.index !== calculationData.length - 2))
                                     continue;
                                 const x = chart.timeScale().timeToCoordinate(signal.time as UTCTimestamp), y = series.priceToCoordinate(signal.price);
                                 if (x === null || y === null || x < 0 || x > size.width || y < 0 || y > size.height)
@@ -172,6 +175,7 @@ export function mountPriceAction(chart: IChartApi, series: ISeriesApi<'Candlesti
         row.append(dialog);
         root.append(row);
     }
+    mountCalculationDepth(root,()=>{revision++;run();});
     onLayerChange(refresh);
     addEventListener('pagehide', () => { disposed = true; stop(); signals = []; });
     addEventListener('pageshow', () => { if (disposed) {

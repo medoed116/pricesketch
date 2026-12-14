@@ -1,3 +1,5 @@
+import {calculationWindow,calculationRangeText,calculationFailure} from './calculation-window';
+import {calculationDepth,mountCalculationDepth,publishCalculationWindow} from '../ui/calculation-depth';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
 import { isHidden, onLayerChange } from '../drawings/visibility';
@@ -14,6 +16,7 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
         config: ProfitunityConfig;
         status: HTMLOutputElement;
     }>();
+    let calculationData:MoexCandle[]=[];
     let data: MoexCandle[] = [], symbol = '', frame = '', tick = 0, revision = 0, generation = 0, disposed = false;
     let entries: ProfitunityEntry[] = [], worker: Worker | undefined, timer: ReturnType<typeof setTimeout> | undefined, refresh = () => { };
     const stop = () => {
@@ -29,6 +32,7 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
     };
     function run() {
         stop();
+        publishCalculationWindow('profitunity','Profitunity');
         entries = [];
         refresh();
         if (disposed)
@@ -56,23 +60,22 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
             status('Нет подтверждённых данных или шага цены');
             return;
         }
-        if (data.length - 1 > profitunityLimits.bars) {
-            status(`Отказ: лимит ${profitunityLimits.bars} свечей; уменьшите историю`);
-            return;
-        }
+        const window=calculationWindow(data,calculationDepth(),profitunityLimits.bars),range=calculationRangeText(window);
+        calculationData=window.bars;
+        publishCalculationWindow('profitunity','Profitunity',window);
         const stateProfile = (family: ProfitunityFamily) => jobs.find(j => j.family === family)!.options.profile!;
         const requestId = generation;
         try {
-            const input = smcChartInput(data, symbol, frame, tick, revision, Date.now() / 1000);
+            const input = smcChartInput(calculationData, symbol, frame, tick, revision, Date.now() / 1000);
             preflightProfitunity(input, jobs);
             worker = new Worker(new URL('../trading-intelligence/profitunity/worker.ts', import.meta.url), { type: 'module' });
-            status('Расчёт Profitunity…');
+            status('Расчёт Profitunity… · '+range);
             const fail = (message: string) => {
                 if (generation !== requestId)
                     return;
                 stop();
                 entries = [];
-                status(message);
+                status(calculationFailure(message)+' · '+range);publishCalculationWindow('profitunity','Profitunity',window,message);
                 refresh();
             };
             worker.onmessage = (event: MessageEvent<ProfitunityResponse>) => {
@@ -91,15 +94,16 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
                     fail('Отказ: неверный результат Worker');
                     return;
                 }
-                entries = response.entries;
+                entries = response.entries;publishCalculationWindow('profitunity','Profitunity',window,'Готово');
                 for (const entry of entries) {
                     const s = states.get(entry.family)!;
                     if (entry.family === 'dimensions') {
                         const last = entry.observations.at(-1), format = (n: number | undefined) => n === undefined ? 'прогрев' : n.toFixed(3);
                         s.status.textContent = last ? `Fractals ${last.fractalHigh ? '↑' : ''}${last.fractalLow ? '↓' : ''} · AO ${format(last.ao)} · AC ${format(last.ac)} · зона ${last.zoneReady ? last.zone : 'прогрев'} · Teeth ${format(last.teeth)}; Balance Line ${last.balanceLineEntry}` : 'Недостаточно данных';
+                        s.status.textContent+=' · '+range;
                     }
                     else
-                        s.status.textContent = `${entry.signals.length} событий · ${'эксперимент · ' + (stateProfile(entry.family))} · последний бар исключён`;
+                        s.status.textContent = `${entry.signals.length} событий · ${'эксперимент · ' + (stateProfile(entry.family))} · ${range}`;
                 }
                 stop();
                 refresh();
@@ -111,7 +115,7 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
         }
         catch (error) {
             stop();
-            status('Отказ: ' + String(error));
+            status('Отказ: ' + calculationFailure(error)+' · '+range);publishCalculationWindow('profitunity','Profitunity',window,'Отказ: '+String(error));
         }
     }
     series.attachPrimitive({ attached(p) { refresh = p.requestUpdate; }, paneViews: () => [{ zOrder: () => 'top', renderer: () => ({ draw(target) {
@@ -148,7 +152,7 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
                                         g.restore();
                                     }
                                 for (const signal of entry.signals) {
-                                    if (!config.history && signal.index !== data.length - 2)
+                                    if (!config.history && signal.index !== calculationData.length - 2)
                                         continue;
                                     const x = chart.timeScale().timeToCoordinate(signal.time as UTCTimestamp), y = series.priceToCoordinate(signal.price);
                                     if (x === null || y === null || x < 0 || x > size.width || y < 0 || y > size.height)
@@ -160,7 +164,7 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
                                     g.fillStyle = config[signal.direction];
                                     g.strokeStyle = config[signal.direction];
                                     if (config.showAngulation && signal.profile === 'profitunity2021' && signal.lipsDistance !== undefined && signal.observation.lips !== undefined) {
-                                        const edge = series.priceToCoordinate(up ? data[signal.index].high : data[signal.index].low), lip = series.priceToCoordinate(signal.observation.lips);
+                                        const edge = series.priceToCoordinate(up ? calculationData[signal.index].high : calculationData[signal.index].low), lip = series.priceToCoordinate(signal.observation.lips);
                                         if (edge !== null && lip !== null) {
                                             g.setLineDash([2, 3]);
                                             g.beginPath();
@@ -235,6 +239,7 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
         row.append(dialog);
         root.append(row);
     }
+    mountCalculationDepth(root,()=>{revision++;run();});
     onLayerChange(refresh);
     addEventListener('pagehide', () => { disposed = true; stop(); entries = []; });
     addEventListener('pageshow', () => {

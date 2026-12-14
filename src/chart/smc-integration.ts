@@ -1,3 +1,5 @@
+import {calculationWindow,calculationRangeText,calculationFailure} from './calculation-window';
+import {calculationDepth,mountCalculationDepth,publishCalculationWindow} from '../ui/calculation-depth';
 import {smcDefaultParameters} from './smc-defaults';
 import { parameterFields } from './smc-parameter-fields';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
@@ -100,6 +102,7 @@ export function mountSmc(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
         s.worker?.terminate();
         s.worker = undefined;
         s.shapes = [];
+        publishCalculationWindow('smc-'+a,names[a]);
         refresh();
         if (!s.config.enabled) {
             queued.delete(a);
@@ -110,40 +113,41 @@ export function mountSmc(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
             s.status.textContent = 'Нет подтверждённых данных или шага цены';
             return;
         }
-        if (data.length - 1 > adapterLimits[a].history) {
-            s.status.textContent = `Отказ: ${data.length - 1} свечей, лимит ${adapterLimits[a].history}. Уменьшите загруженную историю.`;
-            return;
-        }
+        const window=calculationWindow(data,calculationDepth(),adapterLimits[a].history),range=calculationRangeText(window);
+        publishCalculationWindow('smc-'+a,names[a],window);
         if (busy) {
             queued.add(a);
-            s.status.textContent = 'Ожидание Worker…';
+            s.status.textContent = 'Ожидание Worker… · '+range;
             return;
         }
         busy = true;
-        s.status.textContent = 'Расчёт…';
+        s.status.textContent = 'Расчёт… · '+range;
         let worker: ReturnType<typeof createBoundedWorkerClient>;
         try {
             worker = s.worker = createBoundedWorkerClient(a);
         }
         catch (e) {
-            s.status.textContent = 'Отказ Worker: ' + String(e);
+            s.status.textContent = 'Отказ Worker: ' + calculationFailure(e);
+            publishCalculationWindow('smc-'+a,names[a],window,s.status.textContent);
             busy = false;
             drain();
             return;
         }
-        const input = smcChartInput(data, symbol, frame, tick, revision, snapshotAt), bars = data.slice();
+        const input = smcChartInput(window.bars, symbol, frame, tick, revision, snapshotAt), bars = window.bars;
         const command: any = a === 'fvg' ? { kind: 'init', input, ...s.config.parameters } : { kind: 'init', input, options: s.config.parameters };
         void worker.request(command).then(() => {
             if (generation !== s.generation || !s.config.enabled)
                 return;
             s.shapes = smcShapes(a, worker.snapshot(), bars);
-            s.status.textContent = `${s.shapes.length} объектов · последний бар исключён`;
+            s.status.textContent = `${s.shapes.length} объектов · ${range}`;
+            publishCalculationWindow('smc-'+a,names[a],window,'Готово');
             refresh();
         }).catch(e => {
             if (generation !== s.generation)
                 return;
             s.shapes = [];
-            s.status.textContent = 'Отказ: ' + String(e);
+            s.status.textContent = 'Отказ: ' + calculationFailure(e)+' · '+range;
+            publishCalculationWindow('smc-'+a,names[a],window,'Отказ: '+String(e));
             refresh();
         }).finally(() => {
             worker.terminate();
@@ -220,6 +224,7 @@ export function mountSmc(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
         row.append(dialog);
         root.append(row);
     }
+    mountCalculationDepth(root,()=>{revision++;for(const a of states.keys())run(a);});
     onLayerChange(refresh);
     addEventListener('pagehide', () => { queued.clear(); for (const s of states.values()) {
         s.generation++;

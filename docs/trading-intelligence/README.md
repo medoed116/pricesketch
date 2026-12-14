@@ -32,3 +32,5 @@ Update these documents when source code or data publication behavior changes. Ke
 [Profitunity v2: отдельные версии, Balance Line / Zones и подтверждение I](knowledge/profitunity-profiles-validation.md)
 
 [Авторские стратегии: аудит, источники и формальные соглашения](author-strategies/audit.md) · [Валидация и ограничения](author-strategies/validation.md)
+
+[Глубина расчёта отдельно от истории графика и диагностика iPhone](calculation-depth.md)

@@ -1,5 +1,6 @@
 export {};
 const start = document.querySelector<HTMLButtonElement>('#start')!, cancel = document.querySelector<HTMLButtonElement>('#cancel')!, copy = document.querySelector<HTMLButtonElement>('#copy')!, adapter = document.querySelector<HTMLSelectElement>('#adapter')!, size = document.querySelector<HTMLSelectElement>('#size')!, report = document.querySelector<HTMLTextAreaElement>('#report')!, status = document.querySelector<HTMLElement>('#status')!;
+const extended=document.querySelector<HTMLInputElement>('#extended')!,physicalPhone=document.querySelector<HTMLInputElement>('#physical-phone')!;
 let controller: AbortController | undefined;
 start.addEventListener('click', async () => {
     if (controller)
@@ -10,14 +11,14 @@ start.addEventListener('click', async () => {
     cancel.disabled = false;
     copy.disabled = true;
     adapter.disabled = true;
-    size.disabled = true;
+    size.disabled = true;extended.disabled=true;physicalPhone.disabled=true;
     status.textContent = 'Выполняется…';
-    const rows: unknown[] = [], header = { format: 'pricesketch-mobile-diagnostics', version: 1, time: new Date().toISOString(), userAgent: navigator.userAgent, viewport: { width: innerWidth, height: innerHeight }, physicalPhoneConfirmed: false, transport: 'bounded-v1', note: 'No quotes, storage or account data; Worker RAM not measured' };
+    const rows: unknown[] = [], header = { format: 'pricesketch-mobile-diagnostics', version: 1, time: new Date().toISOString(), userAgent: navigator.userAgent, viewport: { width: innerWidth, height: innerHeight }, physicalPhoneConfirmed: physicalPhone.checked, extendedConsent:extended.checked,hardwareConcurrency:navigator.hardwareConcurrency, transport: 'bounded-v1', note: 'No quotes, storage or account data; Worker RAM not measured' };
     const render = () => { report.value = JSON.stringify({ ...header, results: rows }, null, 2); };
     render();
     try {
         const { runMobileDiagnostics } = await import('./runner');
-        await runMobileDiagnostics(adapter.value, Number(size.value), active.signal, r => { rows.push(r); render(); });
+        await runMobileDiagnostics(adapter.value, Number(size.value), active.signal, r => { rows.push(r); render(); },extended.checked);
         status.textContent = active.signal.aborted ? 'Остановлено.' : 'Готово. Скопируйте результаты для проверки.';
     }
     catch (e) {
@@ -30,7 +31,7 @@ start.addEventListener('click', async () => {
         start.disabled = false;
         cancel.disabled = true;
         adapter.disabled = false;
-        size.disabled = false;
+        size.disabled = false;extended.disabled=false;physicalPhone.disabled=false;extended.checked=false;
         copy.disabled = false;
     }
 });
