@@ -2,8 +2,8 @@ import { adapters, contextFor, sameContext, checkPayload } from './adapters';
 import type { Adapter } from './adapters';
 import type { ChartCommand, ChartMetrics, SmcShape } from './chart-protocol';
 import { validateShapes } from './chart-protocol';
-import { preflightInputLimits } from './input-preflight';
-import { workerHistoryCapacity, type WorkerCapacityProfile } from './capacity';
+import {preflightChartInputLimits,chartHistoryCapacity} from './chart-capacity';
+import { type WorkerCapacityProfile } from './capacity';
 import { validateInput } from '../smc/contracts';
 export interface ChartPort {
     postMessage(value: unknown): void;
@@ -40,7 +40,7 @@ export class SmcChartWorkerClient<A extends Adapter> {
     constructor(private port: ChartPort, readonly adapter: A, private timeoutMs = 15000, private profile: WorkerCapacityProfile = 'production') {
         if (!Object.hasOwn(adapters, adapter) || !Number.isFinite(timeoutMs) || timeoutMs <= 0)
             throw new Error('Invalid chart client options');
-        workerHistoryCapacity(adapter, profile);
+        chartHistoryCapacity(adapter, profile);
         for (const type of ['message', 'error', 'messageerror'])
             port.addEventListener(type, type === 'message' ? this.message : this.error);
     }
@@ -160,7 +160,7 @@ export class SmcChartWorkerClient<A extends Adapter> {
         if (!fresh && this.status !== 'ready')
             throw new Error('Chart Worker not initialized');
         // Локальный отказ не изменяет epoch/sequence/state и не отправляется в Worker.
-        preflightInputLimits(this.adapter, command, this.profile);
+        preflightChartInputLimits(this.adapter, command, this.profile);
         let context = this.context, count = this.count, asOf = this.asOf;
         if (fresh) {
             validateInput(command.input);
@@ -171,7 +171,7 @@ export class SmcChartWorkerClient<A extends Adapter> {
         else if (command.kind === 'append') {
             count += command.bars.length;
             asOf = command.asOf;
-            if (count > workerHistoryCapacity(this.adapter, this.profile))
+            if (count > chartHistoryCapacity(this.adapter, this.profile))
                 throw new Error('LIMIT: chart history');
         }
         else if (command.kind === 'advance' || command.kind === 'updateOpen')

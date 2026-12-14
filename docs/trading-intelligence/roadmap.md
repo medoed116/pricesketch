@@ -302,3 +302,7 @@ Worker слой всех9 адаптеров не означает готовн�
 ### SMC Chart Projection
 
 [Визуальный Worker-путь](smc-chart-projection.md) всех9 engines отдаёт только прежние SmcShape прямо из core, без snapshot/clone/full registry передачи. Старый bounded API и его business/budget checks не ослаблены; production limits прежние. Диагностика позволяет сравнить raw bounded и chart projection;2000/3264 formations/contacts доставлены в Chromium без усечения, JSONL сохранён. Требуются физические iPhone measurements геометрии/памяти/heartbeat; mobile memory gate сохраняется. Персональное назначение, ручная разметка и приоритеты Classic Price Action/Profitunity не меняются.
+
+### Рабочая ёмкость Chart Projection3264
+
+[После предоставленных iPhone-отчётов](chart-projection-capacity.md) только BPR/Liquidity/Dealing Range/Order Blocks в Chart Projection получают рабочую ёмкость3264. Raw bounded1000, default500, сохранение глубины, result budgets и память/cleanup gate прежние. Сообщённые телефонные время/heartbeat не подтверждают FPS/RAM или совместную нагрузку. Персональное назначение и приоритеты Classic Price Action/Profitunity сохраняются.

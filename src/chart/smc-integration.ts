@@ -1,3 +1,4 @@
+import {chartHistoryCapacity} from '../trading-intelligence/workers/chart-capacity';
 import {calculationWindow,calculationRangeText,calculationFailure} from './calculation-window';
 import {calculationDepth,mountCalculationDepth,publishCalculationWindow} from '../ui/calculation-depth';
 import {smcDefaultParameters} from './smc-defaults';
@@ -5,7 +6,7 @@ import { parameterFields } from './smc-parameter-fields';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
 import { createSmcChartWorkerClient } from '../trading-intelligence/workers/chart-client';
-import { adapterLimits, contextFor } from '../trading-intelligence/workers/adapters';
+import { contextFor } from '../trading-intelligence/workers/adapters';
 import type { Adapter } from '../trading-intelligence/workers/adapters';
 import { isHidden, onLayerChange } from '../drawings/visibility';
 import { smcChartInput, smcHorizontalEnd } from './smc-view';
@@ -113,7 +114,7 @@ export function mountSmc(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
             s.status.textContent = 'Нет подтверждённых данных или шага цены';
             return;
         }
-        const window=calculationWindow(data,calculationDepth(),adapterLimits[a].history),range=calculationRangeText(window);
+        const window=calculationWindow(data,calculationDepth(),chartHistoryCapacity(a)),range=calculationRangeText(window);
         publishCalculationWindow('smc-'+a,names[a],window);
         if (busy) {
             queued.add(a);

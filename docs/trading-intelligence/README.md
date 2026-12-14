@@ -38,3 +38,5 @@ Update these documents when source code or data publication behavior changes. Ke
 - [Расширенная диагностика2000/3264](extended-diagnostics.md): изолированный synthetic Worker, нагруженные формации, прежние бюджеты и ручная проверка iPhone.
 
 - [SMC Chart Projection](smc-chart-projection.md): только геометрия всех9 вычислителей внутри Worker, frozen equivalence и диагностические измерения.
+
+- [Chart Projection Capacity3264](chart-projection-capacity.md): отдельная рабочая ёмкость, телефонные отчёты и границы проверки.
