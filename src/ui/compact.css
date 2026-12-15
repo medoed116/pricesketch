@@ -137,3 +137,7 @@
   color: var(--muted);
   font-size: 0.8rem;
 }
+
+#chart-types .display-timezone { display:grid; gap:8px; margin:12px; font-size:14px; min-width:0; }
+#display-timezone { width:100%; min-width:0; min-height:44px; font-size:16px; background:#303033; color:#eee; border:1px solid #555; border-radius:8px; }
+.display-timezone output { font-size:12px; color:#aaa; }

@@ -10,7 +10,7 @@ import { createMarketPoller } from '../data/market-polling';
 import { moexClosure } from '../data/market-session';
 import { readHistory, readPreferences, saveHistory, savePreferences } from '../data/market-storage';
 import type { CachedHistory } from '../data/market-storage';
-import { moscowTimeZone } from '../data/moscow-time';
+import { formatDisplayTime,displayTimezoneTag,onDisplayTimezoneChange } from '../chart/display-time';
 import { installMarketCollection } from './market-collection';
 import { installElderPanel } from './elder-panel';
 import { installMarketLegend } from './market-legend';
@@ -18,9 +18,6 @@ import { describeError } from './network-log';
 import { installTickerSearch } from './ticker-search';
 import { installTimeframePicker } from './timeframe-picker';
 
-const clock = new Intl.DateTimeFormat('ru-RU', {
-  timeZone: moscowTimeZone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
-});
 const refreshError = 'Не удалось обновить свечи.';
 const demoHistory = demoCandles.map(candle => ({ ...candle, volume: 0 }));
 
@@ -69,8 +66,10 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
     }
     const date = new Date(seconds * 1000);
     element.dateTime = date.toISOString();
-    element.textContent = clock.format(date);
+    element.textContent = formatDisplayTime(seconds)+' '+displayTimezoneTag();
   }
+
+  onDisplayTimezoneChange(()=>{for(const el of [candleTime,minuteTime,checkTime])if(el.dateTime)setTime(el,Date.parse(el.dateTime)/1000);});
 
   function setStatus(message: string): void {
     status.textContent = message;

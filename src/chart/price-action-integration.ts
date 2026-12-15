@@ -1,3 +1,4 @@
+import { anchoredLabel } from './label-anchor';
 import {calculationWindow,calculationRangeText,calculationFailure} from './calculation-window';
 import {calculationDepth,mountCalculationDepth,publishCalculationWindow} from '../ui/calculation-depth';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
@@ -124,7 +125,8 @@ export function mountPriceAction(chart: IChartApi, series: ISeriesApi<'Candlesti
                                     const short = { pin: 'Pin', inside: 'IB', outside: 'Out', railroad: 'Рельсы', reversal: 'Rev', engulfing: 'Eng', 'false-breakout': 'FB' }[signal.kind];
                                     const trend = signal.context.trend === 'bullish' ? '↑' : signal.context.trend === 'bearish' ? '↓' : '?';
                                     g.font = '10px system-ui';
-                                    g.fillText(`${short} ${trend}${signal.levelId ? ' S/R' : ''}`, Math.max(2, Math.min(x + 6, size.width - 65)), yy + 3);
+                                    const label = anchoredLabel(x,yy,size.width,size.height,6,3);
+                                    if(label)g.fillText(`${short} ${trend}${signal.levelId ? ' S/R' : ''}`,label.x,label.y);
                                 }
                                 g.restore();
                             }

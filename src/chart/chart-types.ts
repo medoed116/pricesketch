@@ -1,3 +1,4 @@
+import { formatDisplayTime,displayTimezoneTag,onDisplayTimezoneChange } from './display-time';
 import { BarSeries, LineSeries } from 'lightweight-charts';
 import type { AutoscaleInfo, IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
@@ -10,10 +11,6 @@ import { footprintLayer } from './footprint';
 type Mode = 'candles' | 'bars' | 'line' | 'footprint';
 const names: Record<Mode, string> = { candles: 'Свечи', bars: 'Бары', line: 'Линия', footprint: 'Кластерный объём' };
 const green = '#36c8a5', red = '#ef7083';
-const format = new Intl.DateTimeFormat('ru-RU', {
-  timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
-});
-
 export function installChartTypes(chart: IChartApi, candles: ISeriesApi<'Candlestick'>, container: HTMLElement) {
   const open = document.querySelector<HTMLButtonElement>('#chart-type-button')!;
   const dialog = document.querySelector<HTMLDialogElement>('#chart-types')!;
@@ -57,9 +54,11 @@ export function installChartTypes(chart: IChartApi, candles: ISeriesApi<'Candles
       info.textContent = 'Лента сделок для этого снимка недоступна';
       return;
     }
-    const span = [levels[0][0], levels.at(-1)![0]].map(t => format.format(t * 1000)).join(' — ');
-    info.textContent = 'Лента · продажи × покупки · лоты · ' + span + ' МСК';
+    const span = [levels[0][0], levels.at(-1)![0]].map(t => formatDisplayTime(t)).join(' — ');
+    info.textContent = 'Лента · продажи × покупки · лоты · ' + span + ' '+displayTimezoneTag();
   }
+
+  onDisplayTimezoneChange(()=>{if(mode==='footprint')showTape();});
 
   async function loadTape(): Promise<void> {
     controller?.abort();

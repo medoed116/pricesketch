@@ -1,3 +1,4 @@
+import { onDisplayTimezoneChange } from '../chart/display-time';
 import { defaultCalculationDepth, maximumCalculationDepth, validateCalculationDepth, calculationRangeText } from '../chart/calculation-window';
 import './calculation-depth.css';
 export const calculationDepthKey = 'pricesketch.analysis-depth.v1';
@@ -40,16 +41,22 @@ export function mountCalculationDepth(root: HTMLElement, onChange: () => void) {
 }
 const visibleWindows = new Map<string, {
     label: string;
-    text: string;
+    window: Omit<import('../chart/calculation-window').CalculationWindow, 'bars'>;
     closed: number;
     status: string;
 }>();
 /** Компактная подсказка на графике; в карте нет ссылок на свечи/результаты. */
 export function publishCalculationWindow(key: string, label: string, window?: import('../chart/calculation-window').CalculationWindow, status = 'Расчёт') {
-    if (window)
-        visibleWindows.set(key, { label, text: calculationRangeText(window), closed: window.closedBars, status });
+    if (window) {
+        const {bars,...metadata}=window;
+        visibleWindows.set(key, { label, window:metadata, closed: window.closedBars, status });
+    }
     else
         visibleWindows.delete(key);
+    renderWindows();
+}
+onDisplayTimezoneChange(renderWindows);
+function renderWindows(){
     const chart = document.getElementById('chart');
     if (!chart)
         return;
@@ -69,7 +76,7 @@ export function publishCalculationWindow(key: string, label: string, window?: im
     items.replaceChildren();
     for (const w of visibleWindows.values()) {
         const p = document.createElement('p');
-        p.textContent = w.label + ' · ' + w.status + ' · ' + w.text;
+        p.textContent = w.label + ' · ' + w.status + ' · ' + calculationRangeText(w.window);
         items.append(p);
     }
 }
