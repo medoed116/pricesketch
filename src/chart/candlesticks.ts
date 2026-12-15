@@ -1,3 +1,4 @@
+import { mountKillZones } from './kill-zone-integration';
 import { mountSmc } from './smc-integration';
 import { mountPriceAction } from './price-action-integration';
 import { mountProfitunity } from './profitunity-integration';
@@ -107,6 +108,7 @@ export function mountChart(container: HTMLElement) {
     }
   }
   const smc = mountSmc(chart, candles);
+  const killZones = mountKillZones(chart, candles);
   const priceAction = mountPriceAction(chart, candles);
   const profitunity = mountProfitunity(chart, candles);
   const indicators = mountIndicators(chart, candles, setVolume, () => priceStep(currentTicker) ?? 0);
@@ -222,6 +224,7 @@ export function mountChart(container: HTMLElement) {
       drawings.setMarket(data, timeframe, ticker);
       indicators.setData(data);
       smc.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
+      killZones.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0, currentDataVersion);
       priceAction.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
       profitunity.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
       notifyMarketState();
@@ -253,6 +256,7 @@ export function mountChart(container: HTMLElement) {
       drawings.updateData(data);
       indicators.setData(data);
       smc.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
+      killZones.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0, currentDataVersion);
       priceAction.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
       profitunity.setData(data, currentTicker, currentTimeframe, priceStep(currentTicker) ?? 0);
       notifyMarketState();

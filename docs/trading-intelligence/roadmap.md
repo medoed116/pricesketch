@@ -12,7 +12,7 @@ Chart Projection этих четырёх —3264, Raw Bounded —1000, default �
 
 ## Следующие этапы16–18
 
-- **16 — расширенный ICT:**16.1 Kill Zones;16.2 SMT Divergence;16.3 Inducement;16.4 Power of Three;16.5 Silver Bullet;16.6 Unicorn Model. [Ядро16.1](knowledge/smc-ict/kill-zones-engine.md) — отдельный аудит, без production UI; авторские часы пока не подтверждены. Работа16.2 не начата и требует отдельного задания.
+- **16 — расширенный ICT:**16.1 Kill Zones;16.2 SMT Divergence;16.3 Inducement;16.4 Power of Three;16.5 Silver Bullet;16.6 Unicorn Model. [Ядро16.1](knowledge/smc-ict/kill-zones-engine.md) принято в PR130; [16.1.2](knowledge/smc-ict/kill-zones-chart.md) добавляет session-range UI; авторские часы пока не подтверждены. Работа16.2 не начата и требует отдельного задания.
 - **17 — мультитаймфреймовый анализ:** использовать существующий MTF Engine; не дублировать его и не считать будущую интеграцию уже выполненной.
 - **18 — собственная аналитическая система:** только по будущей спецификации владельца, без выдуманных торговых правил.
 - [Отложенные направления](deferred.md), открытые источники/валидация и все исторические checkpoints ниже сохраняются. Регламент сохранения контекста: [workflow](development-workflow.md). Следующая проверка полноты — не позднее PR139.
@@ -326,8 +326,28 @@ Worker слой всех9 адаптеров не означает готовн�
 
 ### Контрольная точка16.1 — вычислительное ядро для независимого аудита
 
-Ветка `codex/ict-kill-zones`, база после PR129: `69524721cf7b5e65dfbbd9599744411618d42f45`. Новое `src/trading-intelligence/time/`: IANA/DST resolver, versioned custom/experimental profiles, scheduled windows и closed-prefix observations. [Валидация](knowledge/smc-ict/kill-zones-validation.md):598 pass, build/smoke success;500/5000/50000 в отдельных процессах, JSONL. [Исследование](knowledge/smc-ict/kill-zones-sources.md) не подтверждает авторские часы/DST ICT; NY PM preset и MOEX торговая применимость остаются открытыми. [PR130](https://github.com/medoed116/pricesketch/pull/130) открыт, не объединён; код ядра сохранён в `bc293ec274bcc301f1755716c9a7ce469ffa4b4d`, production UI не подключён. Актуальный HEAD/CI — в PR; success старого SHA не заменяет новый. Следующий шаг — независимый аудит16.1 и успешный CI актуального HEAD;16.2 только по отдельному заданию.
+Ветка `codex/ict-kill-zones`, база после PR129: `69524721cf7b5e65dfbbd9599744411618d42f45`. Новое `src/trading-intelligence/time/`: IANA/DST resolver, versioned custom/experimental profiles, scheduled windows и closed-prefix observations. [Валидация](knowledge/smc-ict/kill-zones-validation.md):598 pass, build/smoke success;500/5000/50000 в отдельных процессах, JSONL. [Исследование](knowledge/smc-ict/kill-zones-sources.md) не подтверждает авторские часы/DST ICT; NY PM preset и MOEX торговая применимость остаются открытыми. [PR130](https://github.com/medoed116/pricesketch/pull/130) объединён squash `1842a81e7259683f7e92647a5c7ea73dd909dd84` после разрешения владельца и зелёного CI; код ядра сохранён в `bc293ec274bcc301f1755716c9a7ce469ffa4b4d`, production UI не подключён. Актуальный HEAD/CI — в PR; success старого SHA не заменяет новый. Аудит16.1/16.1.1 принят,609pass baseline; следующий выполненный шаг16.1.2 описан ниже.16.2 только по отдельному заданию.
 
 ### 16.1.1 — hardening существующего PR130
 
-[Подтверждённые ошибки и новые измерения](knowledge/smc-ict/kill-zones-hardening.md): нерелевантные DST failures/skip, historical civil-date rollback, Gregorian edges и canonical milliseconds. Interval join/точные ограниченные caches сохраняют schema/identity и полные observations. Введён preflight только time engine; SMC/Worker/Chart/UI/production limits не меняются. Benchmark pairs сравнивают полные hashes; unsafe legacy runs явно skipped. Авторские часы ICT, runtime tzdb и MOEX открыты; следующий шаг — независимый аудит16.1, не16.2. Работа ведётся в том же [PR130](https://github.com/medoed116/pricesketch/pull/130), без автоматического слияния; актуальный HEAD/CI проверяется в PR.
+[Подтверждённые ошибки и новые измерения](knowledge/smc-ict/kill-zones-hardening.md): нерелевантные DST failures/skip, historical civil-date rollback, Gregorian edges и canonical milliseconds. Interval join/точные ограниченные caches сохраняют schema/identity и полные observations. Введён preflight только time engine; SMC/Worker/Chart/UI/production limits не меняются. Benchmark pairs сравнивают полные hashes; unsafe legacy runs явно skipped. Авторские часы ICT, runtime tzdb и MOEX открыты; следующий шаг — независимый аудит16.1, не16.2. [PR130](https://github.com/medoed116/pricesketch/pull/130) принят и объединён1842a81 по отдельному разрешению владельца;609pass и CI success перед слиянием.
+
+### 16.1.2 — Kill Zones Chart Integration
+
+База `1842a81e7259683f7e92647a5c7ea73dd909dd84`, ветка `codex/kill-zones-chart`; [спецификация, проверки и JSONL](knowledge/smc-ict/kill-zones-chart.md). Общий interval planner сохраняет публичное ядро, projection сразу собирает contained High/Low без observations graph. Отдельный bounded module Worker и lazy session-range renderer, SMC/ICT checkbox/gear, сохранение custom/profile/window/style/depth. На crossing нет выдуманных экстремумов; current/ended и partial/unavailable явные.
+
+Рабочий KZ cap500, default500; большие диагностические результаты не меняют production. Четыре прежних Chart Projection3264/raw1000 и остальные budgets сохранены. Реальный Chromium canvas/mobile viewport/совместное включение/cleanup проверены; физический iPhone и память длительных сессий остаются открытыми. Предыдущие609 тестов сохраняются;620pass итоговых regression/every-prefix/Worker/render проверок, build/smoke success. Авторские часы ICT, runtime tzdb/MOEX и mobile memory gate остаются открытыми.
+
+Отдельный PR без автоматического слияния; актуальный SHA/CI фиксируется в PR после push. Следующий шаг — аудит16.1.2 и телефонная проверка владельцем;16.2 SMT только по отдельному заданию. Контекст/checkpoint и проверка полноты не позднее PR139 сохраняются. Персональное mobile-first назначение и Classic Price Action/Profitunity не меняются.
+
+### PR131 — адаптер времени и повторные обновления
+
+Доработка от `e7d3cd5c26e195b5a0d17eb3344dea82d8b41b01`: только Kill Zones использует существующий `candleCloseTime`, а не начало следующей свечи. Неизменный ограниченный вход, открытый хвост и визуальные настройки не перезапускают Worker и не очищают результат. Реальные ревизии, контекст, профиль и закрытие current по часам вызывают пересчёт. Бюджеты/renderer/другие SMC неизменны. Проверки — адресные, полный suite/build/smoke и CI текущего HEAD; прежние benchmark не повторяются. [PR131](https://github.com/medoed116/pricesketch/pull/131) открыт, без слияния.
+
+### 16.1.3 — выбор часового пояса графика (только план)
+
+Отдельный будущий PR: фиксированные UTC−5…UTC+5 с названиями городов, дополнительно динамические `America/New_York`, `Europe/London`, `Europe/Berlin` (Франкфурт) с автоматическим DST. Default UTC+3. Фиксированные смещения должны быть явно отличимы от динамических IANA зон: название города не обещает его сезонное смещение. Меняется только представление времени на графике, без изменения timestamps/OHLC/агрегации/вычислений и профилей Kill Zones. Реализация не начата, текущий PR её не включает.
+
+План подписей фиксированных смещений16.1.3: UTC−5 Богота, −4 Ла-Пас, −3 Буэнос-Айрес, −2 Фернанду-ди-Норонья, −1 Прая, UTC Рейкьявик, +1 Лагос, +2 Йоханнесбург, +3 Москва, +4 Дубай, +5 Ташкент. Динамические Нью-Йорк/Лондон/Франкфурт — отдельные варианты с DST.
+
+Приёмка доработки PR131:625pass, build/isolated smoke и целевой Chromium success; [отчёт](knowledge/smc-ict/kill-zones-chart.md). Следующие этапы не реализуются; CI актуального SHA фиксируется в PR перед любым слиянием.
