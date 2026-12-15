@@ -78,7 +78,7 @@ export function projectShape(drawing: Drawing, transform: Transform): Shape | un
   if (!start) return undefined;
   const { width, height } = transform.size;
   const base = { drawing, anchors: points };
-  if (isWave(drawing.type)) return { ...base, path: [], overlay: waveOverlay(drawing.type, points, drawing.degree) };
+  if (isWave(drawing.type)) return { ...base, path: [], overlay: waveOverlay(drawing.type, points, drawing.degree, drawing.connectingLines !== false) };
   switch (drawing.type) {
     case 'trend-angle':
     case 'path':
@@ -134,6 +134,8 @@ export function shapeHandles(shape: Shape): readonly Pixel[] {
 
 function hitsShape(point: Pixel, shape: Shape): boolean {
   const { path, note } = shape;
+  if (isWave(shape.drawing.type) && shape.overlay?.labels.some(label =>
+    distance(point, { x: label.point.x, y: label.point.y + (label.position === 'below' ? 19 : -19) }) <= 12)) return true;
   if (note) {
     const dx = point.x - note.origin.x;
     const dy = point.y - note.origin.y;

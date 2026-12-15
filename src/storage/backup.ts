@@ -26,6 +26,7 @@ function validDrawing(value: unknown): boolean {
     && validAppearance(value.appearance)
     && [value.extendStart, value.extendEnd].every(flag => flag === undefined || typeof flag === 'boolean')
     && (value.degree === undefined || (typeof value.degree === 'number' && Number.isInteger(value.degree) && value.degree >= 0 && value.degree <= 14))
+    && (value.connectingLines === undefined || typeof value.connectingLines === 'boolean')
     && (!isAnnotation(value.type as DrawingTool) || typeof value.text === 'string')
     && value.points.every(point => object(point) && Number.isFinite(point.time) && Number.isFinite(point.price));
 }

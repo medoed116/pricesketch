@@ -4,6 +4,7 @@ import { createProjection } from '../src/drawings/geometry';
 import { createDrawing } from '../src/drawings/model';
 import { steps, validAnchors } from '../src/drawings/placement';
 import { pickShape, projectShape, translateDrawing } from '../src/drawings/shapes';
+import { editingActions } from '../src/drawings/editing-actions';
 import { calculateVolumeProfile } from '../src/drawings/volume-profile';
 
 const friday = Date.UTC(2026, 10, 27, 15) / 1000;
@@ -62,6 +63,26 @@ test('Пять моделей Эллиотта сохраняют начальн
     expect(shape.overlay?.labels.map(label => label.text)).toEqual([...models[tool]]);
     expect(validAnchors(tool, [...points].reverse())).toBe(false);
   }
+});
+
+test('скрытие соединений сохраняет выбор, цвет, точки и старый default', () => {
+  const points = Array.from({ length: steps['elliott-impulse'].length }, (_, i) => point(i, i % 2 ? 85 : 80));
+  let line = createDrawing('elliott-impulse', points);
+  expect(line.connectingLines).toBeUndefined();
+  const actions = editingActions(() => line, () => [line], value => { line = value; }, () => {}, () => {}, () => {}, () => transform, () => {});
+  actions.connectingLines(false);
+  expect(line.connectingLines).toBe(false);
+  const shape = projectShape(line, transform)!;
+  expect(shape.overlay?.strokes).toEqual([]);
+  expect(shape.overlay?.labels).toHaveLength(5);
+  expect(shape.anchors).toHaveLength(points.length);
+  const label = shape.overlay!.labels[0];
+  expect(pickShape([line], undefined, { x: label.point.x, y: label.point.y + (label.position === 'below' ? 19 : -19) }, transform)?.shape.drawing.id).toBe(line.id);
+  actions.style({ color: '#123456' });
+  expect(line.style.color).toBe('#123456');
+  expect(projectShape(line, transform)!.overlay!.labels).toEqual(shape.overlay!.labels);
+  actions.connectingLines(true);
+  expect(projectShape(line, transform)!.overlay!.strokes[0]).toHaveLength(points.length);
 });
 
 test('Профиль сохраняет весь объём, включает обе границы и считает POC и зону стоимости', () => {

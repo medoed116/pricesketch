@@ -20,6 +20,11 @@ export function editingActions(
       const line = activeLine();
       if (line && !line.locked && isWave(line.type)) replace({ ...line, degree: degrees[value] ? value : undefined });
     },
+    connectingLines(enabled: boolean) {
+      const line = activeLine();
+      if (line && !line.locked && isWave(line.type) && (line.connectingLines !== false) !== enabled)
+        replace({ ...line, connectingLines: enabled });
+    },
     editNote() {
       const note = activeLine();
       if (!note || !('text' in note) || note.locked) return;

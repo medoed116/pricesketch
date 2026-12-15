@@ -3,7 +3,8 @@ import { inputTime, moscowInput } from '../src/drawings/coordinates';
 import { alertPrice, checkAlert } from '../src/drawings/alert-rules';
 import { figureOverlay } from '../src/drawings/figure-overlay';
 import { createDrawing } from '../src/drawings/model';
-import { waveOverlay } from '../src/drawings/elliott';
+import { waveOverlay, paintWaveLabels, waveLabels } from '../src/drawings/elliott';
+import { degrees, waveLabel } from '../src/drawings/degree';
 
 const points = [{ time: 120, price: 10 }, { time: 240, price: 20 }];
 const pixels = [{ x: 4, y: 6 }, { x: 10, y: 14 }, { x: 3, y: 13 }];
@@ -49,6 +50,43 @@ test('Минуэт меняет подписи волн, сохраняя опо
   expect(output.labels.map(item => item.text)).toEqual(['(i)', '(ii)']);
   expect(output.strokes[0]).toEqual(pixels);
   expect(waveOverlay('elliott-correction', pixels, 10).labels.map(item => item.text)).toEqual(['(a)', '(b)']);
+});
+
+test('все модели и степени сохраняют обозначения и якоря при скрытых соединениях', () => {
+  for (const tool of Object.keys(waveLabels) as (keyof typeof waveLabels)[]) {
+    const points = Array.from({ length: waveLabels[tool].length }, (_, i) => ({ x: 25 + i * 40, y: 50 + i * 10 }));
+    for (let degree = 0; degree < degrees.length; degree++) {
+      const visible = waveOverlay(tool, points, degree);
+      const hidden = waveOverlay(tool, points, degree, false);
+      expect(hidden.strokes).toEqual([]);
+      expect(hidden.labels).toEqual(visible.labels);
+      expect(hidden.labels.map(label => label.text)).toEqual(waveLabels[tool].slice(1).map(text => waveLabel(text, degree)));
+      expect(hidden.labels.map(label => label.point)).toEqual(points.slice(1));
+    }
+  }
+});
+
+test('волновые обозначения имеют единый шрифт, центр, цвет и компактную окружность', () => {
+  const calls: unknown[][] = [];
+  const context = new Proxy({}, { set(target, key, value) { calls.push([key, value]); return Reflect.set(target, key, value); }, get(target, key) {
+    if (key === 'measureText') return (text: string) => ({ width: text.length * 8 });
+    if (key === 'fillText' || key === 'arc') return (...args: unknown[]) => calls.push([key, ...args]);
+    return () => {};
+  } }) as CanvasRenderingContext2D;
+  paintWaveLabels(context, [
+    { point: { x: 40, y: 70 }, text: '①', position: 'above' },
+    { point: { x: 90, y: 70 }, text: 'III\u20dd', position: 'above' },
+    { point: { x: 140, y: 70 }, text: '(a)', position: 'above' },
+  ], { width: 200, height: 150 }, '#12ab34');
+  expect(calls).toContainEqual(['font', '13px system-ui, sans-serif']);
+  expect(calls).toContainEqual(['textAlign', 'center']);
+  expect(calls).toContainEqual(['fillStyle', '#12ab34']);
+  expect(calls).toContainEqual(['strokeStyle', '#12ab34']);
+  expect(calls).toContainEqual(['lineWidth', 1.1]);
+  expect(calls.filter(call => call[0] === 'arc').map(call => call[3])).toEqual([10, 15]);
+  expect(calls.filter(call => call[0] === 'fillText')).toEqual([
+    ['fillText', '1', 40, 51], ['fillText', 'III', 90, 51], ['fillText', '(a)', 140, 51],
+  ]);
 });
 
 

@@ -16,6 +16,7 @@ interface Actions {
   finishPath(): void;
   appearance(value: Appearance): void;
   degree(value: number): void;
+  connectingLines(enabled: boolean): void;
   extension(start: boolean, end: boolean): void;
   edit(): void;
   done(): void;
@@ -131,6 +132,8 @@ export function installDrawingTools(actions: Actions) {
     return option;
   });
   activate(get('degree-field'), () => degreeDialog.showModal());
+  const waveLines = get<HTMLInputElement>('wave-lines');
+  waveLines.addEventListener('change', () => actions.connectingLines(waveLines.checked));
   for (const id of ['edit-coordinates', 'place-coordinates']) {
     activate(get(id), () => actions.coordinates(coordinates));
   }
@@ -261,6 +264,9 @@ export function installDrawingTools(actions: Actions) {
       extendEnd.checked = !!line.extendEnd;
       extendStart.disabled = extendEnd.disabled = line.locked;
       get('degree-field').hidden = !isWave(line.type);
+      get('wave-lines-field').hidden = !isWave(line.type);
+      waveLines.checked = line.connectingLines !== false;
+      waveLines.disabled = line.locked;
       get('degree-field').disabled = line.locked;
       get('degree-field').textContent = 'Степень · ' + (degrees[line.degree ?? -1] ?? 'Исходная');
       degreeButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === (line.degree ?? degrees.length))));
