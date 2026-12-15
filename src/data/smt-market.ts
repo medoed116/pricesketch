@@ -5,7 +5,8 @@ import type { Instrument, Timeframe } from './instruments';
 import { firstChangedCandle, loadDataVersion, loadMarketPage } from './market';
 import type { MarketPage } from './market';
 import { validateInput } from '../trading-intelligence/smc/contracts';
-import type { SmcBar, SmcInput } from '../trading-intelligence/smc/contracts';
+import type { SmcBar } from '../trading-intelligence/smc/contracts';
+import type { SmtInput } from '../trading-intelligence/smc/smt';
 
 type Leg = { ticker: Instrument['ticker']; tickSize: number };
 export interface SmtMarketRequest {
@@ -25,9 +26,14 @@ interface Snapshot {
 }
 
 type Reason = 'selection' | 'version' | 'snapshot' | 'stale' | 'grid' | 'invalid' | 'coverage' | 'cancelled' | 'unavailable';
-type Series = SmcInput & { receivedAt: number };
+type Series = SmtInput & { receivedAt: number };
+interface BoundaryConflict {
+  ticker: string;
+  time: number;
+  cause: 'at-scheduled-close' | 'after-scheduled-close';
+}
 export type SmtMarketResult =
-  | { status: 'unknown'; reason: Reason }
+  | { status: 'unknown'; reason: Reason; diagnostics?: { commonBars: number; conflicts: BoundaryConflict[] } }
   | { status: 'ready'; a: Series; b: Series; updatedAt: number; commonBars: number; lastCommonClose: number };
 
 const unknown = (reason: Reason) => ({ status: 'unknown', reason } as const);
@@ -41,7 +47,8 @@ function valid(request: SmtMarketRequest) {
     && Number.isSafeInteger(maxAgeSeconds) && maxAgeSeconds > 0;
 }
 
-function prepare(snapshot: Snapshot, request: SmtMarketRequest, leg: Leg, version: number, asOf: number): Series | Reason {
+function prepare(snapshot: Snapshot, request: SmtMarketRequest, leg: Leg, version: number, asOf: number,
+  conflicts: BoundaryConflict[]): Series | Reason {
   const { page, receivedAt, frame } = snapshot;
   const { candles, updatedAt, lastMinute } = page;
   if (snapshot.ticker !== leg.ticker || frame !== request.frame) return 'selection';
@@ -57,16 +64,22 @@ function prepare(snapshot: Snapshot, request: SmtMarketRequest, leg: Leg, versio
   let end = -Infinity;
   for (let i = Math.max(0, candles.length - request.depth); i < candles.length; i++) {
     const candle = candles[i], { time } = candle;
-    if (!Number.isSafeInteger(time) || time > receivedAt || time < end || candleStart(time, frame) !== time) return 'grid';
+    if (!Number.isSafeInteger(time) || time > receivedAt || time < end
+      || (i > 0 && time <= candles[i - 1].time) || candleStart(time, frame) !== time) return 'grid';
     end = candleCloseTime(time, frame);
-    if (!(end > time)) return 'grid';
+    if (!Number.isSafeInteger(end)) return 'grid';
+    if (end <= time) {
+      // Продолжаем только для диагностики. Вся пара будет отклонена до передачи в ядро.
+      conflicts.push({ ticker: leg.ticker, time, cause: end === time ? 'at-scheduled-close' : 'after-scheduled-close' });
+      continue;
+    }
     // Последний бар без наблюдения за правой границей остаётся неподтверждённым.
     if (end <= stamp && (i + 1 < candles.length || (lastMinute !== undefined && lastMinute >= end))) {
       bars.push({ ...candle, closeTime: end, availableAt: receivedAt, closed: true });
     }
   }
-  const input = { symbol: leg.ticker, tickSize: leg.tickSize, timeframe: frame, asOf, receivedAt,
-    version: JSON.stringify([version, page.minuteGridVersion, updatedAt, request.depth]), bars };
+  const input: Series = { symbol: leg.ticker, tickSize: leg.tickSize, timeframe: frame, asOf, receivedAt,
+    version: JSON.stringify([version, page.minuteGridVersion]), historyRevision: 'window-v1', bars };
   validateInput(input);
   return input;
 }
@@ -77,9 +90,10 @@ export function synchronizeSmt(request: SmtMarketRequest, left: Snapshot, right:
   if (!Number.isSafeInteger(version) || version < 1) return unknown('version');
   if (!Number.isFinite(asOf) || left.page.updatedAt !== right.page.updatedAt) return unknown('snapshot');
   try {
-    const a = prepare(left, request, request.a, version, asOf);
+    const conflicts: BoundaryConflict[] = [];
+    const a = prepare(left, request, request.a, version, asOf, conflicts);
     if (typeof a === 'string') return unknown(a);
-    const b = prepare(right, request, request.b, version, asOf);
+    const b = prepare(right, request, request.b, version, asOf, conflicts);
     if (typeof b === 'string') return unknown(b);
 
     // Пересечение нужно только для проверки покрытия. Ядро получает все бары.
@@ -96,6 +110,7 @@ export function synchronizeSmt(request: SmtMarketRequest, left: Snapshot, right:
       i++;
       j++;
     }
+    if (conflicts.length) return { status: 'unknown', reason: 'grid', diagnostics: { commonBars, conflicts } };
     if (longest < request.minCommonBars) return unknown('coverage');
     if (asOf - lastCommonClose > request.maxAgeSeconds) return unknown('stale');
     return { status: 'ready', a, b, updatedAt: Date.parse(left.page.updatedAt) / 1000, commonBars, lastCommonClose };

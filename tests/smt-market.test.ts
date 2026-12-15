@@ -86,7 +86,8 @@ test('сессионное сокращение 23:45–23:50 и невозмо�
   for (const minutes of [5, 15]) {
     const a = evening(request.a, minutes);
     const r = sync(a, evening(request.b, minutes), a.receivedAt, { ...request, frame: a.frame });
-    if (minutes === 5) expect(r).toEqual(refusal('grid'));
+    if (minutes === 5) expect(r).toEqual({ ...refusal('grid'), diagnostics: { commonBars: 5,
+      conflicts: ['IRUS.P', 'IRUS'].map(ticker => ({ ticker, time: a.receivedAt - 2, cause: 'at-scheduled-close' })) } });
     else expect(r).toMatchObject({ status: 'ready', lastCommonClose: a.receivedAt - 2 });
   }
 });
@@ -149,7 +150,14 @@ test('общий запрос, проверка tail без повторного
   state.updated++;
   const next = await loader.load(request);
   if (next.status !== 'ready') throw Error(next.reason);
-  expect(next.a.version).not.toBe(r.a.version);
+  expect(next.a.version).toBe(r.a.version);
+  expect(next.updatedAt).toBe(state.updated);
+  expect(next.a.bars[0].availableAt).toBe(state.time);
+  const before = smtDivergence(r.a, r.b, options).events[0];
+  const after = smtDivergence(next.a, next.b, options).events[0];
+  expect(after.id).toBe(before.id);
+  expect(after.availableAt).toBe(state.time);
+  expect(before.availableAt).toBe(stamp + 5);
   expect(calls.slice(-4)).toEqual(['tail', 'tail', 0, 0]);
   state.version++;
   expect(await loader.load(request)).toMatchObject({ status: 'ready' });
@@ -185,4 +193,69 @@ test('поздний ответ после смены контекста не в
   const pending = loader.load(request);
   loader.cancel();
   expect(await pending).toEqual(refusal('cancelled'));
+});
+
+test('выходные IRUS 15m: граница внутри истории не склеивает сессии и не даёт ready', () => {
+  const weekend = Date.parse('2026-12-13T16:00:00Z') / 1000;
+  const a = left(), b = right();
+  for (const s of [a, b]) {
+    s.frame = '15m';
+    s.page.minuteGridVersion = 2;
+    s.page.candles.forEach((c, i) => c.time = start + i * 900);
+    s.page.candles.unshift({ ...s.page.candles[0], time: weekend - 900 });
+    s.page.updatedAt = iso(start + 5400);
+    s.receivedAt = start + 5401;
+  }
+  b.page.candles.splice(1, 0, ...[weekend, weekend + 900].map(time =>
+    ({ time, open: 2217.69, close: 2217.69, high: 2217.69, low: 2217.69, volume: 0 })));
+  const result = sync(a, b, a.receivedAt, { ...request, frame: '15m' });
+  expect(result).toEqual({ ...refusal('grid'), diagnostics: { commonBars: 6, conflicts: [
+    { ticker: 'IRUS', time: weekend, cause: 'at-scheduled-close' },
+    { ticker: 'IRUS', time: weekend + 900, cause: 'after-scheduled-close' },
+  ] } });
+  expect(b.page.candles).toHaveLength(9);
+});
+
+function events(a = left(), b = right(), config = request) {
+  const result = sync(a, b, stamp + 10, config);
+  if (result.status !== 'ready') throw Error(result.reason);
+  return smtDivergence(result.a, result.b, options).events;
+}
+
+test('добавление бара, смена глубины и сдвиг страницы сохраняют ID подтверждённого окна', () => {
+  const original = events()[0];
+  const a = snapshot(request.a, 7), b = snapshot(request.b, 7);
+  for (const s of [a, b]) {
+    s.page.candles.unshift({ ...s.page.candles[0], time: start - 60 });
+    s.page.updatedAt = iso(stamp + 1);
+    s.receivedAt = stamp + 4;
+    s.page.candles.at(-1)!.low = 80;
+  }
+  expect(events(a, b)[0].id).toBe(original.id);
+  const shifted = events(a, b, { ...request, depth: 7 })[0];
+  expect(shifted.id).toBe(original.id);
+  expect(shifted.availableAt).toBe(stamp + 4);
+});
+
+test('ревизия затрагивает только окно события, включая оба плеча и обе стороны', () => {
+  const a = snapshot(request.a, 10), b = snapshot(request.b, 10);
+  for (const s of [a, b]) {
+    s.page.candles[5].low = s === a ? 90 : 89;
+    s.page.candles[7].low = s === a ? 89 : 90;
+  }
+  const ids = () => events(a, b).map(e => e.id);
+  const initial = ids();
+  expect(initial).toHaveLength(3);
+  a.page.candles[0].volume++;
+  const first = ids();
+  expect(first[0]).not.toBe(initial[0]);
+  expect(first.slice(1)).toEqual(initial.slice(1));
+  b.page.candles[8].high++;
+  const last = ids();
+  expect(last[2]).not.toBe(first[2]);
+  expect(last.slice(0, 2)).toEqual(first.slice(0, 2));
+  a.page.candles[3].low -= 0.5;
+  expect(ids()[0]).not.toBe(first[0]);
+  a.page.candles.splice(2, 1);
+  expect(ids()).not.toContain(first[0]);
 });
