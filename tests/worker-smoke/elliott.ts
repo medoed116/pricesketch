@@ -1,0 +1,12 @@
+import { createChart, CandlestickSeries } from 'lightweight-charts';
+import { createProjection } from '../../src/drawings/geometry';
+import { createDrawing } from '../../src/drawings/model';
+import { createDrawingPrimitive } from '../../src/drawings/primitive';
+const host=document.createElement('div');host.style.cssText='width:100%;height:360px';document.body.append(host);
+const chart=createChart(host,{autoSize:true}),series=chart.addSeries(CandlestickSeries);
+const bars=Array.from({length:120},(_,i)=>({time:1_700_000_000+i*3600,open:100+i*.02,high:104+i*.02,low:96+i*.02,close:101+i*.02,volume:10}));
+series.setData(bars as any);const projection=createProjection(chart,series);projection.setData(bars,'1h');
+let line={...createDrawing('elliott-impulse',[10,20,30,40,50,60].map((i,j)=>({time:bars[i].time,price:100+(j%2?3:-3)}))),connectingLines:false,style:{color:'#12ab34',width:1 as const,dash:'solid' as const}};
+const primitive=createDrawingPrimitive(projection,()=>({lines:[line],anchors:[]}));series.attachPrimitive(primitive.primitive);chart.timeScale().fitContent();
+(window as any).elliottTest={chart,projection,bars,change(color:string,connections:boolean){line={...line,style:{...line.style,color},connectingLines:connections};primitive.redraw();},label(){return projection.transform()?.point(line.points[1]);}};
+document.querySelector('#result')!.textContent='ready';

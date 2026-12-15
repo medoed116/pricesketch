@@ -62,6 +62,7 @@ interface DrawingObject {
   alert?: DrawingAlert;
   appearance?: Appearance;
   degree?: number;
+  connectingLines?: boolean;
   extendStart?: boolean;
   extendEnd?: boolean;
   levels?: readonly number[];
