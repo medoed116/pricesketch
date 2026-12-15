@@ -8,5 +8,5 @@ const bars=Array.from({length:120},(_,i)=>({time:1_700_000_000+i*3600,open:100+i
 series.setData(bars as any);const projection=createProjection(chart,series);projection.setData(bars,'1h');
 let line={...createDrawing('elliott-impulse',[10,20,30,40,50,60].map((i,j)=>({time:bars[i].time,price:100+(j%2?3:-3)}))),connectingLines:false,style:{color:'#12ab34',width:1 as const,dash:'solid' as const}};
 const primitive=createDrawingPrimitive(projection,()=>({lines:[line],anchors:[]}));series.attachPrimitive(primitive.primitive);chart.timeScale().fitContent();
-(window as any).elliottTest={chart,projection,bars,change(color:string,connections:boolean){line={...line,style:{...line.style,color},connectingLines:connections};primitive.redraw();},label(){return projection.transform()?.point(line.points[1]);}};
+(window as any).elliottTest={chart,projection,bars,drawing:()=>line,change(color:string,connections:boolean){line={...line,style:{...line.style,color},connectingLines:connections};primitive.redraw();},label(){return projection.transform()?.point(line.points[1]);}};
 document.querySelector('#result')!.textContent='ready';
