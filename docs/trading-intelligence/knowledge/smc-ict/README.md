@@ -63,3 +63,7 @@
 - [Bounded Worker Integration всех9](worker-bounded-sync.md) — chunk/ACK, staging handoff, OB registry identity bridge и live Delta.
 
 - [11.4.5 — Итоговая приёмка](final-acceptance.md) — pre-clone limits, last-Delta watermark, raw/compact/bounded Chromium и on-demand mobile diagnostics.
+
+- [Kill Zones Engine16.1](kill-zones-engine.md) · [источники](kill-zones-sources.md) · [валидация](kill-zones-validation.md): IANA/DST, custom/experimental profiles, без production UI.
+
+- [Kill Zones16.1.1 hardening и before/after benchmark](kill-zones-hardening.md): исправления границ, неизменная identity, ресурсный preflight.

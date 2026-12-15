@@ -40,3 +40,5 @@ Update these documents when source code or data publication behavior changes. Ke
 - [SMC Chart Projection](smc-chart-projection.md): только геометрия всех9 вычислителей внутри Worker, frozen equivalence и диагностические измерения.
 
 - [Chart Projection Capacity3264](chart-projection-capacity.md): отдельная рабочая ёмкость, телефонные отчёты и границы проверки.
+
+- [Этап16.1 — независимое ядро Kill Zones](knowledge/smc-ict/kill-zones-engine.md), [источники](knowledge/smc-ict/kill-zones-sources.md), [валидация/бенчмарки](knowledge/smc-ict/kill-zones-validation.md).

@@ -47,3 +47,11 @@ Report changed files, formula/source provenance, tests actually run, outcomes, b
 ## Cloud and scheduled data
 
 Market snapshot collection/deployment is separate from indicator calculation. Do not start publication or alter GitHub Actions unless requested. Protect GitHub tokens and never echo their values.
+
+## Persistent context / контрольные точки
+
+После каждого PR обновлять roadmap с принятыми решениями, реальными результатами/CI, ограничениями и следующим шагом; отдельно фиксировать open/merged и точный SHA. После крупного этапа сохранять checkpoint с API/контрактами, статусом авторских определений и навигацией к тестам/JSONL. Каждые10 PR проводить проверку полноты: текущий baseline, доступность skills/knowledge, реализация, валидация, deferred и открытые вопросы. Документы должны позволять восстановить работу в новом диалоге без полной истории чата. Не превращать непроверенные исследования в completed и не стирать исторические результаты.
+
+### Контрольная точка после PR129
+
+Актуальная база `69524721cf7b5e65dfbbd9599744411618d42f45`; PR76–129 видны в main (история shallow, поэтому более раннее/полное состояние не переаудировалось). PR129:573 pass. Этапы1–15 реализованы по принятому владельцем статусу, открытые критерии авторской эквивалентности остаются. Текущие лимиты: default500, Chart Projection BPR/Liquidity/Dealing Range/OB3264, raw1000; budgets прежние. Пользователь качественно подтвердил совместную работу на iPhone/3h/3264, прокрутку/zoom/смену TF без субъективных зависаний; это не сертификация FPS/RAM. [Roadmap](roadmap.md) содержит следующий план16–18. Очередная проверка полноты — не позднее PR139, затем каждые10 PR; после крупного этапа независимо от счётчика.
