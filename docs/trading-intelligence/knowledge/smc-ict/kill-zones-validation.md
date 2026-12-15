@@ -1,5 +1,7 @@
 # Kill Zones16.1 — фактическая валидация
 
+Актуальный внешний слой16.1.2: [session-range Chart Integration](kill-zones-chart.md). PR130 объединён (`1842a81`), baseline609. Ниже сохраняется спецификация/история приёмки независимого ядра; его API не заменён проекцией.
+
 База `69524721cf7b5e65dfbbd9599744411618d42f45` (main после PR129). Изменения вычислителей ограничены новым `src/trading-intelligence/time/`: zoned-clock, profiles, contracts, engine. Existing SMC/Indicator Engine, Worker Protocol, Chart Projection, UI, рыночные данные, настройки/разметка и защитные бюджеты не изменены.
 
 ## Независимость эталонов
