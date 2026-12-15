@@ -1,3 +1,4 @@
+import { anchoredLabel } from './label-anchor';
 import {calculationWindow,calculationRangeText,calculationFailure} from './calculation-window';
 import {calculationDepth,mountCalculationDepth,publishCalculationWindow} from '../ui/calculation-depth';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
@@ -185,7 +186,8 @@ export function mountProfitunity(chart: IChartApi, series: ISeriesApi<'Candlesti
                                     if (config.labels && offset < 3) {
                                         const short: Record<ProfitunitySignal['kind'], string> = { 'divergent': 'BDB*', 'wise-1': 'I setup*', 'wise-1-break': up ? 'I↑*' : 'I↓*', 'wise-1-cancelled': 'I×*', 'wise-1-ambiguous': 'I?*', 'wise-2': 'II*', 'wise-3': 'III*', 'fractal-break': 'Fr', 'ao-zero': 'AO0', 'ao-saucer': 'AO∪', 'ao-twin': 'AO2', 'ac': 'AC', 'zone': 'Zone*', 'balance-break': 'BL*' };
                                         g.font = '10px system-ui';
-                                        g.fillText(short[signal.kind], Math.max(2, Math.min(x + radius + 2, size.width - 55)), yy + 3);
+                                        const label = anchoredLabel(x,yy,size.width,size.height,radius + 2,3);
+                                    if(label)g.fillText(short[signal.kind],label.x,label.y);
                                     }
                                     g.restore();
                                 }

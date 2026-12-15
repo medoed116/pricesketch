@@ -16,7 +16,8 @@ import { indicatorLabel } from './indicator-label';
 import { installChartTypes } from './chart-types';
 import { installCandleCountdown } from './candle-countdown';
 import { mountIndicators } from './indicators';
-import { formatMoscowCrosshair, formatMoscowTick } from './moscow-time-scale';
+import { displayFormatters, displayTimezone } from './display-time';
+import { installDisplayTimezone } from './display-time-selector';
 import { installPriceScaleControls } from './price-scale';
 import { priceStep } from '../drawings/price-labels';
 
@@ -43,6 +44,7 @@ function volumeBar(candle: MoexCandle) {
 }
 
 export function mountChart(container: HTMLElement) {
+  const timeFormat = displayFormatters(displayTimezone());
   const chart = createChart(container, {
     autoSize: true,
     layout: {
@@ -55,7 +57,7 @@ export function mountChart(container: HTMLElement) {
       vertLines: { color: '#1d2837' },
       horzLines: { color: '#1d2837' },
     },
-    localization: { locale: 'ru-RU', timeFormatter: formatMoscowCrosshair },
+    localization: { locale: 'ru-RU', timeFormatter: timeFormat.crosshair },
     crosshair: { mode: CrosshairMode.Normal },
     trackingMode: { exitMode: TrackingModeExitMode.OnTouchEnd },
     rightPriceScale: { borderColor: '#2a3647', scaleMargins: { top: 0.08, bottom: 0.1 } },
@@ -64,12 +66,13 @@ export function mountChart(container: HTMLElement) {
       rightOffset: 3,
       timeVisible: true,
       secondsVisible: false,
-      tickMarkFormatter: formatMoscowTick,
+      tickMarkFormatter: timeFormat.tick,
     },
     handleScale: { pinch: true },
     handleScroll: { horzTouchDrag: true, vertTouchDrag: false },
   });
 
+  installDisplayTimezone(chart);
   const candles = chart.addSeries(CandlestickSeries, {
     upColor: green, downColor: red, wickUpColor: green, wickDownColor: red, borderVisible: false,
   });

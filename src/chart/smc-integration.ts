@@ -1,3 +1,4 @@
+import { anchoredLabel } from './label-anchor';
 import {chartHistoryCapacity} from '../trading-intelligence/workers/chart-capacity';
 import {calculationWindow,calculationRangeText,calculationFailure} from './calculation-window';
 import {calculationDepth,mountCalculationDepth,publishCalculationWindow} from '../ui/calculation-depth';
@@ -71,10 +72,11 @@ export function mountSmc(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
                                         g.lineTo(right, y);
                                         g.stroke();
                                     }
-                                    if (s.config.labels && Math.abs(y - lastLabel) > 14) {
+                                    const label = anchoredLabel(x,y,size.width,size.height);
+                                    if (s.config.labels && label && Math.abs(y - lastLabel) > 14) {
                                         g.globalAlpha = 1;
                                         g.font = '10px system-ui';
-                                        g.fillText(z.text, Math.max(2, Math.min(x + 3, size.width - 135)), y - 3);
+                                        g.fillText(z.text, label.x, label.y);
                                         lastLabel = y;
                                     }
                                     g.restore();
