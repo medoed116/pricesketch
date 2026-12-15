@@ -118,3 +118,58 @@ test('некорректные параметры и источники', () => 
   for (const patch of [{ symbol: 'A' }, { timeframe: '1m' }, { tickSize: 0 }, { bars: [...b.bars].reverse() }])
     expect(() => smtDivergence(a, { ...b, ...patch }, options)).toThrow(RangeError);
 });
+
+const wide = { ...options, toleranceSeconds: 200 };
+
+test('большой допуск не соединяет разнесённые или только касающиеся истории', () => {
+  const x = series('A', [90, 89]);
+  for (const offset of [100, 50]) {
+    const y = series('B', [80, 81], offset);
+    for (const [first, second] of [[x, y], [y, x]]) {
+      expect(smtDivergence(first, second, wide)).toMatchObject({ events: [], pairs: [], unmatched: 2 });
+    }
+  }
+});
+
+test('частичное покрытие: ранний pivot отброшен, встречный остаётся для FIFO', () => {
+  const x = series('A', [92, 90, 89]);
+  const y = series('B', [80, 81], 30);
+  const result = smtDivergence(x, y, wide);
+  // Первое подтверждение A в 30 совпадает с началом B. Следующие участки пересекаются.
+  expect(result.unmatched).toBe(1);
+  expect(result.pairs.map(p => [p.a.time, p.b.time])).toEqual([[30, 40], [50, 60]]);
+  expect(result.events).toMatchObject([{ direction: 'bullish', leader: 'a', availableAt: 80 }]);
+  expect(signals(y, x, wide)).toEqual([['bullish', 'b']]);
+  expect(smtDivergence({ ...x, bars: x.bars.slice(0, 5) }, y, wide).events).toEqual([]);
+});
+
+test('разрыв разделяет сегменты даже при общей ранней истории и поздней доставке', () => {
+  const x = series('A', [90, 89]);
+  x.bars[1].availableAt = 180;
+  const y = series('B', [80, 81], 100);
+  const withGap = { ...y, bars: [...series('B', [100]).bars, ...y.bars] };
+  expect(smtDivergence(x, withGap, wide)).toMatchObject({ gaps: { b: 1 }, pairs: [], events: [] });
+  const resumed = { ...x, bars: [...x.bars, ...series('A', [91, 90], 103).bars] };
+  const result = smtDivergence(resumed, withGap, wide);
+  expect(result.pairs.map(p => p.a.time)).toEqual([113, 133]);
+  expect(result.events.map(e => e.availableAt)).toEqual([180]);
+});
+
+test('асинхронное частичное покрытие: все префиксы, задержка и неизменность событий', () => {
+  const x = series('A', [92, 90, 89, 89, 88]);
+  const y = series('B', [80, 81, 79, 79], 33);
+  y.bars[2].availableAt = 105;
+  const full = smtDivergence(x, y, wide);
+  expect(full.events.map(e => e.availableAt)).toEqual([105, 105, 123]);
+  for (let i = 0; i <= x.bars.length; i++) for (let j = 0; j <= y.bars.length; j++) {
+    const part = smtDivergence({ ...x, bars: x.bars.slice(0, i) }, { ...y, bars: y.bars.slice(0, j) }, wide);
+    const expected = full.pairs.filter(p => p.a.confirmedAt <= 10 * i && p.b.confirmedAt <= 33 + 10 * j);
+    expect(part.pairs).toEqual(expected);
+    expect(part.events).toEqual(full.events.filter(e => expected.includes(e.current)));
+  }
+  for (let asOf = 0; asOf <= 123; asOf++) {
+    const part = smtDivergence({ ...x, asOf }, y, wide);
+    expect(part.pairs).toEqual(full.pairs.filter(p => p.availableAt <= asOf));
+    expect(part.events).toEqual(full.events.filter(e => e.availableAt <= asOf));
+  }
+});

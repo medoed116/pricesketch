@@ -102,8 +102,10 @@ export function smtDivergence(a: SmcInput, b: SmcInput, options: SmtOptions): Sm
     let i = 0, j = 0;
     while (i < xs.length && j < ys.length) {
       const x = xs[i], y = ys[j];
-      // Если даже первый встречный pivot слишком поздний, последующие уже не подойдут.
-      if (Math.abs(x.time - y.time) > toleranceSeconds) {
+      // Покрытие ограничено подтверждением каждого pivot, без более поздних баров.
+      // Начало встречного сегмента не убывает, поэтому ранний pivot можно отбросить.
+      const disjoint = x.confirmedAt <= y.segmentStart || y.confirmedAt <= x.segmentStart;
+      if (disjoint || Math.abs(x.time - y.time) > toleranceSeconds) {
         if (x.time < y.time) i++;
         else j++;
         result.unmatched++;
