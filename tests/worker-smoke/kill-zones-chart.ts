@@ -1,3 +1,5 @@
+import { candleCloseTime } from '../../src/data/candle-close';
+import type { Timeframe } from '../../src/data/instruments';
 import { createChart, CandlestickSeries } from 'lightweight-charts';
 import { mountKillZones } from '../../src/chart/kill-zone-integration';
 import { mountSmc } from '../../src/chart/smc-integration';
@@ -13,22 +15,36 @@ const workers = { created: 0, terminated: 0, active: 0 }, responses: any = {}, d
 const NativeWorker = window.Worker;
 (window as any).Worker = class extends NativeWorker {
     ended = false;
-    constructor(url: any, options: any) { super(url, options); workers.created++; workers.active++; this.addEventListener('message', e => { if (e.data?.ok) {
-        if (e.data.protocol === 'kill-zone-chart-v1')
-            responses.killZones = e.data.payload;
-        else if (e.data.protocol === 'smc-chart-v1')
-            responses[e.data.adapter] = e.data.payload;
-    } }); }
-    override terminate() { if (!this.ended) {
-        workers.terminated++;
-        workers.active--;
-        this.ended = true;
-    } super.terminate(); }
+    constructor(url: any, options: any) {
+        super(url, options);
+        workers.created++;
+        workers.active++;
+        this.addEventListener('message', e => {
+            if (e.data?.ok) {
+                if (e.data.protocol === 'kill-zone-chart-v1')
+                    responses.killZones = e.data.payload;
+                else if (e.data.protocol === 'smc-chart-v1')
+                    responses[e.data.adapter] = e.data.payload;
+            }
+        });
+    }
+    override terminate() {
+        if (!this.ended) {
+            workers.terminated++;
+            workers.active--;
+            this.ended = true;
+        }
+        super.terminate();
+    }
 };
 for (const method of ['fillRect', 'stroke', 'fillText'] as const) {
     const orig = CanvasRenderingContext2D.prototype[method];
-    (CanvasRenderingContext2D.prototype as any)[method] = function (...args: any[]) { const color = String(method === 'stroke' ? this.strokeStyle : this.fillStyle); if (colors.includes(color))
-        draws[method === 'stroke' ? 'dash' : method === 'fillText' ? 'text' : 'fill']++; return (orig as any).apply(this, args); };
+    (CanvasRenderingContext2D.prototype as any)[method] = function (...args: any[]) {
+        const color = String(method === 'stroke' ? this.strokeStyle : this.fillStyle);
+        if (colors.includes(color))
+            draws[method === 'stroke' ? 'dash' : method === 'fillText' ? 'text' : 'fill']++;
+        return (orig as any).apply(this, args);
+    };
 }
 for (const a of names)
     if (!localStorage.getItem('pricesketch.smc.' + a))
@@ -53,14 +69,17 @@ document.body.append(host);
 const chart = createChart(host, { autoSize: true, layout: { background: { color: '#101216' }, textColor: '#ccc' } }), series = chart.addSeries(CandlestickSeries), smc = mountSmc(chart, series), kz = mountKillZones(chart, series);
 const source = diagnosticWorkload('order-block', 3265, 'formations').input.bars;
 let step = 10800, symbol = 'JOINT', frame = '3h', start = Date.parse('2025-04-01T00:00Z') / 1000;
-let bars = source.map((b, i) => ({ time: start + i * step, open: b.open, high: b.high, low: b.low, close: b.close, volume: 0 }));
+function validTime(time: number) { while (candleCloseTime(time, frame as Timeframe) <= time)
+    time += step; return time; }
+function makeBars() { let time = start; return source.map(b => { time = validTime(time); const row = { time, open: b.open, high: b.high, low: b.low, close: b.close, volume: 0 }; time += step; return row; }); }
+let bars = makeBars();
 function publish() { series.setData(bars as any); smc.setData(bars, symbol, frame, .1); kz.setData(bars, symbol, frame, .1); chart.timeScale().setVisibleLogicalRange({ from: bars.length - 80, to: bars.length + 4 }); }
 publish();
 (window as any).killZoneTest = { workers, responses, draws, names,
     counts: () => ({ workers: { ...workers }, draws: { ...draws }, chartBars: bars.length, boxes: responses.killZones?.boxes.length, processedBars: responses.killZones?.processedBars, status: document.querySelector('[data-smc="kill-zones"] output')?.textContent }),
-    set(s: string, f: string) { symbol = s; frame = f; step = f === '1m' ? 60 : f === '1h' ? 3600 : 10800; bars = bars.map((b, i) => ({ ...b, time: start + i * step })); publish(); },
+    set(s: string, f: string) { symbol = s; frame = f; step = f === '1m' ? 60 : f === '1h' ? 3600 : 10800; bars = makeBars(); publish(); },
     updateOpen() { bars[bars.length - 1] = { ...bars.at(-1)!, high: bars.at(-1)!.high + 1 }; publish(); },
-    append() { bars.push({ ...bars.at(-1)!, time: bars.at(-1)!.time + step }); publish(); },
+    append() { bars.push({ ...bars.at(-1)!, time: validTime(bars.at(-1)!.time + step) }); publish(); },
     scroll() { chart.timeScale().scrollToPosition(-20, false); }, zoom() { chart.timeScale().setVisibleLogicalRange({ from: bars.length - 35, to: bars.length + 3 }); },
     defaultSettings: defaultKillZoneSettings, settings: () => JSON.parse(localStorage.getItem(killZoneSettingsKey) ?? 'null'),
     async measure() {

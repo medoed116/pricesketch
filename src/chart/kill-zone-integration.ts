@@ -8,13 +8,15 @@ import type { KillZoneProfile } from '../trading-intelligence/time/kill-zone-pro
 import { isHidden, onLayerChange } from '../drawings/visibility';
 import { calculationWindow, calculationRangeText, calculationFailure } from './calculation-window';
 import { publishCalculationWindow } from '../ui/calculation-depth';
-import { smcChartInput } from './smc-view';
+import { KillZoneInputTracker } from './kill-zone-input';
 import { readKillZoneSettings, normalizeKillZoneSettings, killZoneSettingsKey } from './kill-zone-settings';
 import { drawKillZones, sessionTimeCoordinate } from './kill-zone-render';
 export function mountKillZones(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
     const root = document.getElementById('indicator-group-smc')!;
-    let config = readKillZoneSettings(), data: MoexCandle[] = [], symbol = '', frame = '', tick = 0, revision = 0, result: KillZoneProjection | undefined, refresh = () => { };
-    const task = new KillZoneTask();
+    let config = readKillZoneSettings(), data: MoexCandle[] = [], symbol = '', frame = '', tick = 0, dataVersion: number | undefined, result: KillZoneProjection | undefined, refresh = () => { };
+    const task = new KillZoneTask(), tracker = new KillZoneInputTracker();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function cancel() { clearTimeout(timer); timer = undefined; task.cancel(); tracker.clear(); result = undefined; refresh(); publishCalculationWindow('kill-zones', 'Kill Zones'); }
     const row = document.createElement('div');
     row.className = 'indicator-row';
     row.dataset.smc = 'kill-zones';
@@ -37,34 +39,57 @@ export function mountKillZones(chart: IChartApi, series: ISeriesApi<'Candlestick
         }
     }
     function run() {
-        task.cancel();
-        result = undefined;
-        refresh();
-        publishCalculationWindow('kill-zones', 'Kill Zones');
         if (!config.enabled) {
+            cancel();
             status.textContent = '';
             return;
         }
         if (!symbol || !tick || data.length < 2) {
+            cancel();
             status.textContent = 'Нет подтверждённых данных или шага цены';
             return;
         }
         const windows = config.profile.windows.filter(w => !config.disabledWindows.includes(w.id));
         if (!windows.length) {
+            cancel();
             status.textContent = 'Все окна выключены';
             return;
         }
         const window = calculationWindow(data, config.historyDepth, killZoneProjectionLimits.productionBars), range = calculationRangeText(window);
-        publishCalculationWindow('kill-zones', 'Kill Zones', window);
-        status.textContent = 'Расчёт… · ' + range;
-        void task.run(smcChartInput(window.bars, symbol, frame, tick, revision, Date.now() / 1000), { ...config.profile, windows }, value => {
-            result = value;
+        function publish(value: KillZoneProjection) {
             const available = value.boxes.filter(b => b.high !== null && (config.current || b.status === 'ended')).length, unavailable = value.boxes.filter(b => b.range === 'unavailable').length, partial = value.boxes.filter(b => b.range === 'partial').length;
             const note = `${available} диапазонов · ${unavailable} без точных High/Low (пересечение границ) · ${partial} частичных · ${value.skippedWindows.length} DST skip`;
             status.textContent = note + ' · ' + range;
             publishCalculationWindow('kill-zones', 'Kill Zones', window, note);
             refresh();
-        }, error => { status.textContent = 'Отказ: ' + calculationFailure(error) + ' · ' + range; publishCalculationWindow('kill-zones', 'Kill Zones', window, 'Отказ: ' + String(error)); refresh(); });
+        }
+        try {
+            const next = tracker.prepare(window.bars, symbol, frame, tick, { ...config.profile, windows }, Date.now() / 1000, dataVersion);
+            if (!next) {
+                if (result)
+                    publish(result);
+                return;
+            }
+            clearTimeout(timer);
+            timer = undefined;
+            result = undefined;
+            refresh();
+            publishCalculationWindow('kill-zones', 'Kill Zones', window);
+            status.textContent = 'Расчёт… · ' + range;
+            void task.run(next.input, next.profile, value => {
+                result = value;
+                publish(value);
+                // Единственный таймер завершает current по часам даже без новых рыночных баров.
+                tracker.refreshAt = value.boxes.reduce((end, b) => b.status === 'current' ? Math.min(end, b.end) : end, Infinity);
+                if (Number.isFinite(tracker.refreshAt))
+                    timer = setTimeout(() => { timer = undefined; run(); }, Math.max(1, tracker.refreshAt * 1000 - Date.now() + 1));
+            }, error => { tracker.clear(); status.textContent = 'Отказ: ' + calculationFailure(error) + ' · ' + range; publishCalculationWindow('kill-zones', 'Kill Zones', window, 'Отказ: ' + String(error)); refresh(); });
+        }
+        catch (error) {
+            cancel();
+            status.textContent = 'Отказ: ' + calculationFailure(error) + ' · ' + range;
+            publishCalculationWindow('kill-zones', 'Kill Zones', window, 'Отказ: ' + String(error));
+        }
     }
     enabled.onchange = () => { config.enabled = enabled.checked; save(); run(); };
     const primitive = { attached(p: {
@@ -218,6 +243,6 @@ export function mountKillZones(chart: IChartApi, series: ISeriesApi<'Candlestick
         dialog.showModal();
         fields.scrollTo(0, 0);
     };
-    addEventListener('pagehide', () => { task.cancel(); result = undefined; });
-    return { setData(bars: MoexCandle[], ticker: string | undefined, timeframe: string, step: number) { data = bars; symbol = ticker ?? ''; frame = timeframe; tick = step; revision++; run(); } };
+    addEventListener('pagehide', cancel);
+    return { setData(bars: MoexCandle[], ticker: string | undefined, timeframe: string, step: number, version?: number) { data = bars; symbol = ticker ?? ''; frame = timeframe; tick = step; dataVersion = version; run(); } };
 }
