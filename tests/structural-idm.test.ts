@@ -3,7 +3,7 @@ import { liquidity, structuralIdm, structure } from '../src/trading-intelligence
 import type { SmcInput, StructuralIdmOptions } from '../src/trading-intelligence/smc';
 import { candles, pivotOptions } from './fixtures/smc-validation/structure';
 
-const prices = [10,11,12,16,13,10,8,10,14,18,15,13,10,13,16,20,17,15,18,16,18,17,21];
+import prices from './fixtures/smc-validation/idm-prices.json';
 const options: StructuralIdmOptions = {
   swing: { ...pivotOptions, left: 2, right: 4 },
   internal: { ...pivotOptions, scale: 'internal' },
