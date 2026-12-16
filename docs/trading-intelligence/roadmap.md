@@ -12,7 +12,7 @@ Chart Projection этих четырёх —3264, Raw Bounded —1000, default �
 
 ## Следующие этапы16–18
 
-- **16 — расширенный ICT:**16.1 Kill Zones;16.2 SMT Divergence;16.3 Inducement;16.4 Power of Three;16.5 Silver Bullet;16.6 Unicorn Model. [Ядро16.1](knowledge/smc-ict/kill-zones-engine.md) принято в PR130; [16.1.2](knowledge/smc-ict/kill-zones-chart.md) добавляет session-range UI; авторские часы пока не подтверждены. [16.2.1 SMT](knowledge/smc-ict/smt.md) подготовлен к проверке, 16.2.2 не начат.
+- **16 — расширенный ICT:**16.1 Kill Zones;16.2 SMT Divergence;16.3 Inducement;16.4 Power of Three;16.5 Silver Bullet;16.6 Unicorn Model. [Ядро16.1](knowledge/smc-ict/kill-zones-engine.md) принято в PR130; [16.1.2](knowledge/smc-ict/kill-zones-chart.md) добавляет session-range UI; авторские часы пока не подтверждены. [Ядро SMT](knowledge/smc-ict/smt.md) и [адаптер](knowledge/smc-ict/smt-market.md) в main после PR135. UI SMT отложен. [16.3.1 Structural IDM v1](knowledge/smc-ict/structural-idm.md) вынесен в отдельный PR.
 - **17 — мультитаймфреймовый анализ:** использовать существующий MTF Engine; не дублировать его и не считать будущую интеграцию уже выполненной.
 - **18 — собственная аналитическая система:** только по будущей спецификации владельца, без выдуманных торговых правил.
 - [Отложенные направления](deferred.md), открытые источники/валидация и все исторические checkpoints ниже сохраняются. Регламент сохранения контекста: [workflow](development-workflow.md). Следующая проверка полноты — не позднее PR139.
@@ -373,3 +373,11 @@ PR134 объединён в main, база `d2cdf4e74ac176b7a485b09be11480c895ac
 [10 новых тестов](../../tests/smt-market.test.ts), всего 655 pass, 0 fail. Build и изолированная сборка Worker smoke успешны. Отдельный PR ветки `codex/smt-market-sync` без слияния, точный HEAD и результат CI / test-and-build фиксируются в PR. Далее проверка адаптера. 16.2.3 не начат.
 
 Уточнение [PR135](https://github.com/medoed116/pricesketch/pull/135) от `d644133`. [Матрица 11 TF × 2 глубины](knowledge/smc-ict/smt-market.md) на одинаковых страницах до и после правок. Для неизвестной длительности на границе расписания сохранён отказ с диагностикой. Первичные end не подтверждены (ISS 503). На двух сборках 15m×100 проверена стабильность ID. Для адаптера добавлена ревизия окна события, математика не менялась. 27 адресных и 658 полных тестов прошли, обе сборки успешны. PR открыт без слияния, CI актуального HEAD указан в PR. Следующий шаг — проверка уточнений, 16.2.3 не начат.
+
+### 16.3.1 — Structural Inducement v1
+
+База main после объединения PR135 — `e0009b2150b40dd4aec502e660e6166a3f0a2d60`. UI SMT отложен. В [сохранённой матрице IRUS.P/IRUS](knowledge/smc-ict/smt-market.md) только 15m × 100 дало ready; стабильность одного ID на двух публикациях подтверждена, корреляция неизвестна.
+
+[Контракт IDM и источники](knowledge/smc-ict/structural-idm.md), [префиксные и сценарные тесты](../../tests/structural-idm.test.ts). Выбор internal pivot только на закрытии swing BOS с исходной живой single-активацией. Последующие закрытия сохраняют причины завершения совместно. Каноническая эквивалентность ICT не подтверждена. Отдельный PR ветки `codex/structural-idm-v1`, HEAD и CI / test-and-build фиксируются в PR. Далее ревью 16.3.1; этап 16.3.2 не начат.
+
+Проверены 11 целевых сценариев IDM, production build (включая TypeScript) и изолированная сборка Worker smoke. Полный прогон и проверка актуального SHA доступны в PR.

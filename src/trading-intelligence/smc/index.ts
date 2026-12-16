@@ -70,3 +70,6 @@ export type { SyncOptions, SyncBudgets, SyncCheckpoint, SyncChunk, SyncRecord, S
 export type { BoundedPayloadMap, BoundedAdapter, BoundedContext, BoundedPayload, OrderBlockGraphBootstrap } from './bounded-sync-contracts';
 export { BoundedStagingConsumer } from './bounded-staging';
 export type { StagingPublication, Frozen } from './bounded-staging';
+
+export { structuralIdm } from './structural-idm';
+export type { StructuralIdmOptions, StructuralIdm, IdmObservation } from './structural-idm';
