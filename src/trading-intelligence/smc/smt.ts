@@ -1,6 +1,12 @@
 import { closedPrefix, epsilon, positiveInteger, validateInput } from './contracts';
 import type { Pivot, PivotOptions, SmcInput } from './contracts';
 import { PivotConfirmationCore, pivotParameters } from './pivot-core';
+import { SyncIntegrity } from './bounded-sync';
+
+export interface SmtInput extends SmcInput {
+  /** Для страниц без журнала исправлений. Остальные входы сохраняют прежний формат ID. */
+  historyRevision?: 'window-v1';
+}
 
 export interface SmtOptions {
   pivot: PivotOptions;
@@ -77,7 +83,25 @@ function source(input: SmcInput) {
   return [input.symbol, input.timeframe, input.version, input.tickSize];
 }
 
-export function smtDivergence(a: SmcInput, b: SmcInput, options: SmtOptions): SmtResult {
+// Якорь предыдущего pivot всегда присутствует в подтверждённом префиксе.
+function windowRevision(input: SmtInput, previous: SmtPoint, current: SmtPoint, left: number): string {
+  if (!input.historyRevision) return '';
+  const { bars } = input;
+  let lo = 0, hi = bars.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (bars[mid].time < previous.time) lo = mid + 1;
+    else hi = mid;
+  }
+  const hash = new SyncIntegrity();
+  for (let i = lo - left; i < bars.length && bars[i].closeTime <= current.confirmedAt; i++) {
+    const { time, closeTime, open, high, low, close, volume } = bars[i];
+    hash.add({ kind: 'root', value: JSON.stringify([time, closeTime, open, high, low, close, volume]) });
+  }
+  return hash.value;
+}
+
+export function smtDivergence(a: SmtInput, b: SmtInput, options: SmtOptions): SmtResult {
   validateInput(a);
   validateInput(b);
   if (a.symbol === b.symbol || a.timeframe !== b.timeframe || !options?.pivot)
@@ -126,8 +150,12 @@ export function smtDivergence(a: SmcInput, b: SmcInput, options: SmtOptions): Sm
       }
       const movedA = updated(a, prior.a, x), movedB = updated(b, prior.b, y);
       if (movedA === movedB) continue;
+      const identity = [context, kind, prior.a.time, prior.b.time, x.time, y.time];
+      if (a.historyRevision || b.historyRevision) {
+        identity.push('window-v1', windowRevision(a, prior.a, x, pivot.left), windowRevision(b, prior.b, y, pivot.left));
+      }
       result.events.push({
-        id: [context, kind, prior.a.time, prior.b.time, x.time, y.time].join('/'),
+        id: identity.join('/'),
         direction: kind === 'low' ? 'bullish' : 'bearish', leader: movedA ? 'a' : 'b',
         previous: prior, current, availableAt: current.availableAt,
       });
