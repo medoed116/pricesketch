@@ -24,6 +24,11 @@ async function check() {
         return { time: 1735725600 + i * 86400, open:price, high:symbol === 'SBER' && i === prices.length ? 23.5 : price+(i===source.length-1 ? revision : 0),
           low:price, close:price, volume:1 };
       });
+      if (symbol === 'SBER' && frame === '1m') {
+        // Интервал 30 секунд делает границу минутной свечи неизвестной.
+        const last = bars.at(-1);
+        bars.push({ ...last, time:last.time+30 }, { ...last, time:last.time+90 });
+      }
       return route.fulfill({ json: { candles:bars, pages:1, dataVersion:3, minuteGridVersion:2,
         updatedAt:new Date(1760000000000+revision*1000).toISOString() } });
     });
@@ -94,6 +99,13 @@ async function check() {
     assert.equal(snapshot.symbol,'SBER');
     assert.equal(snapshot.timeframe,'1m');
     assert.equal(snapshot.error,null);
+    assert.deepEqual([snapshot.settings.bullColor,snapshot.settings.bearColor,snapshot.settings.historyColor],
+      ['#36c8a5','#ef7083','#8b919c']);
+    assert.equal(snapshot.conflicts.length,1);
+    assert.deepEqual(snapshot.segments.map(s=>[s.bars,s.historyOnly]),[[prices.length+1,true],[1,false]]);
+    assert.equal(snapshot.window.closedBars,snapshot.window.totalClosed-1);
+    assert.equal(snapshot.primary,null);
+    assert.ok(snapshot.taken[0].endTime <= snapshot.segments[0].to);
     assert.equal(snapshot.taken[0].endReasons,'sweep');
     assert.deepEqual(snapshot.rendered.lines,[snapshot.taken[0].id]);
     assert.deepEqual(errors,[]);

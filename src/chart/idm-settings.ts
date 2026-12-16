@@ -1,9 +1,9 @@
 import { checkIdmParameters, idmDefaults } from '../trading-intelligence/smc/idm-chart-contract';
 
-export const idmSettingsKey = 'pricesketch.smc.structural-idm.v2';
+export const idmSettingsKey = 'pricesketch.smc.structural-idm.v3';
 export const defaultIdmSettings = {
   enabled: false, bullish: true, bearish: true, active: true, history: true, inactive: false, labels: true,
-  bullColor: '#69cfa9', bearColor: '#e99d89', historyColor: '#9298a0', inactiveColor: '#927f9e', width: 1, style: 'dashed' as 'solid' | 'dashed' | 'dotted',
+  bullColor: '#36c8a5', bearColor: '#ef7083', historyColor: '#8b919c', inactiveColor: '#927f9e', width: 1, style: 'dashed' as 'solid' | 'dashed' | 'dotted',
   parameters: idmDefaults,
 };
 export type IdmSettings = typeof defaultIdmSettings;
@@ -17,11 +17,18 @@ export function normalizeIdmSettings(value: Partial<IdmSettings>): IdmSettings {
     throw new Error('Некорректный стиль IDM');
   return s;
 }
-export function readIdmSettings() {
+export function readIdmSettings(storage?: Pick<Storage, 'getItem'>) {
   try {
-    const saved = localStorage.getItem(idmSettingsKey);
+    storage ??= localStorage;
+    const saved = storage.getItem(idmSettingsKey);
     if (saved !== null) return normalizeIdmSettings(JSON.parse(saved));
-    const legacy = JSON.parse(localStorage.getItem('pricesketch.smc.structural-idm.v1') ?? '{}');
-    return normalizeIdmSettings({ ...legacy, history: true });
+    const v2 = storage.getItem('pricesketch.smc.structural-idm.v2');
+    const legacy = normalizeIdmSettings(JSON.parse(v2 ?? storage.getItem('pricesketch.smc.structural-idm.v1') ?? '{}'));
+    if (v2 === null) legacy.history = true;
+    const previous = { bullColor: '#69cfa9', bearColor: '#e99d89', historyColor: '#9298a0' };
+    for (const key of Object.keys(previous) as (keyof typeof previous)[]) {
+      if (legacy[key].toLowerCase() === previous[key]) legacy[key] = defaultIdmSettings[key];
+    }
+    return legacy;
   } catch { return normalizeIdmSettings({}); }
 }

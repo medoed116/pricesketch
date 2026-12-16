@@ -4,7 +4,7 @@ import { candles } from './fixtures/smc-validation/structure';
 import { projectIdm } from '../src/trading-intelligence/smc/idm-chart-projection';
 import { checkIdmLevels, idmDefaults as p } from '../src/trading-intelligence/smc/idm-chart-contract';
 import { idmChartInput } from '../src/chart/idm-input';
-import { defaultIdmSettings, normalizeIdmSettings } from '../src/chart/idm-settings';
+import { defaultIdmSettings, normalizeIdmSettings, readIdmSettings } from '../src/chart/idm-settings';
 import { drawIdm } from '../src/chart/idm-render';
 import { IdmTask } from '../src/chart/idm-task';
 
@@ -106,7 +106,40 @@ test('заменённый IDM меняет цвет на баре снятия,
 test('IRUS: новый прогрев после свечи на границе сессии, без переноса через пропуск', () => {
   const times = ['2026-12-12T15:00Z','2026-12-12T16:00Z','2026-12-13T07:00Z','2026-12-13T08:00Z'].map(s=>Date.parse(s)/1000);
   const bars = candles([1,2,3,4]).bars.map((b,i)=>({...b,time:times[i]}));
-  const {input,conflicts} = idmChartInput(bars,'IRUS','1h',.01,'3',times[3]);
+  const {input,conflicts,archiveEnds} = idmChartInput(bars,'IRUS','1h',.01,'3',times[3]);
   expect(conflicts).toEqual([{begin:times[1],scheduledEnd:times[1],nextBegin:times[2]}]);
-  expect(input.bars.map(b=>[b.time,b.closeTime])).toEqual([[times[2],times[3]]]);
+  expect(input.bars.map(b=>[b.time,b.closeTime])).toEqual([[times[0],times[1]], [times[2],times[3]]]);
+  expect(archiveEnds).toEqual([1]);
+});
+
+test('палитра IDM: миграция отдельно по каждому цвету и версии', () => {
+  const read = (versions: Record<string, object>) => readIdmSettings({ getItem(key) {
+    const value = versions[key.split('.').at(-1)!];
+    return value ? JSON.stringify(value) : null;
+  } });
+  const approved = { bullColor:'#36c8a5', bearColor:'#ef7083', historyColor:'#8b919c' };
+  expect(read({})).toMatchObject(approved);
+  const old = { bullColor:'#69CFA9', bearColor:'#e99d89', historyColor:'#9298a0', history:false };
+  expect(read({v1:old})).toMatchObject({...approved,history:true});
+  expect(read({v2:old})).toMatchObject({...approved,history:false});
+  expect(read({v1:old,v2:{...old,bearColor:'#112233',historyColor:'#123456'}}))
+    .toMatchObject({...approved,bearColor:'#112233',historyColor:'#123456',history:false});
+  expect(read({v3:old,v2:{}})).toMatchObject(old);
+});
+
+test('независимые сегменты: сохраняются только локально снятые архивные уровни', () => {
+  const history = [...prices,14];
+  const input = candles([...history,...prices,...prices]);
+  const first = history.length, second = first + prices.length;
+  const expectedHistory = projectIdm({...input,bars:input.bars.slice(0,first)},p);
+  const expectedCurrent = projectIdm({...input,bars:input.bars.slice(second)},p);
+  expect(expectedHistory.map(l=>l.state)).toEqual(['taken']);
+  expect(expectedCurrent.map(l=>l.state)).toEqual(['primary']);
+  expect(projectIdm(input,p,[first,second])).toEqual([...expectedHistory,...expectedCurrent]);
+  expect(projectIdm(input,p,[first,second,input.bars.length])).toEqual(expectedHistory);
+  // Разрыв перед пробоем: цена следующего сегмента не может снять архивный IDM.
+  expect(projectIdm(candles(history),p,[prices.length])).toEqual([]);
+  expect(projectIdm(candles([...prices,19]),{...p,maxAgeBars:1},[prices.length+1])).toEqual([]);
+  expect(()=>projectIdm(input,p,[first,first])).toThrow();
+  expect(()=>projectIdm(input,p,[input.bars.length+1])).toThrow();
 });

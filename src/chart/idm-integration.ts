@@ -27,6 +27,7 @@ export function mountIdm(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
   let levels: IdmLevel[] = [], refresh = () => {};
   const task = new IdmTask();
   let conflicts: IdmBoundaryConflict[] = [], errorText: string | null = null;
+  let segments: { from: number; to: number; bars: number; historyOnly: boolean }[] = [];
   let rendered: ReturnType<typeof drawIdm> | undefined;
   const modelVersion = 'structural-idm/2';
   registerIdmSnapshot(() => {
@@ -36,7 +37,7 @@ export function mountIdm(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
     const compact = ({ id, ...level }: IdmLevel) => ({ ...level, id: shortId(id) });
     const primary = levels.find(l => l.state === 'primary');
     return { format: modelVersion, capturedAt: new Date().toISOString(), symbol, timeframe: frame,
-      dataVersion: version ?? null, tick, settings, window, viewport: chart.timeScale().getVisibleRange(), conflicts, status: status.textContent, error: errorText,
+      dataVersion: version ?? null, tick, settings, window, viewport: chart.timeScale().getVisibleRange(), segments, conflicts, status: status.textContent, error: errorText,
       primary: primary ? compact(primary) : null,
       taken: levels.filter(l => l.state === 'taken').map(compact),
       inactive: levels.filter(l => l.state === 'inactive').map(compact),
@@ -44,14 +45,14 @@ export function mountIdm(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
         lines: rendered.lines.map(shortId) } : null };
   });
   function clear() {
-    conflicts = []; errorText = null; rendered = undefined;
+    conflicts = []; segments = []; errorText = null; rendered = undefined;
     task.cancel(); lastKey = undefined; currentWindow = undefined; levels = []; refresh();
     publishCalculationWindow(key, name);
   }
   function report(note: string) {
     if (!currentWindow) return;
     message = note;
-    const details = note + (conflicts.length ? ' · Конфликты границ: ' + conflicts.length + ', прогрев после последнего' : '');
+    const details = note + (conflicts.length ? ' · Конфликты границ: ' + conflicts.length + ', независимых сегментов: ' + segments.length + ', до разрыва показаны только подтверждённые снятия' : '');
     status.textContent = details + ' · ' + calculationRangeText(currentWindow);
     publishCalculationWindow(key, name, currentWindow, details);
   }
@@ -80,24 +81,30 @@ export function mountIdm(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
       const nextKey = JSON.stringify([symbol, frame, tick, version, settings.parameters, closed, window.bars.at(-1)?.time]);
       if (nextKey === lastKey) {
         if (previous && (previous.totalClosed !== window.totalClosed || previous.requested !== window.requested)) {
-          currentWindow = { ...previous, totalClosed: window.totalClosed, requested: window.requested, capped: window.capped, offset: window.totalClosed - previous.closedBars };
+          currentWindow = { ...previous, totalClosed: window.totalClosed, requested: window.requested, capped: window.capped, offset: window.offset };
           report(message);
         }
         return;
       }
       lastKey = nextKey;
       currentWindow = window;
-      errorText = null; rendered = undefined; conflicts = [];
+      errorText = null; rendered = undefined; conflicts = []; segments = [];
       const prepared = idmChartInput(window.bars, symbol, frame, tick, modelVersion + '/' + (version ?? 'unknown'), receivedAt);
       conflicts = prepared.conflicts;
       const input = prepared.input;
-      currentWindow = { ...window, closedBars: input.bars.length, offset: window.totalClosed - input.bars.length,
+      let start = 0;
+      for (const [index, end] of [...prepared.archiveEnds, input.bars.length].entries()) {
+        if (end > start) segments.push({ from: input.bars[start].time, to: input.bars[end-1].time,
+          bars: end - start, historyOnly: index < prepared.archiveEnds.length });
+        start = end;
+      }
+      currentWindow = { ...window, closedBars: input.bars.length,
         from: input.bars[0]?.time, to: input.bars.at(-1)?.time };
       if (!input.bars.length) throw new RangeError('Нет подтверждённых баров после проверки границ');
       levels = []; refresh(); report('Расчёт…');
       task.run(input, settings.parameters, result => {
-        levels = result; refresh(); report(result.length ? result.length + ' уровней IDM' : 'Нет кандидатов IDM в окне');
-      }, fail);
+        levels = result; refresh(); report(result.length ? result.length + ' уровней IDM' : conflicts.length ? 'Нет подтверждённых уровней для показа в сегментах' : 'Нет кандидатов IDM в окне');
+      }, fail, prepared.archiveEnds);
     } catch (error) { fail(error); }
   }
   function apply(next: IdmSettings) {
