@@ -33,7 +33,7 @@ async function check() {
         updatedAt:new Date(1760000000000+revision*1000).toISOString() } });
     });
     await page.addInitScript(() => {
-      const log = window.idmProbe = { requests:[], levels:[], released:0, labels:[], pivotRequests:0 };
+      const log = window.idmProbe = { requests:[], levels:[], released:0, labels:[], layering:[], pivotRequests:0 };
       window.Worker = class extends Worker {
         postMessage(data,...rest) {
           if (data.adapter === 'pivots') log.pivotRequests++;
@@ -46,9 +46,29 @@ async function check() {
         }
         terminate() { if (this.idm) log.released++; super.terminate(); }
       };
+      // Проверяем порядок слоёв: линия IDM → свечи → подпись на верхнем canvas.
+      const drawing = {order:0, line:0, candle:0, candleZ:0};
+      const stroke = CanvasRenderingContext2D.prototype.stroke;
+      CanvasRenderingContext2D.prototype.stroke = function(...args) {
+        if (this.getLineDash().join(',') === '1,3' && ['#36c8a5','#ef7083','#8b919c'].includes(this.strokeStyle)) {
+          const state = drawing; state.line = ++state.order;
+        }
+        return stroke.apply(this,args);
+      };
+      const fillRect = CanvasRenderingContext2D.prototype.fillRect;
+      CanvasRenderingContext2D.prototype.fillRect = function(...args) {
+        if (['#36c8a5','#ef7083'].includes(this.fillStyle)) {
+          const state = drawing; state.candle = ++state.order; state.candleZ = Number(this.canvas.style.zIndex);
+        }
+        return fillRect.apply(this,args);
+      };
       const fillText = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function(text,...args) {
-        if (text === 'IDM' || text === 'sweep' || text === 'run') log.labels.push(text);
+        if (text === 'IDM' || text === 'IDM sweep' || text === 'IDM run') {
+          log.labels.push(text);
+          const state = drawing;
+          if (this.getLineDash().join(',') === '1,3') log.layering.push({...state, label:++state.order, labelZ:Number(this.canvas.style.zIndex)});
+        }
         return fillText.call(this,text,...args);
       };
     });
@@ -82,10 +102,13 @@ async function check() {
     await page.locator('#ticker-button').click();
     await page.locator('.ticker-choice').filter({hasText:'SBER'}).click();
     await page.waitForFunction(() => window.idmProbe.levels.at(-1)?.[0]?.direction==='bearish');
-    await page.waitForFunction(() => window.idmProbe.labels.includes('sweep'));
+    await page.waitForFunction(() => window.idmProbe.labels.includes('IDM sweep'));
     const state = await page.evaluate(()=>window.idmProbe);
     assert.deepEqual(state.requests,[['IRUS.P','1h'],['IRUS.P','1m'],['SBER','1m']]);
     assert.equal(state.released,3);
+    assert.ok(state.layering.length > 0);
+    assert.ok(state.layering.every(s=>s.line > 0 && s.line < s.candle && s.candle < s.label && s.candleZ < s.labelZ),
+      'Подписи должны рисоваться после свечей: ' + JSON.stringify(state.layering.filter(s=>!(s.line > 0 && s.line < s.candle && s.candle < s.label && s.candleZ < s.labelZ))));
     await page.reload(); await row.waitFor({state:'attached'}); await menu.click(); assert.equal(await toggle.isChecked(),true);
     await row.locator('> button').click();
     assert.equal(await page.getByLabel('Стиль линии').inputValue(),'dotted');

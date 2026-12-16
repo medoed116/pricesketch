@@ -60,7 +60,7 @@ test('Линия начинается на BOS, подписи исчезают 
   const g = new Proxy({}, {get: (_,key) => (...args: unknown[]) => calls.push([key,...args])}) as CanvasRenderingContext2D;
   drawIdm(g,100,100,[l],{...defaultIdmSettings,history:true},t=>(t-l.bosTime)/2-5,price=>price*2);
   expect(calls).toContainEqual(['moveTo',-5,34]); expect(calls).toContainEqual(['lineTo',25,34]);
-  expect(calls.filter(x=>x[0]==='fillText')).toEqual([['fillText',l.endReasons,28,46]]);
+  expect(calls.filter(x=>x[0]==='fillText')).toEqual([]);
   calls.length=0;
   drawIdm(g,100,100,[{...l,state:'primary',endTime:null,endReasons:''}],defaultIdmSettings,()=>8,()=>10);
   expect(calls).toContainEqual(['lineTo',100,10]); expect(calls).toContainEqual(['fillText','IDM',11,7]);
@@ -142,4 +142,41 @@ test('независимые сегменты: сохраняются тольк
   expect(projectIdm(candles([...prices,19]),{...p,maxAgeBars:1},[prices.length+1])).toEqual([]);
   expect(()=>projectIdm(input,p,[first,first])).toThrow();
   expect(()=>projectIdm(input,p,[input.bars.length+1])).toThrow();
+});
+
+test('Единая подпись у начала IDM: run/sweep, основной, pan/zoom и выход якоря за экран', () => {
+  const [level] = projectIdm(candles([...prices,14]), p);
+  const calls: any[] = [], styles: Record<string, unknown> = {};
+  const ctx = new Proxy({} as CanvasRenderingContext2D, {
+    get: (_, key) => (...args: unknown[]) => calls.push([key, ...args]),
+    set: (_, key, value) => { styles[String(key)] = value; return true; },
+  });
+  const settings = {...defaultIdmSettings, history:true, inactive:true};
+  for (const state of ['primary', 'inactive', 'taken'] as const) {
+    for (const reason of ['run', 'sweep'] as const) {
+      const l = {...level, state, endReasons:reason};
+      for (const [start, end, price] of [[10,80,40], [22,90,60], [-2,50,40]]) {
+        calls.length = 0;
+        const result = drawIdm(ctx,100,100,[l],settings,t=>t===l.bosTime ? start : end,()=>price,'labels');
+        expect(calls.filter(c=>c[0]==='fillText')).toEqual(start < 0 ? [] :
+          [['fillText',state==='taken' ? `IDM ${reason}` : 'IDM',start+3,price-3]]);
+        expect(result.labels).toBe(start < 0 ? 0 : 1);
+        expect(result.lines).toEqual([]);
+        expect(result.markers).toBe(0);
+        expect(calls.every(c=>['save','restore','setLineDash','fillText'].includes(c[0]))).toBe(true);
+        expect(styles.font).toBe('10px system-ui');
+        expect(styles.fillStyle).toBe(state==='taken' ? settings.historyColor : state==='inactive' ? settings.inactiveColor : settings.bullColor);
+      }
+    }
+  }
+  calls.length=0;
+  drawIdm(ctx,100,100,[level],settings,t=>t===level.bosTime ? 10 : 80,()=>40,'lines');
+  expect(calls).toContainEqual(['moveTo',10,40]);
+  expect(calls).toContainEqual(['lineTo',80,40]);
+  expect(calls.some(c=>c[0]==='fillText')).toBe(false);
+  calls.length=0;
+  drawIdm(ctx,100,100,[level],{...settings,labels:false},()=>10,()=>40,'labels');
+  expect(calls.some(c=>c[0]==='fillText')).toBe(false);
+  drawIdm(ctx,100,100,[level],{...settings,history:false},()=>10,()=>40,'labels');
+  expect(calls.some(c=>c[0]==='fillText')).toBe(false);
 });

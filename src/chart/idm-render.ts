@@ -3,7 +3,7 @@ import type { IdmSettings } from './idm-settings';
 import { anchoredLabel } from './label-anchor';
 
 export function drawIdm(g: CanvasRenderingContext2D, width: number, height: number, levels: IdmLevel[], s: IdmSettings,
-  x: (time: number) => number | null, y: (price: number) => number | null) {
+  x: (time: number) => number | null, y: (price: number) => number | null, layer: 'all' | 'lines' | 'labels' = 'all') {
   const rendered = { lines: [] as string[], markers: 0, labels: 0, filtered: 0, outsideViewport: 0, missingCoordinates: 0 };
   g.save();
   g.font = '10px system-ui';
@@ -18,26 +18,27 @@ export function drawIdm(g: CanvasRenderingContext2D, width: number, height: numb
     if (start === null || end === null || price === null) { rendered.missingCoordinates++; continue; }
     if (start > width || end < 0 || price < 0 || price > height) { rendered.outsideViewport++; continue; }
     g.strokeStyle = g.fillStyle = l.state === 'taken' ? s.historyColor : l.state === 'inactive' ? s.inactiveColor : l.direction === 'bullish' ? s.bullColor : s.bearColor;
-    g.beginPath();
-    g.moveTo(start, price);
-    g.lineTo(end, price);
-    g.stroke();
-    rendered.lines.push(l.id);
-    if (l.endTime !== null && end <= width) {
-      // Круг — возврат, треугольник — пробой.
+    if (layer !== 'labels') {
       g.beginPath();
-      if (l.endReasons === 'sweep') g.arc(end, price, 3, 0, 2 * Math.PI);
-      else {
-        g.moveTo(end, price - 3); g.lineTo(end + 3, price + 3); g.lineTo(end - 3, price + 3); g.closePath();
+      g.moveTo(start, price);
+      g.lineTo(end, price);
+      g.stroke();
+      rendered.lines.push(l.id);
+      if (l.endTime !== null && end <= width) {
+        // Круг — возврат, треугольник — пробой.
+        g.beginPath();
+        if (l.endReasons === 'sweep') g.arc(end, price, 3, 0, 2 * Math.PI);
+        else {
+          g.moveTo(end, price - 3); g.lineTo(end + 3, price + 3); g.lineTo(end - 3, price + 3); g.closePath();
+        }
+        g.fill();
+        rendered.markers++;
       }
-      g.fill();
-      rendered.markers++;
     }
-    if (s.labels) {
-      const bos = anchoredLabel(start, price, width, height);
-      if (bos) { g.fillText('IDM', bos.x, bos.y); rendered.labels++; }
-      const finish = l.endTime === null ? undefined : anchoredLabel(end, price, width, height, 3, 12);
-      if (finish) { g.fillText(l.endReasons, finish.x, finish.y); rendered.labels++; }
+    if (layer !== 'lines' && s.labels) {
+      const anchor = anchoredLabel(start, price, width, height);
+      const text = l.state === 'taken' ? `IDM ${l.endReasons}` : 'IDM';
+      if (anchor) { g.fillText(text, anchor.x, anchor.y); rendered.labels++; }
     }
   }
   g.restore();
