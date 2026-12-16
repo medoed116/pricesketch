@@ -31,8 +31,12 @@ export function preflightIdm(input: SmcInput, p: IdmParameters) {
       throw new Error('Некорректная свеча IDM');
   validateInput(input);
 }
-export const reasons = ['sweep','run','liquidity-expired','liquidity-invalidated','CHoCH','BOS','max-age'] as const;
+export const reasons = ['sweep','run','liquidity-expired','liquidity-invalidated','CHoCH','replaced','protection','max-age'] as const;
 export interface IdmLevel {
+  id: string;
+  state: 'primary' | 'taken' | 'inactive';
+  structuralEnd: number | null;
+  structuralReasons: string;
   direction: 'bullish' | 'bearish';
   price: number;
   pivotTime: number;
@@ -44,13 +48,28 @@ export interface IdmLevel {
 }
 export function checkIdmLevels(levels: IdmLevel[], count: number) {
   if (!Array.isArray(levels) || levels.length > count || Object.keys(levels).length !== levels.length) throw new Error('Размер проекции IDM');
-  for (const l of levels) {
-    if (!l || Object.keys(l).length !== 8 || !['bullish','bearish'].includes(l.direction) ||
-        ![l.price,l.pivotTime,l.bosTime,l.confirmedAt,l.availableAt].every(Number.isFinite) ||
-        !(l.pivotTime < l.bosTime && l.bosTime < l.confirmedAt && l.confirmedAt <= l.availableAt) ||
-        typeof l.endReasons !== 'string' || l.endReasons.length > 80 ||
-        (l.endTime === null ? l.endReasons !== '' : !Number.isFinite(l.endTime) || l.endTime <= l.bosTime ||
-          !l.endReasons.split('+').every(r => reasons.some(reason => reason === r))))
+  const ids = new Set<string>();
+  let hasPrimary = false;
+  for (const level of levels) {
+    if (!level || Object.keys(level).length !== 12 ||
+        typeof level.id !== 'string' || !level.id || level.id.length > 4096 || ids.has(level.id) ||
+        !['bullish','bearish'].includes(level.direction) || !['primary','inactive','taken'].includes(level.state) ||
+        ![level.price,level.pivotTime,level.bosTime,level.confirmedAt,level.availableAt].every(Number.isFinite) ||
+        !(level.pivotTime < level.bosTime && level.bosTime < level.confirmedAt && level.confirmedAt <= level.availableAt))
       throw new Error('Некорректная проекция IDM');
+    ids.add(level.id);
+    const { state, structuralEnd, structuralReasons, endTime, endReasons } = level;
+    if (state === 'primary') {
+      if (hasPrimary || structuralEnd !== null || structuralReasons !== '') throw new Error('Некорректный основной IDM');
+      hasPrimary = true;
+    } else if (structuralEnd === null || !Number.isFinite(structuralEnd) || structuralEnd <= level.bosTime ||
+        typeof structuralReasons !== 'string' || structuralReasons.length > 80 ||
+        !structuralReasons.split('+').every(r => reasons.some(reason => reason === r))) {
+      throw new Error('Некорректное завершение структуры IDM');
+    }
+    if (state === 'taken') {
+      if (endTime === null || !Number.isFinite(endTime) || endTime < structuralEnd! || !['sweep','run'].includes(endReasons))
+        throw new Error('Некорректное снятие IDM');
+    } else if (endTime !== null || endReasons !== '') throw new Error('Некорректный неснятый IDM');
   }
 }

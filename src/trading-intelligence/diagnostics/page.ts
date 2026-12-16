@@ -1,4 +1,12 @@
-export {};
+import { idmSnapshotKey } from '../../chart/idm-diagnostics';
+const idmReport = document.querySelector<HTMLTextAreaElement>('#idm-report')!;
+try {
+    idmReport.value = localStorage.getItem(idmSnapshotKey) ?? 'Откройте диагностику из меню глубины на графике.';
+} catch { idmReport.value = 'Снимок графика недоступен.'; }
+document.querySelector<HTMLButtonElement>('#idm-copy')!.onclick = async () => {
+    try { await navigator.clipboard.writeText(idmReport.value); }
+    catch { idmReport.focus(); idmReport.select(); }
+};
 const start = document.querySelector<HTMLButtonElement>('#start')!, cancel = document.querySelector<HTMLButtonElement>('#cancel')!, copy = document.querySelector<HTMLButtonElement>('#copy')!, adapter = document.querySelector<HTMLSelectElement>('#adapter')!, size = document.querySelector<HTMLSelectElement>('#size')!, report = document.querySelector<HTMLTextAreaElement>('#report')!, status = document.querySelector<HTMLElement>('#status')!;
 const extended = document.querySelector<HTMLInputElement>('#extended')!, physicalPhone = document.querySelector<HTMLInputElement>('#physical-phone')!;
 const transport = document.querySelector<HTMLSelectElement>('#transport')!;

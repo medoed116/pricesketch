@@ -5,7 +5,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
   const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
   try {
     const page = await browser.newPage();
-    await page.goto('http://127.0.0.1:4265/pricesketch/');
+    await page.goto(process.env.IDM_APP_URL || 'http://127.0.0.1:4265/pricesketch/');
     const result = await page.evaluate(async () => {
       document.body.innerHTML = '<div id="indicator-group-smc"></div>';
       localStorage.setItem('pricesketch.smc.structural-idm.v1', JSON.stringify({ enabled: true, history: true }));

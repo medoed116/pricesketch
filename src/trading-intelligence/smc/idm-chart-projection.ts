@@ -11,10 +11,12 @@ export function projectIdm(input: SmcInput, p: IdmParameters): IdmLevel[] {
     maxAgeBars: p.maxAgeBars ?? undefined,
   });
   return labels.map(l => {
-    const last = l.observations.at(-1);
-    const end = last?.endReasons.length ? last : undefined;
-    return { direction: l.direction, price: l.pivot.price, pivotTime: l.pivot.time, bosTime: input.bars[l.index].time,
-      confirmedAt: l.confirmedAt, availableAt: l.availableAt, endTime: end ? input.bars[end.index].time : null,
-      endReasons: end?.endReasons.join('+') ?? '' };
+    const transition = l.observations.find(o => o.endReasons.length);
+    const taken = l.observations.find(o => o.endReasons.some(r => r === 'sweep' || r === 'run'));
+    return { id: l.id, state: taken ? 'taken' : transition ? 'inactive' : 'primary',
+      structuralEnd: transition ? input.bars[transition.index].time : null,
+      structuralReasons: transition?.endReasons.join('+') ?? '', direction: l.direction, price: l.pivot.price, pivotTime: l.pivot.time, bosTime: input.bars[l.index].time,
+      confirmedAt: l.confirmedAt, availableAt: l.availableAt, endTime: taken ? input.bars[taken.index].time : null,
+      endReasons: taken?.endReasons.find(r => r === 'sweep' || r === 'run') ?? '' };
   });
 }

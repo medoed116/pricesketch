@@ -13,7 +13,7 @@ export interface StructuralIdmOptions {
   maxAgeBars?: number;
 }
 
-type EndReason = 'sweep' | 'run' | 'liquidity-expired' | 'liquidity-invalidated' | 'CHoCH' | 'BOS' | 'max-age';
+type EndReason = 'sweep' | 'run' | 'liquidity-expired' | 'liquidity-invalidated' | 'CHoCH' | 'replaced' | 'protection' | 'max-age';
 export interface IdmObservation extends EventTime {
   liquidityEvents: LiquidityEvent[];
   structureEventId?: string;
@@ -46,14 +46,23 @@ export function structuralIdm(input: SmcInput, options: StructuralIdmOptions) {
   const single = new Map(pools.zones.filter(z => z.source === 'single').map(z => [z.id, z.geometries[0].addedPivots[0]]));
   const candidates: Record<Pivot['kind'], Pivot[]> = { low: [], high: [] };
   const live = new Map<string, string>();
+  const selected = new Map<string, StructuralIdm>();
   let cursor = 0;
   let active: StructuralIdm | undefined;
   for (const state of market.states) {
     const { index, confirmedAt, availableAt } = state;
     const time = { index, confirmedAt, availableAt };
     const structural = breaks.get(index);
-    const endReasons: EndReason[] = [];
-    const liquidityEvents: LiquidityEvent[] = [];
+    const changes = new Map<StructuralIdm, IdmObservation>();
+    function observation(label: StructuralIdm) {
+      let change = changes.get(label);
+      if (!change) {
+        change = { ...time, endReasons: [], liquidityEvents: [], intrabarOrder: 'unknown' };
+        label.observations.push(change);
+        changes.set(label, change);
+      }
+      return change;
+    }
     while (cursor < pools.events.length && pools.events[cursor].index === index) {
       const event = pools.events[cursor++];
       const pivot = single.get(event.zoneId);
@@ -62,23 +71,34 @@ export function structuralIdm(input: SmcInput, options: StructuralIdmOptions) {
         candidates[pivot.kind].push(pivot);
         live.set(pivot.id, event.levelId);
       }
+      const owner = live.get(pivot.id) === event.levelId ? selected.get(event.levelId) : undefined;
       if (event.kind === 'sweep' || event.kind === 'run' || event.kind === 'expired' || event.kind === 'invalidated') {
         live.delete(pivot.id);
-        if (active?.liquidityActivationId === event.levelId) {
-          endReasons.push(event.kind === 'expired' ? 'liquidity-expired' :
+        if (owner) {
+          const change = observation(owner);
+          change.endReasons.push(event.kind === 'expired' ? 'liquidity-expired' :
             event.kind === 'invalidated' ? 'liquidity-invalidated' : event.kind);
-          liquidityEvents.push(event);
+          change.liquidityEvents.push(event);
         }
-      } else if (event.kind === 'touch' && active?.liquidityActivationId === event.levelId) {
-        liquidityEvents.push(event);
+      } else if (owner && event.kind === 'touch') {
+        observation(owner).liquidityEvents.push(event);
       }
     }
     if (active) {
-      if (structural) endReasons.push(structural.kind === 'BOS' ? 'BOS' : 'CHoCH');
-      if (parameters.maxAgeBars !== undefined && index - active.index >= parameters.maxAgeBars) endReasons.push('max-age');
-      if (liquidityEvents.length || endReasons.length)
-        active.observations.push({ ...time, liquidityEvents, structureEventId: structural?.id, endReasons, intrabarOrder: 'unknown' });
-      if (endReasons.length) active = undefined;
+      if (structural?.kind === 'CHoCH') observation(active).endReasons.push('CHoCH');
+      else {
+        const up = active.direction === 'bullish';
+        const guard = up ? state.protectedLow : state.protectedHigh;
+        if (!guard || (up ? active.pivot.price - guard.price : guard.price - active.pivot.price)
+            <= epsilon(input, active.pivot.price, guard.price)) observation(active).endReasons.push('protection');
+      }
+      if (parameters.maxAgeBars !== undefined && index - active.index >= parameters.maxAgeBars)
+        observation(active).endReasons.push('max-age');
+      const change = changes.get(active);
+      if (change?.endReasons.length) {
+        change.structureEventId = structural?.id;
+        active = undefined;
+      }
     }
     if (structural?.kind !== 'BOS' || structural.direction === 'neutral') continue;
     const bullish = structural.direction === 'bullish';
@@ -94,8 +114,14 @@ export function structuralIdm(input: SmcInput, options: StructuralIdmOptions) {
       const activation = live.get(pivot.id);
       const tolerance = epsilon(input, pivot.price, low, high);
       if (!activation || pivot.index >= index || pivot.price <= low + tolerance || pivot.price >= high - tolerance) continue;
+      if (selected.has(activation)) break;
+      if (active) {
+        observation(active).endReasons.push('replaced');
+        observation(active).structureEventId = structural.id;
+      }
       active = { ...time, id: `${key}/${structural.direction}/${confirmedAt}/${pivot.time}`, direction: structural.direction,
         pivot, bosId: structural.id, liquidityActivationId: activation, observations: [] };
+      selected.set(activation, active);
       labels.push(active);
       break;
     }

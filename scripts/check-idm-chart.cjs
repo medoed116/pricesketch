@@ -43,13 +43,14 @@ async function check() {
       };
       const fillText = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function(text,...args) {
-        if (text === 'IDM' || text === 'sweep' || text.includes?.('CHoCH') && text.includes('run')) log.labels.push(text);
+        if (text === 'IDM' || text === 'sweep' || text === 'run') log.labels.push(text);
         return fillText.call(this,text,...args);
       };
     });
     await page.goto(url);
     const row = page.locator('[data-smc="structural-idm"]'), toggle = row.locator('> label input');
     const menu = page.locator('#indicators-toggle'), close = page.locator('#indicators > header .debug-close');
+    await row.waitFor({state:'attached'});
     await menu.click(); assert.equal(await toggle.isChecked(),false);
     await toggle.check();
     await page.locator('[data-smc="pivots"] > label input').check();
@@ -80,9 +81,21 @@ async function check() {
     const state = await page.evaluate(()=>window.idmProbe);
     assert.deepEqual(state.requests,[['IRUS.P','1h'],['IRUS.P','1m'],['SBER','1m']]);
     assert.equal(state.released,3);
-    await page.reload(); await menu.click(); assert.equal(await toggle.isChecked(),true);
+    await page.reload(); await row.waitFor({state:'attached'}); await menu.click(); assert.equal(await toggle.isChecked(),true);
     await row.locator('> button').click();
     assert.equal(await page.getByLabel('Стиль линии').inputValue(),'dotted');
+    await page.locator('#idm-options button.debug-close').click();
+    await page.locator('#indicator-group-smc .calculation-depth summary').click();
+    const popup = page.waitForEvent('popup');
+    await page.locator('#indicator-group-smc .calculation-depth a').click();
+    const diagnostics = await popup;
+    await diagnostics.locator('summary').filter({hasText:'Structural IDM'}).click();
+    const snapshot = JSON.parse(await diagnostics.locator('#idm-report').inputValue());
+    assert.equal(snapshot.symbol,'SBER');
+    assert.equal(snapshot.timeframe,'1m');
+    assert.equal(snapshot.error,null);
+    assert.equal(snapshot.taken[0].endReasons,'sweep');
+    assert.deepEqual(snapshot.rendered.lines,[snapshot.taken[0].id]);
     assert.deepEqual(errors,[]);
     console.log('Chromium · iPhone 13 viewport · BOS/run, pan/zoom, открытый бар, стиль, TF, тикер, SMC, сохранение — OK');
   } finally { await browser.close(); }
