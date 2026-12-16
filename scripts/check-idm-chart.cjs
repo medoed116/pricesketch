@@ -57,6 +57,7 @@ async function check() {
     await page.waitForFunction(() => window.idmProbe.levels[0]?.[0]?.endTime === null);
     await row.locator('> button').click();
     await page.getByLabel('Стиль линии').selectOption('dotted');
+    await page.getByLabel('Исторические уровни').check();
     await page.locator('#idm-options').getByText('Применить',{exact:true}).click();
     await close.click();
     await page.waitForFunction(() => window.idmProbe.labels.includes('IDM'));

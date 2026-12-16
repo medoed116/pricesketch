@@ -2,8 +2,8 @@ import { checkIdmParameters, idmDefaults } from '../trading-intelligence/smc/idm
 
 export const idmSettingsKey = 'pricesketch.smc.structural-idm.v1';
 export const defaultIdmSettings = {
-  enabled: false, bullish: true, bearish: true, active: true, history: true, labels: true,
-  bullColor: '#69cfa9', bearColor: '#e99d89', width: 1, style: 'solid' as 'solid' | 'dashed' | 'dotted',
+  enabled: false, bullish: true, bearish: true, active: true, history: false, labels: true,
+  bullColor: '#69cfa9', bearColor: '#e99d89', width: 1, style: 'dashed' as 'solid' | 'dashed' | 'dotted',
   parameters: idmDefaults,
 };
 export type IdmSettings = typeof defaultIdmSettings;

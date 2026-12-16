@@ -37,6 +37,7 @@ export function mountIdm(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
   }
   function fail(error: unknown) {
     task.cancel();
+    lastKey = undefined;
     levels = [];
     refresh();
     report('Отказ: ' + calculationFailure(error));

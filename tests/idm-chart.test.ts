@@ -28,8 +28,8 @@ test('Вход сохраняет перерыв и время снимка, о�
 });
 
 test('Настройки валидируют сохранённый стиль и независимые параметры', () => {
-  expect(normalizeIdmSettings({})).toMatchObject({ enabled:false, parameters:{swingLeft:2,swingRight:4,internalLeft:1,internalRight:1,maxAgeBars:null} });
-  const s = normalizeIdmSettings({ enabled:true, style:'dotted', bullColor:'#123456', history:false, parameters:{...p,maxAgeBars:9} });
+  expect(normalizeIdmSettings({})).toMatchObject({ enabled:false, history:false, style:'dashed', parameters:{swingLeft:2,swingRight:4,internalLeft:1,internalRight:1,maxAgeBars:null} });
+  const s = normalizeIdmSettings({ enabled:true, style:'solid', bullColor:'#123456', history:true, parameters:{...p,maxAgeBars:9} });
   expect(normalizeIdmSettings(JSON.parse(JSON.stringify(s)))).toEqual(s);
   expect(() => normalizeIdmSettings({parameters:{...p,runTicks:-1}})).toThrow();
   expect(() => normalizeIdmSettings({width:0})).toThrow();
@@ -58,7 +58,7 @@ test('Линия начинается на BOS, подписи исчезают 
   const [l] = projectIdm(candles([...prices,14]), p);
   const calls: any[] = [];
   const g = new Proxy({}, {get: (_,key) => (...args: unknown[]) => calls.push([key,...args])}) as CanvasRenderingContext2D;
-  drawIdm(g,100,100,[l],defaultIdmSettings,t=>(t-l.bosTime)/2-5,price=>price*2);
+  drawIdm(g,100,100,[l],{...defaultIdmSettings,history:true},t=>(t-l.bosTime)/2-5,price=>price*2);
   expect(calls).toContainEqual(['moveTo',-5,34]); expect(calls).toContainEqual(['lineTo',25,34]);
   expect(calls.filter(x=>x[0]==='fillText')).toEqual([['fillText',l.endReasons,28,46]]);
   calls.length=0;
@@ -74,7 +74,7 @@ test('Sweep и истечение срока различимы при выкл�
   expect(swept[0].endReasons).toBe('sweep'); expect(expired[0].endReasons).toBe('max-age');
   const calls: PropertyKey[] = [];
   const g = new Proxy({}, {get:(_,key) => () => calls.push(key)}) as CanvasRenderingContext2D;
-  const draw = (levels: typeof swept, s = defaultIdmSettings) =>
+  const draw = (levels: typeof swept, s = {...defaultIdmSettings,history:true}) =>
     drawIdm(g,100,100,levels,{...s,labels:false},t=>(t-1300)/2,v=>v);
   draw(swept); expect(calls).toContain('arc'); expect(calls).not.toContain('fillText');
   calls.length=0;
