@@ -10,6 +10,7 @@ try {
 }
 catch { /* Безопасная начальная глубина. */ }
 const listeners = new Set<() => void>();
+export const onCalculationDepthChange = (listener: () => void) => listeners.add(listener);
 export const calculationDepth = () => depth;
 export function mountCalculationDepth(root: HTMLElement, onChange: () => void) {
     const box = document.createElement('details');
