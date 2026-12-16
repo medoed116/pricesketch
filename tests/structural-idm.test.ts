@@ -69,11 +69,11 @@ test('одновременные run, CHoCH и истечение срока с�
     endReasons: ['run','CHoCH','max-age'], structureEventId: structure(input, options.swing).events.at(-1)?.id });
 });
 
-test('новый swing BOS завершает прежнюю метку даже без замены', () => {
+test('новый swing BOS сохраняет основной IDM при прежней защите и отсутствии замены', () => {
   const input = candles([...prices,20,19,19,20,22]);
   const labels = structuralIdm(input, options).labels;
   expect(labels).toHaveLength(1);
-  expect(labels[0].observations).toMatchObject([{ index: 27, endReasons: ['BOS'] }]);
+  expect(labels[0].observations).toEqual([]);
 });
 
 test('срок IDM и срок исходной активации независимы', () => {
@@ -104,4 +104,21 @@ test('каждый закрытый префикс воспроизводит ж
   }
   expect(structuralIdm({ ...input, tickSize: .2 }, options).labels[0].id).not.toBe(labels[0].id);
   expect(structuralIdm(input, { ...options, maxAgeBars: 3 }).labels[0].id).not.toBe(labels[0].id);
+});
+
+test('замена оставляет старую активацию под наблюдением до её собственного run', () => {
+  const input = candles([...prices,23,20,19,22,21,26,10]);
+  const { labels } = structuralIdm(input, options);
+  expect(labels).toHaveLength(2);
+  expect(new Set(labels.map(l => l.liquidityActivationId)).size).toBe(2);
+  expect(labels[0].observations.map(o => [o.index, o.endReasons])).toEqual([[28,['replaced']], [29,['run']]]);
+  expect(labels[1].observations[0].endReasons).toContain('run');
+  for (const label of labels) {
+    const run = label.observations.at(-1)!.liquidityEvents[0];
+    expect(run.levelId).toBe(label.liquidityActivationId);
+  }
+  for (let n = 23; n <= input.bars.length; n++) {
+    expect(structuralIdm({ ...input, bars: input.bars.slice(0,n) }, options).labels)
+      .toEqual(labels.filter(l => l.index < n).map(l => ({ ...l, observations: l.observations.filter(o => o.index < n) })));
+  }
 });

@@ -36,15 +36,15 @@ export function mountIdmSettings(row: HTMLElement, current: () => IdmSettings, a
         else draft.parameters[k] = v!;
       }, k === 'maxAgeBars');
     }
-    const flags = { bullish: 'Bullish', bearish: 'Bearish', active: 'Активные уровни', history: 'Исторические уровни', labels: 'Подписи' };
+    const flags = { bullish: 'Bullish', bearish: 'Bearish', active: 'Активные уровни', history: 'Исторические уровни (снятые)', inactive: 'Неактуальные неснятые уровни', labels: 'Подписи' };
     for (const k of Object.keys(flags) as (keyof typeof flags)[]) {
       const el = document.createElement('input');
       el.type = 'checkbox'; el.checked = draft[k]; field(flags[k], el);
       readers.push(() => { draft[k] = el.checked; });
     }
-    for (const k of ['bullColor','bearColor'] as const) {
+    for (const k of ['bullColor','bearColor','historyColor','inactiveColor'] as const) {
       const el = document.createElement('input');
-      el.type = 'color'; el.value = draft[k]; field(k === 'bullColor' ? 'Цвет bullish' : 'Цвет bearish', el);
+      el.type = 'color'; el.value = draft[k]; field({ bullColor: 'Цвет bullish', bearColor: 'Цвет bearish', historyColor: 'Цвет снятых', inactiveColor: 'Цвет неактуальных' }[k], el);
       readers.push(() => { draft[k] = el.value; });
     }
     numeric('Толщина линии, px (1–4)', draft.width, 1, '1', v => { draft.width = v!; });
@@ -54,7 +54,7 @@ export function mountIdmSettings(row: HTMLElement, current: () => IdmSettings, a
     style.value = draft.style; field('Стиль линии', style);
     const note = document.createElement('p'), submit = document.createElement('button'), error = document.createElement('output');
     note.className = 'settings-note';
-    note.textContent = 'Цена исходного pivot. Линия начинается на подтверждающем BOS. Круг — sweep, треугольник — run, квадрат — иное завершение. До 500 закрытых свечей.';
+    note.textContent = 'Цена исходного pivot. Линия начинается на подтверждающем BOS. Круг — sweep, треугольник — run. До 500 закрытых свечей.';
     submit.textContent = 'Применить'; submit.className = 'method-open';
     fields.append(note, submit, error);
     fields.onsubmit = event => {

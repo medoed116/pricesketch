@@ -12,7 +12,7 @@ export class IdmTask {
     this.worker?.terminate();
     this.worker = undefined;
   }
-  run(input: SmcInput, parameters: IdmParameters, publish: (levels: IdmLevel[]) => void, fail: (error: unknown) => void) {
+  run(input: SmcInput, parameters: IdmParameters, publish: (levels: IdmLevel[]) => void, fail: (error: unknown) => void, archiveEnds: readonly number[] = []) {
     this.cancel();
     const id = this.generation;
     const reject = (error: unknown) => {
@@ -35,7 +35,7 @@ export class IdmTask {
         publish(data.levels);
       };
       this.timer = setTimeout(() => reject(new Error('Тайм-аут IDM Worker')), 15000);
-      worker.postMessage({ id, input, parameters });
+      worker.postMessage({ id, input, parameters, archiveEnds });
     } catch (error) { reject(error); }
   }
 }
