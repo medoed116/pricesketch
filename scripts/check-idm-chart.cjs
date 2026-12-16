@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
 const prices = require('../tests/fixtures/smc-validation/idm-prices.json');
 
+const testSymbol = process.env.IDM_TEST_SYMBOL || 'SBER';
+
 async function check() {
   const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
   try {
@@ -17,14 +19,14 @@ async function check() {
       if (!parts) return route.continue();
       const [, symbol, frame] = parts;
       const source = [...prices];
-      if (frame === '1m') source.push(symbol === 'SBER' ? 19 : 14);
+      if (frame === '1m') source.push(symbol === testSymbol ? 19 : 14);
       source.push(20);
       const bars = source.map((v,i) => {
-        const price = symbol === 'SBER' ? 40-v : v;
-        return { time: 1735725600 + i * 86400, open:price, high:symbol === 'SBER' && i === prices.length ? 23.5 : price+(i===source.length-1 ? revision : 0),
+        const price = symbol === testSymbol ? 40-v : v;
+        return { time: 1735725600 + i * 86400, open:price, high:symbol === testSymbol && i === prices.length ? 23.5 : price+(i===source.length-1 ? revision : 0),
           low:price, close:price, volume:1 };
       });
-      if (symbol === 'SBER' && frame === '1m') {
+      if (symbol === testSymbol && frame === '1m') {
         // Интервал 30 секунд делает границу минутной свечи неизвестной.
         const last = bars.at(-1);
         bars.push({ ...last, time:last.time+30 }, { ...last, time:last.time+90 });
@@ -100,11 +102,11 @@ async function check() {
     await page.waitForFunction(() => window.idmProbe.levels.at(-1)?.[0]?.endReasons.includes('run'));
     await page.waitForFunction(() => window.idmProbe.labels.some(t=>t.includes('run')));
     await page.locator('#ticker-button').click();
-    await page.locator('.ticker-choice').filter({hasText:'SBER'}).click();
+    await page.locator('.ticker-choice').filter({hasText:testSymbol}).click();
     await page.waitForFunction(() => window.idmProbe.levels.at(-1)?.[0]?.direction==='bearish');
     await page.waitForFunction(() => window.idmProbe.labels.includes('IDM sweep'));
     const state = await page.evaluate(()=>window.idmProbe);
-    assert.deepEqual(state.requests,[['IRUS.P','1h'],['IRUS.P','1m'],['SBER','1m']]);
+    assert.deepEqual(state.requests,[['IRUS.P','1h'],['IRUS.P','1m'],[testSymbol,'1m']]);
     assert.equal(state.released,3);
     assert.ok(state.layering.length > 0);
     assert.ok(state.layering.every(s=>s.line > 0 && s.line < s.candle && s.candle < s.label && s.candleZ < s.labelZ),
@@ -119,7 +121,7 @@ async function check() {
     const diagnostics = await popup;
     await diagnostics.locator('summary').filter({hasText:'Structural IDM'}).click();
     const snapshot = JSON.parse(await diagnostics.locator('#idm-report').inputValue());
-    assert.equal(snapshot.symbol,'SBER');
+    assert.equal(snapshot.symbol,testSymbol);
     assert.equal(snapshot.timeframe,'1m');
     assert.equal(snapshot.error,null);
     assert.deepEqual([snapshot.settings.bullColor,snapshot.settings.bearColor,snapshot.settings.historyColor],

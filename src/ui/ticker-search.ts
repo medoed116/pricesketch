@@ -1,5 +1,7 @@
 import { installWheelPicker } from './wheel-picker';
 import { instruments } from '../data/instruments';
+import { orderedInstruments, expirationLabel } from '../data/instrument-display';
+import { installTickerOrder } from './ticker-order';
 import type { Instrument } from '../data/instruments';
 import type { Preferences } from '../data/market-storage';
 
@@ -10,16 +12,41 @@ export function installTickerSearch(preferences: Preferences, select: (instrumen
   const filter = document.querySelector<HTMLButtonElement>('#favorite-filter')!;
   const results = document.querySelector<HTMLUListElement>('#ticker-results')!;
   let favoritesOnly = false;
+  let editing = false;
+  const toolbar = document.createElement('div');
+  toolbar.className = 'ticker-order-toolbar';
+  const edit = document.createElement('button');
+  const reset = document.createElement('button');
+  edit.type = reset.type = 'button';
+  edit.textContent = 'Изменить порядок';
+  reset.textContent = 'Стандартный порядок';
+  toolbar.append(edit, reset);
+  results.before(toolbar);
+  const cancelDrag = installTickerOrder(results, preferences, save, render);
+  edit.addEventListener('click', () => {
+    cancelDrag();
+    editing = !editing;
+    favoritesOnly = false; input.value = '';
+    render();
+  });
+  reset.addEventListener('click', () => { cancelDrag(); preferences.tickerOrder = undefined; save(); render(); });
+  dialog.addEventListener('close', () => { cancelDrag(); editing = false; });
 
   function render(): void {
+    dialog.classList.toggle('editing-order', editing);
+    edit.textContent = editing ? 'Готово' : 'Изменить порядок';
+    edit.setAttribute('aria-pressed', String(editing));
+    input.disabled = filter.disabled = editing;
+    reset.hidden = !editing;
     const query = input.value.trim().toLocaleLowerCase('ru-RU');
     filter.setAttribute('aria-pressed', String(favoritesOnly));
-    const rows = instruments.filter(instrument => {
+    const rows = orderedInstruments(preferences.tickerOrder).filter(instrument => {
       if (query) return [instrument.ticker, instrument.name, instrument.source]
         .some(value => value.toLocaleLowerCase('ru-RU').includes(query));
       return !favoritesOnly || preferences.favorites.includes(instrument.ticker);
     }).map(instrument => {
       const item = document.createElement('li');
+      item.dataset.ticker = instrument.ticker;
       const choice = document.createElement('button');
       choice.type = 'button';
       choice.className = 'ticker-choice';
@@ -29,7 +56,13 @@ export function installTickerSearch(preferences: Preferences, select: (instrumen
       symbol.textContent = instrument.ticker;
       const name = document.createElement('span');
       name.textContent = instrument.name;
-      choice.append(symbol, name);
+      const details = document.createElement('span');
+      const expiration = expirationLabel(instrument);
+      details.className = `instrument-expiration ${expiration.tone}`;
+      details.textContent = expiration.text;
+      name.textContent += ` · ${instrument.category}`;
+      choice.append(symbol, name, details);
+      choice.disabled = editing;
       choice.addEventListener('click', () => {
         dialog.close();
         select(instrument);
@@ -52,7 +85,14 @@ export function installTickerSearch(preferences: Preferences, select: (instrumen
         (results.querySelector<HTMLButtonElement>(`[data-ticker="${instrument.ticker}"]`) ?? filter).focus();
       });
 
-      item.append(choice, favorite);
+      if (editing) {
+        const handle = document.createElement('button');
+        handle.type = 'button';
+        handle.className = 'ticker-drag';
+        handle.textContent = '☰';
+        handle.setAttribute('aria-label', `Переместить ${instrument.ticker}; стрелки вверх и вниз`);
+        item.append(choice, handle);
+      } else item.append(choice, favorite);
       return item;
     });
 
@@ -65,7 +105,7 @@ export function installTickerSearch(preferences: Preferences, select: (instrumen
     results.replaceChildren(...rows);
   }
 
-  installWheelPicker(opener, () => instruments.map(i => ({ value: i.ticker, label: i.ticker })),
+  installWheelPicker(opener, () => orderedInstruments(preferences.tickerOrder).map(i => ({ value: i.ticker, label: i.ticker })),
     () => preferences.ticker, value => select(instruments.find(i => i.ticker === value)!));
   opener.addEventListener('click', () => {
     input.value = '';

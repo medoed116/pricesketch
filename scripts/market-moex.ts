@@ -16,7 +16,7 @@ interface Contract {
 }
 
 export async function findContracts(instrument: Instrument): Promise<Contract[]> {
-  if (!('series' in instrument)) return [];
+  if (!instrument.series) return [];
   const url = new URL('https://iss.moex.com/iss/statistics/engines/futures/markets/forts/series.json');
   url.search = new URLSearchParams({
     'iss.meta': 'off',
@@ -59,7 +59,7 @@ export async function loadMoexHistory(
   onInvalid?: (time: unknown, reason: string) => void,
   acceptCandle?: (candle: MoexCandle) => boolean,
 ): Promise<MoexCandle[]> {
-  if (!('series' in instrument)) {
+  if (!instrument.series) {
     return getCandles(instrument.contract, interval, from, till, instrument.ticker === 'IRUS' ? 'index' : instrument.ticker === 'SBER' ? 'shares' : 'forts', onInvalid, acceptCandle);
   }
 

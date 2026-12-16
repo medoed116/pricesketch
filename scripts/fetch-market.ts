@@ -73,7 +73,7 @@ async function collect(instrument: Instrument): Promise<{ history: History; clos
     data.W = aggregateCandles(data.D, 'W');
     data.M = aggregateCandles(data.D, 'M');
   }
-  const security = 'series' in instrument
+  const security = instrument.series
     ? contracts.find(contract => contract.first <= till && contract.last >= till)?.code
     : instrument.contract;
   return { history: data, closed: await closed, security, failures };
@@ -102,7 +102,13 @@ async function publish(instrument: Instrument): Promise<boolean> {
       return true;
     } catch (error) {
       console.warn(`${instrument.ticker}: предыдущий снимок недоступен: ${error}`);
-      if (!available.length) return false;
+      if (!available.length) {
+        // Успешный пустой ответ ISS возможен до первых сделок нового контракта.
+        // Сетевые ошибки по-прежнему останавливают публикацию без резервного снимка.
+        if (failures.length) return false;
+        incomplete.push({ ticker: instrument.ticker, intervals: [...timeframes], reason: 'ISS вернула пустую историю; свечи не создаются' });
+        return true;
+      }
       incomplete.push({ ticker: instrument.ticker, intervals: timeframes.filter(frame => !available.includes(frame)), reason });
     }
   }
@@ -129,7 +135,15 @@ async function publish(instrument: Instrument): Promise<boolean> {
   return available.length > 0;
 }
 
-const results = await Promise.all(instruments.map(publish));
+// Сохраняем прежний максимум шесть одновременно обрабатываемых инструментов.
+const results: boolean[] = [];
+let nextInstrument = 0;
+await Promise.all(Array.from({ length: Math.min(6, instruments.length) }, async () => {
+  while (nextInstrument < instruments.length) {
+    const index = nextInstrument++;
+    results[index] = await publish(instruments[index]);
+  }
+}));
 await mkdir('dist/data', { recursive: true });
 await writeFile('dist/data/data-report.json', JSON.stringify({ builtAt: updatedAt, skipped, stale, incomplete, diagnosticStale: diagnostic.stale }, null, 2));
 if (results.some(result => !result)) throw new Error('Для одного или нескольких тикеров нет доступных свечей. Сохраняем текущую публикацию.');

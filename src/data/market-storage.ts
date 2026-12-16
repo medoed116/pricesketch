@@ -9,6 +9,7 @@ const store = 'candles';
 export interface Preferences {
   ticker: Instrument['ticker'];
   timeframe: Timeframe;
+  tickerOrder?: string[];
   favorites: Instrument['ticker'][];
 }
 
@@ -17,7 +18,7 @@ export interface CachedHistory extends MarketPage {
 }
 
 export function readPreferences(): Preferences {
-  const defaults: Preferences = { ticker: instruments[0].ticker, timeframe: '1h', favorites: [...defaultFavorites] };
+  const defaults: Preferences = { ticker: 'IRUS.P', timeframe: '1h', favorites: [...defaultFavorites] };
 
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey) ?? 'null') as Partial<Preferences> | null;
@@ -25,6 +26,7 @@ export function readPreferences(): Preferences {
     return {
       ticker: findInstrument(saved.ticker)?.ticker ?? defaults.ticker,
       timeframe: saved.timeframe && timeframes.includes(saved.timeframe) ? saved.timeframe : defaults.timeframe,
+      tickerOrder: Array.isArray(saved.tickerOrder) ? saved.tickerOrder.filter(value => typeof value === 'string') : undefined,
       favorites: Array.isArray(saved.favorites)
         ? [...new Set(saved.favorites.filter(ticker => findInstrument(ticker)))]
         : defaults.favorites,
