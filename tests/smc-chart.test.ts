@@ -30,3 +30,17 @@ test('Liquidity single-price levels extend to completion or chart edge, point ma
  expect(smcHorizontalEnd({time:1,low:1,high:1,text:'HH',active:true},20,500,()=>270)).toBe(90);
  expect(smcHorizontalEnd({time:1,end:2,level:true,low:1,high:1,text:'EQ',active:false},20,500,()=>null)).toBeNull();
 });
+
+test('FVG, OB и IFVG начинаются на своей свече, а не на времени подтверждения',()=>{
+ const bars=[{time:100,close:10},{time:200,close:11},{time:900,close:12},{time:1000,close:13}];
+ const geometry={low:10,high:12,direction:'bullish'};
+ const fvg={...geometry,createdAt:200,confirmedAt:900,transitions:[{index:1,state:'active'}]};
+ const ob={...geometry,kind:'order-block',source:{index:0},createdIndex:2,history:[{index:2,state:'active'}]};
+ const ifvg={...geometry,createdIndex:2,history:[{index:2,state:'active'}]};
+ expect(smcShapes('fvg',[fvg],bars)[0].time).toBe(200);
+ expect(smcShapes('order-block',{zones:[ob]},bars)[0].time).toBe(100);
+ expect(smcShapes('ifvg',{zones:[ifvg]},bars)[0].time).toBe(900);
+ expect(smcShapes('order-block',{zones:[{...ob,kind:'breaker'}]},bars)[0].time).toBe(900);
+ expect(fvg.confirmedAt).toBe(900);
+ expect(ob.createdIndex).toBe(2);
+});

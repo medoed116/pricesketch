@@ -7,7 +7,16 @@ import { createChartDispatcher } from '../src/trading-intelligence/workers/chart
 import { SmcChartWorkerClient } from '../src/trading-intelligence/workers/chart-client';
 import type { Adapter } from '../src/trading-intelligence/workers/adapters';
 import { shapeUtf8Bytes, validateShapes } from '../src/trading-intelligence/workers/chart-protocol';
-function oldShapes(a: Adapter, e: any, input: any) { const last = input.bars.at(-1); return frozenSmcShapes(a, e.snapshot(), [...input.bars, { ...(last ?? { open: 0, high: 0, low: 0, close: 0 }), time: last?.closeTime ?? 0 }]); }
+function oldShapes(a: Adapter, e: any, input: any) {
+    const last = input.bars.at(-1), result = e.snapshot();
+    const shapes = frozenSmcShapes(a, result, [...input.bars, { ...(last ?? { open: 0, high: 0, low: 0, close: 0 }), time: last?.closeTime ?? 0 }]);
+    // Остальная геометрия сравнивается с замороженным эталоном; начало — со свечой образования.
+    if (a === 'fvg') shapes.forEach((s, i) => { s.time = result[i].createdAt; });
+    if (a === 'order-block') shapes.forEach((s, i) => {
+        if (result.zones[i].kind === 'order-block') s.time = input.bars[result.zones[i].source.index].time;
+    });
+    return shapes;
+}
 for (const a of allAdapters)
     test(`Worker chart ${a}: exact legacy shapes at every prefix; no snapshot/clone graph`, () => {
         const scenarios = ['ordinary', 'formation', 'sticky'];
