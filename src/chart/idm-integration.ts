@@ -117,13 +117,19 @@ export function mountIdm(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
   enabled.checked = settings.enabled;
   enabled.onchange = () => apply({ ...settings, enabled: enabled.checked });
   mountIdmSettings(row, () => settings, apply);
-  series.attachPrimitive({ attached(p) { refresh = p.requestUpdate; }, paneViews: () => [{
-    zOrder: () => 'bottom', renderer: () => ({ draw(target) {
+  series.attachPrimitive({ attached(p) { refresh = p.requestUpdate; }, paneViews: () => (['bottom', 'top'] as const).map(layer => ({
+    zOrder: () => layer, renderer: () => ({ draw(target) {
       if (!settings.enabled || isHidden('indicators')) { rendered = undefined; return; }
-      target.useMediaCoordinateSpace(({ context, mediaSize }) => { rendered = drawIdm(context, mediaSize.width, mediaSize.height,
-        levels, settings, time => chart.timeScale().timeToCoordinate(time as UTCTimestamp), price => series.priceToCoordinate(price)); });
+      target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+        // Линии и маркеры остаются под свечами, подписи рисуются поверх них.
+        const result = drawIdm(context, mediaSize.width, mediaSize.height, levels, settings,
+          time => chart.timeScale().timeToCoordinate(time as UTCTimestamp), price => series.priceToCoordinate(price),
+          layer === 'top' ? 'labels' : 'lines');
+        if (layer === 'bottom') rendered = result;
+        else if (rendered) rendered.labels = result.labels;
+      });
     } }),
-  }] });
+  })) });
   onLayerChange(refresh);
   onCalculationDepthChange(run);
   addEventListener('pagehide', clear);
