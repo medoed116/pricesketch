@@ -1,0 +1,28 @@
+{
+  "startedAt": "2026-12-17T07:56:28.045Z",
+  "seconds": 104.124,
+  "steps": [
+    {
+      "command": "bun run build",
+      "exitCode": 0,
+      "seconds": 3.072
+    },
+    {
+      "command": "bun scripts/fetch-moex.ts",
+      "exitCode": 0,
+      "seconds": 1.444
+    },
+    {
+      "command": "bun scripts/fetch-market.ts",
+      "exitCode": 0,
+      "seconds": 99.262
+    },
+    {
+      "command": "bun scripts/verify-market-frames.ts",
+      "exitCode": 0,
+      "seconds": 0.345
+    }
+  ],
+  "dataBytes": 47241817,
+  "marketBytes": 47235369
+}

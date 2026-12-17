@@ -1,0 +1,18 @@
+{
+  "checkedAt": "2026-12-17T07:54:15.202Z",
+  "ready": true,
+  "results": [
+    {
+      "secid": "IMOEXF",
+      "url": "https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01",
+      "status": 200,
+      "valid": true
+    },
+    {
+      "secid": "MMH7",
+      "url": "https://iss.moex.com/iss/engines/futures/markets/forts/securities/MMH7/candles.json?iss.meta=off&interval=24&from=2026-01-01",
+      "status": 200,
+      "valid": true
+    }
+  ]
+}

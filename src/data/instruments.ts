@@ -31,14 +31,14 @@ export interface Instrument {
   specificationAsOf: string | null;
 }
 
-// Пользовательские параметры пока не подтверждены ISS (HTTP 503 при проверке).
+// Пользовательские параметры сверены с ISS в GitHub Actions 17.12.2026; исходные значения сохранены.
 function future(ticker: Instrument['ticker'], name: string, category: Instrument['category'], underlying: string,
   expiration: string | null, lotSize: number, tickSize: number, tickValue: number | null,
   secid: string = ticker): Instrument {
   return { ticker, name, source: `MOEX · ${secid}`, contract: secid, secid, category, underlying,
     type: expiration ? 'future' : 'perpetual', expiration, lotSize, tickSize, tickValue,
     tickValueType: tickValue === null ? 'dynamic' : 'fixed', tickValueCurrency: 'RUB',
-    specificationSource: 'Данные пользователя из приложения брокера; ISS не подтверждено', specificationAsOf: null };
+    specificationSource: 'Данные пользователя из приложения брокера; сверка ISS: 17.12.2026', specificationAsOf: null };
 }
 function legacy(ticker: Instrument['ticker'], name: string, contract: string, category: Instrument['category'],
   underlying: string, type: Instrument['type'], tickSize: number, series?: string): Instrument {
