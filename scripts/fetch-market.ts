@@ -9,6 +9,7 @@ import type { MoexCandle } from '../src/data/moex';
 import { publishTape } from './market-trades';
 import { filterCandles } from './candle-quality';
 import type { SkippedCandle } from './candle-quality';
+import { recoverMarket } from './market-recovery';
 import { preservePrevious } from './market-fallback';
 import { findContracts, loadMoexHistory, shiftDate } from './market-moex';
 
@@ -22,7 +23,7 @@ const diagnostic = await readFile('dist/data/diagnostic-report.json', 'utf8')
   .catch(() => ({ skipped: [] as SkippedCandle[], stale: true }));
 const skipped: SkippedCandle[] = [...diagnostic.skipped];
 const stale: { ticker: string; lastSuccess: string; reason: string }[] = [];
-const incomplete: { ticker: string; intervals: string[]; reason: string }[] = [];
+const incomplete: { ticker: string; intervals: string[]; reason: string; status: 'incomplete' | 'unavailable' | 'fatal' }[] = [];
 type History = Partial<Record<Timeframe, MoexCandle[]>>;
 type BaseTimeframe = '1m' | '10m' | '1h' | 'D';
 
@@ -95,23 +96,18 @@ async function publish(instrument: Instrument): Promise<boolean> {
   const available = timeframes.filter(frame => history[frame]?.length);
   if (failures.length || available.length !== timeframes.length) {
     const reason = failures.join('; ') || 'Недоступны интервалы: ' + timeframes.filter(frame => !available.includes(frame)).join(', ');
-    try {
-      const lastSuccess = await preservePrevious(instrument.ticker, output, manifest.dataVersion);
-      stale.push({ ticker: instrument.ticker, lastSuccess, reason });
-      console.warn(`${instrument.ticker}: используем предыдущий снимок ${lastSuccess}`);
+    const recovery = await recoverMarket(instrument.ticker, available.length,
+      () => preservePrevious(instrument.ticker, output, manifest.dataVersion));
+    if (recovery.status === 'stale') {
+      stale.push({ ticker: instrument.ticker, lastSuccess: recovery.lastSuccess, reason });
       return true;
-    } catch (error) {
-      console.warn(`${instrument.ticker}: предыдущий снимок недоступен: ${error}`);
-      if (!available.length) {
-        // Успешный пустой ответ ISS возможен до первых сделок нового контракта.
-        // Сетевые ошибки по-прежнему останавливают публикацию без резервного снимка.
-        if (failures.length) return false;
-        incomplete.push({ ticker: instrument.ticker, intervals: [...timeframes], reason: 'ISS вернула пустую историю; свечи не создаются' });
-        return true;
-      }
-      incomplete.push({ ticker: instrument.ticker, intervals: timeframes.filter(frame => !available.includes(frame)), reason });
     }
+    incomplete.push({ ticker: instrument.ticker, status: recovery.status,
+      intervals: timeframes.filter(frame => !available.includes(frame)), reason });
+    if (recovery.status === 'fatal') return false;
+    if (recovery.status === 'unavailable') return true;
   }
+
   const lastMinute = history['1m']?.at(-1)?.time;
   for (const frame of available) {
     const candles = history[frame]!;

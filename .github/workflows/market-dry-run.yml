@@ -1,0 +1,56 @@
+name: Market data dry run
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'scripts/**'
+      - 'src/data/instruments.ts'
+      - '.github/workflows/market-dry-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: market-dry-run-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NODE_EXTRA_CA_CERTS: scripts/certificates/russian-trusted-root.crt
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Контроль старого и нового инструмента без повторов
+        id: probe
+        run: bun scripts/probe-moex.ts
+      - name: Аудит параметров и количества свечей
+        if: steps.probe.outputs.ready == 'true'
+        run: bun scripts/audit-instruments.ts > reports/market-dry-run/audit.json
+      - name: Пробная сборка без production-публикации
+        if: steps.probe.outputs.ready == 'true'
+        run: bun scripts/market-dry-run.ts
+      - name: Сохранить доказательства и ограничения
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: market-dry-run
+          path: |
+            reports/market-dry-run
+            reports/moex-iss-differences.csv
+            dist/data/data-report.json
+          if-no-files-found: error

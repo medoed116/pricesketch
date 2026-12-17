@@ -64,6 +64,11 @@ const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwrig
       }
     }
     assert.match(await page.locator('.chart-expiration').innerText(), /15.06.2027/);
+    await page.getByRole('button', { name: 'Спецификация инструмента', exact: true }).click();
+    assert.match(await page.locator('.instrument-spec-dialog').innerText(), /Ручной ввод в будущем калькуляторе/);
+    assert.match(await page.locator('.instrument-spec-dialog').innerText(), /Данные пользователя/);
+    if (process.env.SPEC_SCREENSHOT) await page.screenshot({ path: process.env.SPEC_SCREENSHOT });
+    await page.locator('.instrument-spec-dialog').getByRole('button', { name: 'Закрыть' }).click();
     const preserved = await page.evaluate(async () => {
       const storage = await import('/pricesketch/src/storage/drawings.ts');
       return { document: await storage.readDrawings('GD1'), magnet: localStorage.getItem('replicatw.drawings.magnet') };

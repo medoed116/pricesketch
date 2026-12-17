@@ -1,3 +1,4 @@
+import { installInstrumentSpecification } from './instrument-specification';
 import { expirationLabel } from '../data/instrument-display';
 import type { Instrument, Timeframe } from '../data/instruments';
 import type { MoexCandle } from '../data/moex';
@@ -10,6 +11,7 @@ const fields = ['open', 'high', 'low', 'close'] as const;
 export type CandlePrices = Pick<MoexCandle, typeof fields[number] | 'time'>;
 
 export function installMarketLegend() {
+  const showSpecification = installInstrumentSpecification();
   const element = (id: string) => document.getElementById(id)!;
   const ticker = element('current-ticker');
   const expiry = document.createElement('small');
@@ -33,6 +35,7 @@ export function installMarketLegend() {
     showInstrument(instrument: Instrument): void {
       ticker.textContent = instrument.ticker;
       current = instrument;
+      showSpecification(instrument);
       refreshExpiration();
     },
     showQuote(candle: CandlePrices, previous: CandlePrices | undefined, frame: Timeframe): void {

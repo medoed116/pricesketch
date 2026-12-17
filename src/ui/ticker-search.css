@@ -120,3 +120,11 @@
 #ticker-search.ticker-search { width: min(380px, 94vw); max-height: 80dvh; }
 #ticker-search.editing-order #ticker-query, #ticker-search.editing-order #favorite-filter { display: none; }
 .ticker-order-toolbar { flex-shrink: 0; }
+
+.instrument-spec-dialog { width: min(360px, 90vw); max-height: 80dvh; overflow: auto; background: #242426; color: #edf2fa; border: 1px solid #434347; border-radius: 16px; padding: 16px; }
+.instrument-spec-dialog::backdrop { background: #0009; }
+.instrument-spec-dialog h2 { font-size: 16px; margin-top: 0; }
+.instrument-spec-dialog dt { color: #a5aab4; font-size: 12px; margin-top: 10px; }
+.instrument-spec-dialog dd { margin: 3px 0; font-size: 14px; overflow-wrap: anywhere; }
+.instrument-spec-dialog button { min-height: 44px; background: #343437; color: inherit; border: 1px solid #555; border-radius: 8px; }
+#ticker-button ~ .instrument-spec-button { min-width: 32px; padding: 0 6px; }

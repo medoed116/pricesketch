@@ -7,6 +7,7 @@ import { getMoscowDate } from '../src/data/moscow-time';
 const checkedAt = new Date().toISOString();
 const till = getMoscowDate(new Date());
 const result = [];
+let blocked = false;
 for (const instrument of instruments.filter(i => i.type === 'future' || i.type === 'perpetual')) {
   const url = `https://iss.moex.com/iss/engines/futures/markets/forts/securities/${instrument.secid}.json?iss.meta=off`;
   const candleUrl = `https://iss.moex.com/iss/engines/futures/markets/forts/securities/${instrument.secid}/candles.json?iss.meta=off&interval=24&from=${shiftDate(till, -1830)}`;
@@ -19,7 +20,7 @@ for (const instrument of instruments.filter(i => i.type === 'future' || i.type =
   const [metadata, probe] = await Promise.all([request(url), request(candleUrl)]);
   const counts: Record<string, number | null> = Object.fromEntries(timeframes.map(tf => [tf, null]));
   const errors: string[] = [];
-  if (probe.status === 200) {
+  if (probe.status === 200 && metadata.status !== 503) {
     for (const [frame, interval, days, derived] of [
       ['1m', '1m', 38, ['5m', '15m', '30m']], ['10m', '10m', 38, []],
       ['1h', '1h', 240, ['3h', '4h']], ['D', '1D', 1830, ['W', 'M']],
@@ -28,7 +29,7 @@ for (const instrument of instruments.filter(i => i.type === 'future' || i.type =
         const candles = await loadMoexHistory(instrument, [], interval, shiftDate(till, -days), till);
         counts[frame] = candles.length;
         for (const tf of derived) counts[tf] = aggregateCandles(candles, tf).length;
-      } catch (error) { errors.push(`${frame}: ${error}`); }
+      } catch (error) { errors.push(`${frame}: ${error}`); if (String(error).includes('503')) { blocked = true; break; } }
     }
   }
   const table = metadata.payload?.securities;
@@ -43,5 +44,8 @@ for (const instrument of instruments.filter(i => i.type === 'future' || i.type =
   }
   result.push({ ticker: instrument.ticker, secid: instrument.secid, url, candleUrl, metadataStatus: metadata.status,
     candleStatus: probe.status, actual, discrepancies, counts, errors });
+  if (metadata.status === 503 || probe.status === 503 || blocked) { blocked = true; break; }
 }
-console.log(JSON.stringify({ checkedAt, window: { minutes: 38, hours: 240, days: 1830 }, result }, null, 2));
+console.log(JSON.stringify({ checkedAt, blocked, skipped: instruments.filter(i => (i.type === 'future' || i.type === 'perpetual') && !result.some(row => row.ticker === i.ticker)).map(i => i.ticker), window: { minutes: 38, hours: 240, days: 1830 }, result }, null, 2));
+
+if (blocked) process.exitCode = 2;
