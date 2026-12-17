@@ -1,13 +1,6 @@
 name: Market data dry run
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened]
-    paths:
-      - 'scripts/**'
-      - 'src/data/instruments.ts'
-      - '.github/workflows/market-dry-run.yml'
   workflow_dispatch:
 
 permissions:

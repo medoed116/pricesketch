@@ -1,0 +1,19 @@
+{
+  "checkedAt": "2026-12-17T08:01:23.016Z",
+  "ready": false,
+  "results": [
+    {
+      "secid": "IMOEXF",
+      "url": "https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01",
+      "status": null,
+      "valid": false,
+      "error": "TimeoutError: The operation timed out."
+    },
+    {
+      "secid": "MMH7",
+      "url": "https://iss.moex.com/iss/engines/futures/markets/forts/securities/MMH7/candles.json?iss.meta=off&interval=24&from=2026-01-01",
+      "status": 200,
+      "valid": true
+    }
+  ]
+}
