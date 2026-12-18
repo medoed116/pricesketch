@@ -4,7 +4,7 @@ import type { mountChart } from '../chart/candlesticks';
 import { demoCandles } from '../data/demo';
 import { findInstrument, minuteGridVersion, usesMinuteGrid } from '../data/instruments';
 import type { Instrument, Timeframe } from '../data/instruments';
-import { combineCandles, firstChangedCandle, loadMarketPage } from '../data/market';
+import { combineCandles, firstChangedCandle, loadDataVersion, loadMarketPage } from '../data/market';
 import type { MarketPage } from '../data/market';
 import { createMarketPoller } from '../data/market-polling';
 import { moexClosure } from '../data/market-session';
@@ -59,6 +59,61 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
   let displayed: Selection | undefined;
   let demo = false;
   const collection = installMarketCollection(() => requested?.history?.updatedAt, poll.setRapid);
+  const portfolioPoll = createMarketPoller(error => {
+    const message = describeError(error);
+    if (message) setStatus(`Не удалось обновить котировки портфеля. ${message}`);
+  });
+  positionManager.subscribeOpenTickers(() => portfolioPoll.checkNow());
+  const portfolioRequests = new Map<string, Promise<void>>();
+  const portfolioControllers = new Map<string, AbortController>();
+  async function refreshPortfolioQuotes(signal: AbortSignal): Promise<void> {
+    const snapshot = positionManager.openTickers();
+    if (!snapshot.length) return;
+    const version = await loadDataVersion(signal);
+    const activeTickers = new Set<string>(snapshot.map(instrument => instrument.ticker));
+    for (const [ticker, controller] of portfolioControllers) if (!activeTickers.has(ticker)) {
+      controller.abort(); portfolioControllers.delete(ticker); portfolioRequests.delete(ticker);
+    }
+    await Promise.all(snapshot.map(async instrument => {
+      if (requested?.instrument.ticker === instrument.ticker && requested.history) {
+        const last = requested.history.candles.at(-1);
+        if (last) { positionManager.setPortfolioMarket(instrument, { price: last.close, time: last.time }, requested.history.lastMinute, Boolean(moexClosure(requested.history.updatedAt, requested.history.closed))); return; }
+      }
+      let job = portfolioRequests.get(instrument.ticker);
+      if (!job) {
+        const requestController = new AbortController();
+        const abortRequest = () => requestController.abort();
+        signal.addEventListener('abort', abortRequest, { once: true });
+        portfolioControllers.set(instrument.ticker, requestController);
+        job = (async () => {
+          const cacheKey = `${instrument.ticker}/1m${usesMinuteGrid('1m') ? `@${minuteGridVersion}` : ''}`;
+          const cached = await readHistory(cacheKey, version);
+          const cachedCandle = cached?.candles.at(-1);
+          if (cached && cachedCandle && !requestController.signal.aborted)
+            positionManager.setPortfolioMarket(instrument, { price: cachedCandle.close, time: cachedCandle.time }, cached.lastMinute, Boolean(moexClosure(cached.updatedAt, cached.closed)));
+          try {
+            const page = await loadMarketPage(instrument, '1m', 'tail', requestController.signal, 'no-cache', version);
+            const candle = page.candles.at(-1);
+            if (!candle || requestController.signal.aborted) return;
+            if (positionManager.openTickers().some(active => active.ticker === instrument.ticker)) {
+              positionManager.setPortfolioMarket(instrument, { price: candle.close, time: candle.time }, page.lastMinute, Boolean(moexClosure(page.updatedAt, page.closed)));
+            }
+          } catch (error) {
+            if (!requestController.signal.aborted && !cachedCandle) throw error;
+          }
+        })().finally(() => {
+          signal.removeEventListener('abort', abortRequest);
+          portfolioControllers.delete(instrument.ticker); portfolioRequests.delete(instrument.ticker);
+        });
+        portfolioRequests.set(instrument.ticker, job);
+      }
+      await job;
+    }));
+    // Позиции, закрытые пока запрос выполнялся, не получают запоздалую цену.
+    for (const ticker of [...(lastPortfolioTickers ?? [])]) if (!activeTickers.has(ticker)) positionManager.clearPortfolioMarket(ticker as Instrument['ticker']);
+    lastPortfolioTickers = activeTickers;
+  }
+  let lastPortfolioTickers: Set<string> | undefined;
 
   function setTime(element: HTMLTimeElement, seconds?: number): void {
     if (seconds === undefined) {
@@ -87,7 +142,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
     hunter(selection.instrument,selection.frame,history);
     chart.setTapeMarket(selection.instrument.ticker, selection.frame, history.updatedAt);
     const last = history.candles.at(-1)!;
-    positionManager.setMarket(selection.instrument, { price: last.close, time: last.time });
+    positionManager.setMarket(selection.instrument, { price: last.close, time: last.time }, history.lastMinute, Boolean(moexClosure(history.updatedAt, history.closed)));
     const selected = selection.selectedCandle === undefined ? undefined : history.candles.find(candle => candle.time === selection.selectedCandle);
     selection.selectedCandle = selected?.time;
     legend.showQuote(last, history.candles.at(-2), selection.frame);
@@ -247,6 +302,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
           }
         }
       });
+      portfolioPoll.setTask(signal => refreshPortfolioQuotes(signal), true);
     }
   }
 

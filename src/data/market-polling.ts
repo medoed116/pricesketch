@@ -12,11 +12,13 @@ export function createMarketPoller(onError: (error: unknown) => void) {
   let running: AbortController | undefined;
   let delay = interval;
   let retryAt = 0;
+  let rerunImmediately = false;
 
   function cancel(): void {
     window.clearTimeout(timer);
     const previous = running;
     running = undefined;
+    rerunImmediately = false;
     previous?.abort();
   }
 
@@ -48,7 +50,9 @@ export function createMarketPoller(onError: (error: unknown) => void) {
       window.clearTimeout(timeout);
       if (running === controller) {
         running = undefined;
-        schedule(rapid ? Math.max(0, rapidInterval - (Date.now() - started)) : delay);
+        const immediate = rerunImmediately;
+        rerunImmediately = false;
+        schedule(immediate ? 0 : rapid ? Math.max(0, rapidInterval - (Date.now() - started)) : delay);
       }
     }
   }
@@ -60,7 +64,7 @@ export function createMarketPoller(onError: (error: unknown) => void) {
 
   return {
     checkNow(): void {
-      if (running) return;
+      if (running) { rerunImmediately = true; return; }
       window.clearTimeout(timer);
       schedule(0);
     },

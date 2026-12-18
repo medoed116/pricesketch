@@ -20,12 +20,20 @@ export function infoLine(points: readonly DrawingPoint[], pixels: Pixel[], trans
   const outside = Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > transform.size.width
     || Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > transform.size.height;
   const link = drawing?.positionLink;
-  const financial = Boolean(link && drawing?.positionLink?.projectionOwner === 'portfolio');
+  const financial = Boolean(link);
+  const vertical = link ? drawing?.badgeVertical ?? 'on' : 'on';
+  const horizontal = link ? drawing?.badgeHorizontal ?? 'center' : drawing?.badgeAnchor ?? 'right';
+  const fraction = horizontal === 'left' ? 0.18 : horizontal === 'right' ? 0.82 : 0.5;
+  const labelPoint = { x: a.x + (b.x - a.x) * fraction, y: a.y + (b.y - a.y) * fraction };
+  const angle = Math.atan2(b.y - a.y, b.x - a.x);
+  const uprightAngle = angle > Math.PI / 2 || angle < -Math.PI / 2 ? angle + Math.PI : angle;
+  const sideOffset = vertical === 'above' ? -14 : vertical === 'below' ? 14 : 0;
+  const normal = { x: -Math.sin(uprightAngle) * sideOffset, y: Math.cos(uprightAngle) * sideOffset };
   const labels: Overlay['labels'] = outside ? [] : financial ? [] : [
     { point: { x: b.x, y: b.y }, text: `Δ ${formatPriceLabel(delta, true)} · ${percent}${ticks}`, anchor: drawing?.badgeAnchor ?? 'right' },
   ];
   if (!outside && link) {
-    const anchor = drawing?.badgeHorizontal ?? drawing?.badgeAnchor ?? 'center';
+    const anchor = 'center' as const;
     const vertical = drawing?.badgeVertical ?? 'on';
     const tint = drawing?.style?.color ?? '#f8bc62';
     if (link.role === 'closed_slice') {
@@ -33,9 +41,9 @@ export function infoLine(points: readonly DrawingPoint[], pixels: Pixel[], trans
       const basis = basisPv && basisPv > 0 ? calculateNotional(link.lots, link.entryPrice, basisPv) : 0;
       const closedNet = link.netPnL ?? 0;
       const ratio = calculatePnlPercent(closedNet, basis);
-      labels.push({ point: { x: b.x, y: b.y + (vertical === 'above' ? -15 : vertical === 'below' ? 15 : 0) },
-        text: `${link.direction === 'long' ? 'Long' : 'Short'} · ${quantity.format(link.lots)} · ${signed.format(closedNet)} ₽ · ${ratio === null ? '—' : signed.format(ratio) + ' %'}`,
-        anchor, color: tint, background: 'transparent', position: vertical === 'above' ? 'above' : vertical === 'below' ? 'below' : undefined });
+      labels.push({ point: vertical === 'on' ? labelPoint : { x: labelPoint.x + normal.x, y: labelPoint.y + normal.y },
+        text: `${link.direction === 'long' ? 'Long' : 'Short'} · ${quantity.format(link.lots)} контр./лот · ${signed.format(closedNet)} ₽ · ${ratio === null ? '—' : signed.format(ratio) + ' %'}`,
+        anchor, color: tint, background: 'transparent', angle: uprightAngle });
     } else {
       const pv = transform.pointValue ?? link.pointValue;
       if (pv && pv > 0 && link.lots > 0) {
@@ -44,11 +52,20 @@ export function infoLine(points: readonly DrawingPoint[], pixels: Pixel[], trans
           direction: link.direction, pointValue: pv, entryPointValue: link.pointValue ?? pv,
           entryFee: link.entryFeeAllocated, fee,
           tickSize: link.tickSize ?? transform.tickSize ?? 1 });
-        labels.push({ point: { x: b.x, y: b.y + (vertical === 'above' ? -15 : vertical === 'below' ? 15 : 0) },
-          text: `${link.direction === 'long' ? 'Long' : 'Short'} · ${quantity.format(link.lots)} · ${signed.format(valuation.netPnL)} ₽ · ${signed.format(valuation.netPct)} %`,
-          anchor, color: tint, background: 'transparent', position: vertical === 'above' ? 'above' : vertical === 'below' ? 'below' : undefined });
+        labels.push({ point: vertical === 'on' ? labelPoint : { x: labelPoint.x + normal.x, y: labelPoint.y + normal.y },
+          text: `${link.direction === 'long' ? 'Long' : 'Short'} · ${quantity.format(link.lots)} контр./лот · ${signed.format(valuation.netPnL)} ₽ · ${signed.format(valuation.netPct)} %`,
+          anchor, color: tint, background: 'transparent', angle: uprightAngle });
       }
     }
   }
-  return { strokes: [[a, b]], fills: [], labels };
+  const overlay: Overlay = { strokes: [[a, b]], fills: [], labels };
+  if (financial && vertical === 'on' && labels.length) {
+    const label = labels.at(-1)!;
+    const context = typeof document === 'undefined' ? undefined : document.createElement('canvas').getContext('2d');
+    if (context) context.font = '11px system-ui, sans-serif';
+    const width = (context?.measureText(label.text).width ?? label.text.length * 6.2) + 14;
+    overlay.gaps = [{ center: label.point, halfWidth: width / 2 + 4, angle: uprightAngle }];
+    label.angle = uprightAngle;
+  }
+  return overlay;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  applyPartialClose, calculateAccountSummary, calculateEntryPlan, calculateWeightedAveragePosition,
+  applyPartialClose, calculateAccountSummary, calculateEntryPlan, calculateManualEntry, calculateWeightedAveragePosition,
   evaluateOpenPosition, recalculateClosedSlice, revertClosedSlicesFromBalance, evaluatePositionValuation, pointValue, openPositionRecord,
   roundExecutableBreakEvenPrice,
   groupNetPnL,
@@ -17,6 +17,13 @@ const position = (id: string, openLots: number, avgEntryPrice: number, remaining
 });
 
 describe('position calculator', () => {
+  test('manual entry calculates quantity and fees without deposit, SL, TP or risk inputs', () => {
+    const manual = calculateManualEntry({ lots: 3, entryPrice: 1000, spec: future });
+    expect(manual.recommendedLots).toBe(3);
+    expect(manual.notional).toBe(3000);
+    expect(manual.entryFee).toBeCloseTo(3 * 1000 * future.fee.brokerPct / 100 + 3 * future.fee.exchangeRubPerUnit);
+    expect(manual.marginUnknown).toBe(true);
+  });
   test('текущий тариф меняет оценку закрытия, но сохраняет фактическую комиссию входа', () => {
     const actual = openPositionRecord({ id: 'fee-source-demo', ticker: 'GLDRUBF', direction: 'long', lots: 2,
       entryPrice: 1000, entryFee: 15, brokerEntryFee: 10, exchangeEntryFee: 5,

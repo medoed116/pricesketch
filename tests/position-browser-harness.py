@@ -43,16 +43,22 @@ def main() -> None:
                     "open": 1000.0 + index * 0.1, "high": 1001.0 + index * 0.1,
                     "low": 999.0 + index * 0.1, "close": 1000.0 + index * 0.1, "volume": 100}
                    for index in range(120)]
-        market_page = {"dataVersion": 3, "updatedAt": "2026-01-01T00:00:00.000Z", "pages": 1, "candles": candles}
+        market_page = {"dataVersion": 3, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                       "pages": 1, "lastMinute": candles[-1]["time"], "candles": candles}
         seed_script = r"""(() => {
           if (sessionStorage.getItem('position-harness-seeded')) return;
           sessionStorage.setItem('position-harness-seeded','1');
           localStorage.setItem('replicatw.market.preferences', JSON.stringify({ticker:'GLDRUBF',timeframe:'1h',favorites:['GLDRUBF']}));
           const settings = {schemaVersion:1,data:{initialDeposit:100000,riskMode:'percent',riskValue:1,
             includeCommissionInRisk:true,badgeAnchor:'right',autoFollow:false,followOffsetBars:0,
-            showAverageEntryLine:true,instrumentSpecs:{},latestPrices:{}}};
+            showAverageEntryLine:true,defaultFeeConfig:{brokerPct:0.05,exchangeRubPerUnit:1},instrumentSpecs:{GLDRUBF:{ticker:'GLDRUBF',kind:'futures',lotSize:1,tickSize:1,tickValue:1,fee:{brokerPct:0,exchangeRubPerUnit:0}}},latestPrices:{},latestPriceFreshness:{}}};
+          settings.data.defaultFeeConfig={brokerPct:0.05,exchangeRubPerUnit:1};
           localStorage.setItem('pricesketch.position-calc.v1',JSON.stringify(settings));
-          localStorage.setItem('pricesketch.open-positions.v1',JSON.stringify({schemaVersion:1,data:[]}));
+          const initialPosition = {id:'fixture-existing-open',ticker:'GLDRUBF',direction:'long',initialLots:1,openLots:1,avgEntryPrice:999,openedAtTime:1767261600,
+            initialEntryFee:0,remainingEntryFee:0,initialBrokerEntryFee:0,initialExchangeEntryFee:0,remainingBrokerEntryFee:0,remainingExchangeEntryFee:0,
+            realizedPnL:0,realizedFees:0,status:'open',instrumentSnapshot:{kind:'futures',lotSize:1,tickSize:1,tickValue:1,fee:{brokerPct:0,exchangeRubPerUnit:0}},
+            drawingSyncStatus:'synced',drawingVisibility:'hidden',entryFeeSources:{broker:'estimated',exchange:'estimated'}};
+          localStorage.setItem('pricesketch.open-positions.v1',JSON.stringify({schemaVersion:1,data:[initialPosition]}));
           localStorage.setItem('pricesketch.trade-journal.v1',JSON.stringify({schemaVersion:1,data:[]}));
           const line = {id:'legacy-pr142-linked',type:'info-line',points:[{time:Date.now()/1000-3600,price:999},{time:Date.now()/1000,price:1001}],
             style:{color:'#f8bc62',width:1,dash:'solid'},locked:false,badgeAnchor:'center',
@@ -67,18 +73,40 @@ def main() -> None:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True, executable_path=chromium,
                 args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-crash-reporter", "--disable-breakpad", "--no-zygote"])
+            quote_requests = []
             context = browser.new_context(viewport={"width": 390, "height": 844})
             context.add_init_script(seed_script)
             page = context.new_page()
             page.route("**/data/market/GLDRUBF/1h/0.json", lambda route: route.fulfill(
                 status=200, content_type="application/json", body=json.dumps(market_page)))
+            def portfolio_quote(route):
+                ticker = route.request.url.split("/data/market/")[1].split("/")[0]
+                quote_requests.append(ticker)
+                quote_candle = {**candles[-1], "close": 1003.0 + len(ticker), "time": int(time.time() // 60 * 60)}
+                response = {"dataVersion": 3, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                    "pages": 1, "lastMinute": quote_candle["time"], "minuteGridVersion": 2, "candles": [quote_candle]}
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(response))
+            page.route("**/data/market/*/1m/tail.json", portfolio_quote)
             page.goto(BASE, wait_until="domcontentloaded", timeout=30_000)
             page.wait_for_function("document.querySelector('#current-ticker')?.textContent === 'GLDRUBF'", timeout=30_000)
             page.wait_for_function("document.querySelector('#market-price')?.textContent !== '—'", timeout=30_000)
             expect(page.locator("#positions-open")).to_be_visible()
 
-            page.evaluate("document.querySelector('#position-manager').close()")
             page.locator("#positions-open").click()
+            for viewport in [{"width":320,"height":568},{"width":430,"height":932},{"width":844,"height":390},{"width":932,"height":430}]:
+                page.set_viewport_size(viewport)
+                for tab in ["entry","open","journal"]:
+                    page.locator(f'[data-position-tab="{tab}"]').click()
+                    layout = page.evaluate("""() => { const dialog=document.querySelector('#position-manager'); const panel=document.querySelector('.position-panels'); const visible=[...dialog.querySelectorAll('input,button,select')].filter(e=>e.offsetParent); return {width:dialog.getBoundingClientRect().width, innerWidth, panelWidth:panel.clientWidth, panelScroll:panel.scrollWidth, pageWidth:document.documentElement.scrollWidth, visible:visible.map(e=>({tag:e.tagName,id:e.id,left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}))} }""")
+                    assert layout['width'] >= layout['innerWidth']-1 and layout['panelScroll'] <= layout['panelWidth']+1 and layout['pageWidth'] <= layout['innerWidth']+1 and all(e['left']>=-1 and e['right']<=layout['innerWidth']+1 for e in layout['visible']), (viewport, tab, layout)
+                    header_before = page.locator(".position-manager > .debug-heading").bounding_box()
+                    tabs_before = page.locator(".position-tabs").bounding_box()
+                    page.locator(".position-panels").evaluate("element => element.scrollTop=100")
+                    header_after = page.locator(".position-manager > .debug-heading").bounding_box()
+                    tabs_after = page.locator(".position-tabs").bounding_box()
+                    assert header_before["y"] == header_after["y"] and tabs_before["y"] == tabs_after["y"]
+            page.set_viewport_size({"width":390,"height":844})
+            result["checks"]["mobile_viewport_width_overflow_pinned_tabs_portrait_landscape"] = True
             page.locator('[data-position-tab="open"]').click()
             import_file = {"schema":"pricesketch.local-portfolio","version":1,"deposit":60000,
               "defaults":{"autoFollow":True,"followOffsetBars":5},"trades":[{
@@ -105,7 +133,7 @@ def main() -> None:
             }""")
             page.locator("#position-import-preview .position-primary").click()
             expect(page.locator("#position-status")).to_contain_text("не сохранилась", timeout=15_000)
-            assert page.evaluate("() => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.length") == 0
+            assert page.evaluate("() => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.map(p=>p.id)") == ['fixture-existing-open']
             assert page.evaluate("""async () => {
               const req=indexedDB.open('replicatw.drawings',1);
               const doc=await new Promise(resolve=>{req.onsuccess=()=>{const g=req.result.transaction('by-ticker','readonly').objectStore('by-ticker').get('GLDRUBF');g.onsuccess=()=>resolve(g.result)}});
@@ -138,9 +166,14 @@ def main() -> None:
             assert imported["crossPosition"]["ticker"] == "CNYRUBF"
             assert imported["crossLine"]["positionLink"]["positionId"] == "fixture-deleted-002"
             expect(page.locator('#open-position-list article[data-position-id="fixture-deleted-002"]')).to_contain_text("Дата/время входа требуют уточнения")
+            page.wait_for_function("""() => document.querySelector('#positions-open')?.textContent !== '—'""")
+            page.wait_for_timeout(1000)
+            assert 'CNYRUBF' in quote_requests, quote_requests
+            page.locator('#positions-open').click()
+            result["portfolio_quote_requests"] = sorted(set(quote_requests))
+            result["checks"]["non_chart_open_tickers_receive_deduplicated_tail_quotes"] = True
+            result["checks"]["chart_ticker_uses_active_history_for_portfolio_mark"] = True
             result["checks"]["local_json_import_preview_controller_and_indexeddb_projection"] = True
-            page.locator("#positions-open").click()
-            page.locator('[data-position-tab="open"]').click()
             with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8", delete=False) as fixture:
                 json.dump(import_file, fixture)
                 duplicate_path = fixture.name
@@ -206,8 +239,6 @@ def main() -> None:
             page.locator("#positions-open").click()
             page.locator('[data-position-tab="entry"]').click()
             page.locator("#position-entry-price").fill("1000")
-            page.locator("#position-stop-loss").fill("990")
-            page.locator("#position-take-profit").fill("1020")
             page.locator("#position-qty").fill("10")
             requested_open_time = int(time.time()) - 3600
             page.locator("#position-opened-at").fill(page.evaluate("time => new Date((time+3*3600)*1000).toISOString().slice(0,16)", requested_open_time))

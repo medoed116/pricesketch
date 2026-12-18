@@ -156,6 +156,30 @@ describe('position links and data-line badges', () => {
     expect(mixed[0]?.averageEntryPrice).toBe(16000);
   });
 
+  test('portfolio badge has nine layouts, transparent dynamic gap, and upright text geometry', () => {
+    const base = activeLine('portfolio-layout', 3, 10000, 12);
+    const line = { ...base, positionLink: { ...base.positionLink!, projectionOwner: 'portfolio' as const } };
+    const transform = { size: { width: 500, height: 300 }, tickSize: 1, pointValue: 1,
+      formatPriceLabel: (value: number) => String(value), candleSpan: () => ({ count: 2, estimated: false }) } as unknown as Transform;
+    for (const vertical of ['above', 'on', 'below'] as const) for (const horizontal of ['left', 'center', 'right'] as const) {
+      const overlay = infoLine(line.points, [{ x: 20, y: 100 }, { x: 220, y: 150 }], transform,
+        { ...line, badgeVertical: vertical, badgeHorizontal: horizontal });
+      expect(overlay.labels).toHaveLength(1);
+      expect(overlay.labels[0]?.text).toContain('Long · 3 контр./лот ·');
+      expect(overlay.labels[0]?.text).not.toContain('Δ ');
+      expect(overlay.labels[0]?.background).toBe('transparent');
+      const baseX = horizontal === 'left' ? 56 : horizontal === 'right' ? 184 : 120;
+      const perpendicularOffset = vertical === 'above' ? -14 : vertical === 'below' ? 14 : 0;
+      expect(overlay.labels[0]?.point.x).toBeCloseTo(baseX - Math.sin(Math.atan2(50, 200)) * perpendicularOffset);
+      expect(overlay.labels[0]?.angle).toBeCloseTo(Math.atan2(50, 200));
+      expect(overlay.gaps?.length ?? 0).toBe(vertical === 'on' ? 1 : 0);
+      if (vertical === 'on') expect(overlay.gaps?.[0]?.halfWidth).toBeGreaterThan(overlay.labels[0]!.text.length / 2);
+    }
+    const reversed = infoLine(line.points, [{ x: 220, y: 150 }, { x: 20, y: 100 }], transform,
+      { ...line, badgeVertical: 'on', badgeHorizontal: 'center' });
+    expect(Math.abs(reversed.labels[0]!.angle!)).toBeLessThanOrEqual(Math.PI / 2);
+  });
+
   test('large closed-slice batch aggregates once per position id', () => {
     const activeBase = activeLine('active-many', 1, 10000, 0);
     const active = { ...activeBase, positionLink: { ...activeBase.positionLink!, feeConfig: { brokerPct: 0, exchangeRubPerUnit: 0 } } };

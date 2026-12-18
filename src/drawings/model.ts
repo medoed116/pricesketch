@@ -144,7 +144,7 @@ export function createDrawing(type: Annotation, points: readonly DrawingPoint[],
 export function createDrawing(type: DrawingTool, points: readonly DrawingPoint[], text = ''): Drawing {
   const base = { id: crypto.randomUUID(), points, style: defaultStyle, locked: false };
   if (isAnnotation(type)) return { ...base, type, text };
-  if (type === 'info-line') return { ...base, type, badgeAnchor: 'center', badgeVertical: 'on', badgeHorizontal: 'center' };
+  if (type === 'info-line') return { ...base, type, badgeAnchor: 'right' };
   return { ...base, type };
 }
 
@@ -260,13 +260,19 @@ function normalisePositionLink(value: unknown): PositionLink | undefined {
 /** Старые/импортированные линии получают безопасный якорь и только валидную связь позиции. */
 export function normaliseDrawingExtras(drawing: Drawing): Drawing {
   if (drawing.type !== 'info-line') return drawing;
-  const source = drawing as Drawing & { badgeAnchor?: unknown; positionLink?: unknown };
+  const source = drawing as Drawing & { badgeAnchor?: unknown; badgeVertical?: unknown; badgeHorizontal?: unknown; positionLink?: unknown };
+  const positionLink = normalisePositionLink(source.positionLink);
+  const linked = positionLink !== undefined;
+  const oldAnchor = source.badgeAnchor === 'left' || source.badgeAnchor === 'center' || source.badgeAnchor === 'right'
+    ? source.badgeAnchor : linked ? 'center' : 'right';
   return {
     ...drawing,
-    badgeAnchor: source.badgeAnchor === 'left' || source.badgeAnchor === 'center' || source.badgeAnchor === 'right' ? source.badgeAnchor : 'center',
-    badgeVertical: source.badgeVertical === 'above' || source.badgeVertical === 'on' || source.badgeVertical === 'below' ? source.badgeVertical : 'on',
-    badgeHorizontal: source.badgeHorizontal === 'left' || source.badgeHorizontal === 'center' || source.badgeHorizontal === 'right' ? source.badgeHorizontal : 'center',
-    positionLink: normalisePositionLink(source.positionLink),
+    badgeAnchor: oldAnchor,
+    ...(linked ? {
+      badgeVertical: source.badgeVertical === 'above' || source.badgeVertical === 'on' || source.badgeVertical === 'below' ? source.badgeVertical : 'on',
+      badgeHorizontal: source.badgeHorizontal === 'left' || source.badgeHorizontal === 'center' || source.badgeHorizontal === 'right' ? source.badgeHorizontal : 'center',
+    } : {}),
+    positionLink,
   };
 }
 

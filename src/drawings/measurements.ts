@@ -8,6 +8,7 @@ interface Label {
   text: string;
   position?: 'above' | 'below';
   anchor?: 'left' | 'center' | 'right';
+  angle?: number;
   color?: string;
   background?: string;
 }
@@ -16,6 +17,7 @@ export interface Overlay {
   strokes: Pixel[][];
   fills: { corners: Pixel[]; color: string; opacity?: number }[];
   labels: Label[];
+  gaps?: { center: Pixel; halfWidth: number; angle: number }[];
 }
 
 const number = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 8 });
@@ -101,27 +103,40 @@ export function paintOverlay(context: CanvasRenderingContext2D, overlay: Overlay
   }
   context.globalAlpha = 1;
   for (const stroke of overlay.strokes) {
+    if (overlay.gaps?.length && stroke.length === 2) {
+      const [a, b] = stroke;
+      const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
+      const gap = overlay.gaps.find(item => Math.abs((item.center.x - a.x) * dy - (item.center.y - a.y) * dx) / Math.max(length, 1) < 2);
+      if (gap && length > gap.halfWidth * 2) {
+        const ux = dx / length, uy = dy / length;
+        trace([{ x: a.x, y: a.y }, { x: gap.center.x - ux * gap.halfWidth, y: gap.center.y - uy * gap.halfWidth }]); context.stroke();
+        trace([{ x: gap.center.x + ux * gap.halfWidth, y: gap.center.y + uy * gap.halfWidth }, { x: b.x, y: b.y }]); context.stroke();
+        continue;
+      }
+    }
     trace(stroke);
     context.stroke();
   }
   context.font = '11px system-ui, sans-serif';
   context.textBaseline = 'middle';
-  function label(text: string, x: number, y: number, anchor: Label['anchor'] = 'left', color = '#edf2fa', background = '#151e2b'): void {
+  function label(text: string, x: number, y: number, anchor: Label['anchor'] = 'left', color = '#edf2fa', background = 'transparent', angle = 0): void {
     const width = Math.min(size.width, context.measureText(text).width + 8);
     const raw = anchor === 'center' ? x - width / 2 : anchor === 'left' ? x - width : x;
     const left = Math.max(0, Math.min(size.width - width, raw));
-    if (!transparentLabels) {
+    context.save(); context.translate(x, y); context.rotate(angle);
+    if (!transparentLabels && background !== 'transparent') {
       context.fillStyle = background;
-      context.fillRect(left, y - 7, width, 14);
+      context.fillRect(left - x, -7, width, 14);
     }
     context.fillStyle = color;
-    context.fillText(text, left + 4, y, Math.max(1, width - 8));
+    context.fillText(text, left - x + 4, 0, Math.max(1, width - 8)); context.restore();
   }
-  for (const { point, text, position, anchor, color, background } of overlay.labels) {
+  for (const { point, text, position, anchor, color, background, angle } of overlay.labels) {
     if (!position || point.x < 0 || point.x > size.width || point.y < 0 || point.y > size.height) continue;
     let y = point.y + (position === 'above' ? -19 : 19);
     if (y < 8 || y > size.height - 8) y = 2 * point.y - y;
-    label(text, point.x, Math.max(8, Math.min(size.height - 8, y)), anchor ?? 'center', color, background);
+    const gap = overlay.gaps?.find(item => Math.abs(item.center.x - point.x) < 1 && Math.abs(item.center.y - point.y) < 1);
+    label(text, point.x, Math.max(8, Math.min(size.height - 8, y)), anchor ?? 'center', color, background, angle ?? gap?.angle ?? 0);
   }
   const labels = overlay.labels.filter(({ point, position }) => !position && !anchorFor(point, overlay.labels) && point.y >= 0 && point.y <= size.height)
     .sort((a, b) => a.point.y - b.point.y);
@@ -134,9 +149,9 @@ export function paintOverlay(context: CanvasRenderingContext2D, overlay: Overlay
     previousY = y;
     label(text, point.x, y, 'right');
   }
-  for (const { point, text, anchor, color, background } of overlay.labels) {
+  for (const { point, text, anchor, color, background, angle } of overlay.labels) {
     if (!anchor || point.y < 0 || point.y > size.height || point.x < 0 || point.x > size.width) continue;
-    label(text, point.x, Math.max(8, Math.min(size.height - 8, point.y)), anchor, color, background);
+    label(text, point.x, Math.max(8, Math.min(size.height - 8, point.y)), anchor, color, background, angle);
   }
   context.restore();
 }

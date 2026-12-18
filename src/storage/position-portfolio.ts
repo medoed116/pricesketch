@@ -20,6 +20,7 @@ export interface PositionSettings {
   defaultFeeConfig: FeeConfig;
   instrumentSpecs: Record<string, InstrumentSpec>;
   latestPrices: Record<string, { price: number; time: number }>;
+  latestPriceFreshness?: Record<string, 'fresh' | 'stale'>;
   importedTradeIds?: string[];
 }
 
@@ -50,6 +51,7 @@ export const defaultPositionSettings = (): PositionSettings => ({
   defaultFeeConfig: { ...DEFAULT_FEE_CONFIG },
   instrumentSpecs: {},
   latestPrices: {},
+  latestPriceFreshness: {},
 });
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -142,6 +144,8 @@ function validSettings(value: unknown): value is PositionSettings {
   for (const [ticker, quote] of Object.entries(value.latestPrices)) {
     if (!ticker || !object(quote) || !finite(quote.price, Number.MIN_VALUE) || !finite(quote.time, 0)) return false;
   }
+  if (value.latestPriceFreshness !== undefined && (!object(value.latestPriceFreshness)
+    || Object.values(value.latestPriceFreshness).some(item => item !== 'fresh' && item !== 'stale'))) return false;
   return true;
 }
 const validPositionList = (value: unknown): value is PositionRecord[] => Array.isArray(value) && value.every(validPosition);

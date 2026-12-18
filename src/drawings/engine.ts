@@ -148,6 +148,14 @@ export function mountDrawingEngine(
       const line = activeLine();
       if (line?.type === 'info-line' && !line.locked && line.badgeAnchor !== value) replace({ ...line, badgeAnchor: value });
     },
+    badgeVertical(value: 'above' | 'on' | 'below') {
+      const line = activeLine();
+      if (line?.type === 'info-line' && !line.locked && line.badgeVertical !== value) replace({ ...line, badgeVertical: value });
+    },
+    badgeHorizontal(value: BadgeAnchor) {
+      const line = activeLine();
+      if (line?.type === 'info-line' && !line.locked && line.badgeHorizontal !== value) replace({ ...line, badgeHorizontal: value });
+    },
     async positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }): Promise<PositionLineActionResult> {
       const line = activeLine();
       const state = workspace;

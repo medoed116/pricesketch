@@ -40,9 +40,9 @@
         <button class="drawing-dialog-button" id="degree-field" type="button" hidden>Степень</button>
         <label id="wave-lines-field" hidden><input type="checkbox" id="wave-lines" checked>Соединительные линии</label>
         <section id="data-line-options" hidden>
-          <label>Положение бейджа у точки 2<select id="data-line-badge-anchor">
-            <option value="left">Слева</option><option value="center">По центру</option><option value="right" selected>Справа</option>
-          </select></label>
+          <label>По вертикали<select id="data-line-badge-vertical"><option value="above">Над линией</option><option value="on" selected>На линии</option><option value="below">Под линией</option></select></label>
+          <label>По горизонтали<select id="data-line-badge-horizontal"><option value="left">Слева</option><option value="center" selected>По центру</option><option value="right">Справа</option></select></label>
+          <select id="data-line-badge-anchor" hidden aria-hidden="true"><option value="center">Центр</option></select>
           <fieldset id="position-link-fields"><legend>Связь с позицией</legend>
             <label>Направление<select id="drawing-position-direction"><option value="long">Long</option><option value="short">Short</option></select></label>
             <label>Количество контрактов / лотов<input id="drawing-position-lots" type="number" min="0" step="1" inputmode="decimal"></label>
