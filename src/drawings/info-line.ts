@@ -44,7 +44,7 @@ export function infoLine(points: readonly DrawingPoint[], pixels: Pixel[], trans
           entryFee: link.entryFeeAllocated, fee,
           tickSize: link.tickSize ?? transform.tickSize ?? 1 });
         labels.push(
-          { point: { x: b.x, y: b.y - 23 }, text: `${quantity.format(link.lots)} контр./лот × ${money.format(valuation.currentNotional)} ₽`, anchor, color: '#edf2fa', background: '#151e2b' },
+          { point: { x: b.x, y: b.y - 23 }, text: `${quantity.format(link.lots)} контр./лот × ${money.format(valuation.currentNotional)} ₽ · комиссия ${money.format(valuation.entryFee + valuation.exitFee)} ₽`, anchor, color: '#edf2fa', background: '#151e2b' },
           { point: { x: b.x, y: b.y - 8 }, text: `${signed.format(valuation.netPnL)} ₽ · ${signed.format(valuation.netPct)} %`, anchor, color: tint, background: '#151e2b' },
         );
       }
