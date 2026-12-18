@@ -52,7 +52,9 @@ export function editingActions(
       const transform = project();
       const shape = transform && projectShape(line, transform);
       const copy = shape && transform ? translateDrawing({ shape }, transform, 18, 18) : line;
-      add({ ...copy, id: crypto.randomUUID(), locked: false, alert: undefined });
+      add(copy.type === 'info-line'
+        ? { ...copy, id: crypto.randomUUID(), locked: false, alert: undefined, positionLink: undefined }
+        : { ...copy, id: crypto.randomUUID(), locked: false, alert: undefined });
     },
     lock() {
       const line = activeLine();

@@ -39,6 +39,26 @@
         <button class="drawing-dialog-button" id="edit-coordinates" type="button">Координаты</button>
         <button class="drawing-dialog-button" id="degree-field" type="button" hidden>Степень</button>
         <label id="wave-lines-field" hidden><input type="checkbox" id="wave-lines" checked>Соединительные линии</label>
+        <section id="data-line-options" hidden>
+          <label>Положение бейджа у точки 2<select id="data-line-badge-anchor">
+            <option value="left">Слева</option><option value="center">По центру</option><option value="right" selected>Справа</option>
+          </select></label>
+          <fieldset id="position-link-fields"><legend>Связь с позицией</legend>
+            <label>Направление<select id="position-direction"><option value="long">Long</option><option value="short">Short</option></select></label>
+            <label>Количество контрактов / лотов<input id="position-lots" type="number" min="0" step="1" inputmode="decimal"></label>
+            <label>Остаток комиссии входа, ₽<input id="position-entry-fee" type="number" min="0" step="any" inputmode="decimal"></label>
+            <label>Стоимость пункта на контракт / лот, ₽<input id="position-point-value" type="number" min="0" step="any" inputmode="decimal"></label>
+            <label>Брокер, % за сторону<input id="position-broker-fee" type="number" min="0" max="99.999" step="any" inputmode="decimal"></label>
+            <label>Биржа, ₽ за сторону на контракт / лот<input id="position-exchange-fee" type="number" min="0" step="any" inputmode="decimal"></label>
+            <label><input id="position-auto-follow" type="checkbox"> Следовать за ценой</label>
+            <label>Баров влево<input id="position-follow-offset" type="number" min="0" step="1" value="0" inputmode="numeric"></label>
+            <button class="drawing-dialog-button" id="position-link-save" type="button">Связать с позицией</button>
+            <label>Закрыть объём<input id="position-close-lots" type="number" min="1" step="1" inputmode="numeric"></label>
+            <label>Цена закрытия<input id="position-exit-price" type="number" min="0" step="any" inputmode="decimal"></label>
+            <button class="drawing-dialog-button" id="position-close-action" type="button">Частично закрыть</button>
+            <button class="drawing-dialog-button" id="position-link-remove" type="button">Убрать связь</button>
+          </fieldset>
+        </section>
         <label>Цвет<input id="drawing-color" type="color" value="#f8bc62" aria-label="Цвет линии"></label>
         <label>Толщина<select id="drawing-width" aria-label="Толщина линии">
           <option value="1" selected>1 px</option>
@@ -85,6 +105,7 @@
         <label><input type="radio" name="magnet" value="weak"> Слабый</label>
         <label><input type="radio" name="magnet" value="strong"> Сильный</label>
       </fieldset>
+      <label class="drawing-average-toggle"><input id="drawing-average-entry-line" type="checkbox"> Средняя цена открытых позиций</label>
 
       <details id="drawing-visibility"><summary>Видимость объектов</summary></details>
       </section>

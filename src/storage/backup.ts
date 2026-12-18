@@ -1,13 +1,13 @@
 import { timeframes } from '../data/instruments';
 import type { Timeframe } from '../data/instruments';
-import { drawingTools, isAnnotation } from '../drawings/model';
+import { drawingTools, isAnnotation, normaliseDrawingDocument } from '../drawings/model';
 import type { DrawingDocument, DrawingTool } from '../drawings/model';
 import { validAppearance } from '../drawings/appearance';
 import { supportsAlert } from '../drawings/alert-rules';
 import { steps } from '../drawings/placement';
 import { exportDrawings, replaceDrawings } from './drawings';
 
-const settingsKeys = ['replicatw.market.preferences', 'replicatw.drawings.magnet'];
+const settingsKeys = ['replicatw.market.preferences', 'replicatw.drawings.magnet', 'replicatw.drawings.average-entry-line'];
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
 function validDrawing(value: unknown): boolean {
@@ -58,11 +58,14 @@ export function installBackup(): void {
       const data: unknown = JSON.parse(await file.text());
       if (!object(data) || data.version !== 1 || !object(data.drawings) || !object(data.settings)
         || !Object.values(data.drawings).every(validDocument)
-        || !settingsKeys.every(key => data.settings && object(data.settings) && (data.settings[key] === null || typeof data.settings[key] === 'string'))) {
+        || !settingsKeys.every(key => data.settings && object(data.settings)
+          && (data.settings[key] === undefined || data.settings[key] === null || typeof data.settings[key] === 'string'))) {
         throw new Error('Некорректный файл резервной копии');
       }
       if (!confirm('Заменить текущую разметку и настройки данными из файла?')) return;
-      await replaceDrawings(data.drawings as Record<string, DrawingDocument>);
+      const drawings = Object.fromEntries(Object.entries(data.drawings).map(([ticker, value]) =>
+        [ticker, normaliseDrawingDocument(value as DrawingDocument)]));
+      await replaceDrawings(drawings);
       for (const key of settingsKeys) {
         const value = data.settings[key];
         if (typeof value === 'string') localStorage.setItem(key, value); else localStorage.removeItem(key);

@@ -1,5 +1,6 @@
 import type { IChartApi, ISeriesApi, Logical } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
+import { instruments } from '../data/instruments';
 import type { Instrument, Timeframe } from '../data/instruments';
 import type { DrawingPoint, MagnetMode } from './model';
 import { createPriceLabelFormatter, priceStep } from './price-labels';
@@ -18,6 +19,8 @@ export function createProjection(chart: IChartApi, series: ISeriesApi<'Candlesti
   let frame: Timeframe = '1h';
   let formatPriceLabel = createPriceLabelFormatter();
   let tickSize: number | undefined;
+  let ticker: Instrument['ticker'] | undefined;
+  let pointValue: number | undefined;
 
   function transform() {
     if (!bars.length) return undefined;
@@ -70,7 +73,7 @@ export function createProjection(chart: IChartApi, series: ISeriesApi<'Candlesti
       return { count: Math.abs(index(to) - index(from)), estimated };
     }
 
-    return { point, priceY, unproject, snapBarTime, candleSpan, formatPriceLabel, tickSize, bars, size: chart.paneSize() };
+    return { point, priceY, unproject, snapBarTime, candleSpan, formatPriceLabel, tickSize, pointValue, ticker, bars, size: chart.paneSize() };
   }
 
   return {
@@ -78,9 +81,13 @@ export function createProjection(chart: IChartApi, series: ISeriesApi<'Candlesti
       bars = data;
       frame = timeframe;
     },
-    setTicker(ticker?: Instrument['ticker']): void {
+    setTicker(value?: Instrument['ticker']): void {
+      const instrument = instruments.find(item => item.ticker === value);
+      ticker = instrument?.ticker;
       formatPriceLabel = createPriceLabelFormatter(ticker);
       tickSize = priceStep(ticker);
+      pointValue = instrument?.type === 'share' ? instrument.lotSize ?? undefined
+        : instrument?.tickValue != null && instrument.tickSize ? instrument.tickValue / instrument.tickSize : undefined;
     },
     transform,
   };

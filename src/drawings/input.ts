@@ -16,7 +16,7 @@ interface Actions {
   select(id: string): void;
   tap(point: DrawingPoint): void;
   preview(drawing?: Drawing, handlePoint?: DrawingPoint): void;
-  finish(drawing: Drawing): void;
+  finish(drawing: Drawing, handle?: number): void;
 }
 
 interface Gesture {
@@ -131,7 +131,7 @@ export function installDrawingInput(
     const { moved, target, draft } = gesture;
     cancel();
     if (draft) {
-      actions.finish(draft);
+      actions.finish(draft, target?.handle);
     } else if (!moved && !target && inside(end)) {
       const point = transform?.unproject(end, actions.magnet());
       if (point) actions.tap(point);

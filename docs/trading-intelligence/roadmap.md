@@ -2,9 +2,11 @@
 
 This roadmap is a proposal for staged expert-system adoption. It does not authorize production-code changes on its own.
 
-## Калькулятор позиций · PR готовится
+## Калькулятор позиций · PR #142 открыт, не объединён
 
 От базы актуального `main` `af0b6e0` создана ветка `feat/position-calculator`. Новое DOM-независимое ядро `src/position-engine/index.ts` и экспорт `src/trading-intelligence/position-calculator.ts` рассчитывают комиссию брокера от номинала и биржевую комиссию за контракт/лот, размер входа, частичные закрытия, оценку открытой позиции, средневзвешенное состояние и корректировку денежного баланса по журналу закрытий. Спецификация и формулы: [position-calculator.md](position-calculator.md); тесты: `tests/position-calculator.test.ts`. Существующие индикаторы, market-data и контракты хранилищ не менялись. Bun1.4.5: `bun test` —698 pass,0 fail; `bun run build` и `bun x vite build --config tests/worker-smoke/vite.config.ts` успешны; `git diff --check` чистый. Адресные тесты калькулятора —6 pass. PR [#142](https://github.com/medoed116/pricesketch/pull/142), первый HEAD `61444c8`: GitHub Actions run [50190632023](https://github.com/medoed116/pricesketch/actions/runs/50190632023), `CI / test-and-build` успешно. Следующий commit только актуализирует эту запись; его CI обязателен до передачи.
+
+Дополнение от базового PR HEAD `81cd241`: структура осталась явной — расчётное ядро `src/position-engine/` без DOM, тесты и фикстуры в `tests/`, спецификация рядом в `docs/trading-intelligence/position-calculator.md`; UI-адаптеры позиции живут отдельно в `src/drawings/`. Линия данных хранит валидируемую связь с активной позицией/закрытым срезом, якорь бейджа; follow вычисляется как проекция кадра по close бара со смещением и не пишет историю на каждый тик. Частичное закрытие меняет активную линию и добавляет заблокированный срез одним действием Undo; функции правки/удаления возвращают дельту для синхронизации журнала. Средние линии считаются отдельно по направлению и скрываются переключателем. Адресные тесты: `tests/position-links.test.ts` —6; полный suite —704 pass,0 fail; production build, isolated Worker smoke build и `git diff --check` успешны. Следующий шаг — проверить GitHub Actions `CI / test-and-build` на новом PR HEAD; PR открыт без слияния. На телефоне проверить положение/читаемость бейджа, закрытие части, касательное управление и переключатель средней цены.
 
 ## Дополнение PR139 — начало зон на свече
 

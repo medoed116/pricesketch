@@ -1,7 +1,16 @@
-import { parseMagnetMode } from '../drawings/model';
+import { normaliseDrawingDocument, parseMagnetMode } from '../drawings/model';
 import type { DrawingDocument, MagnetMode } from '../drawings/model';
 
 const magnetKey = 'replicatw.drawings.magnet';
+const averageEntryLineKey = 'replicatw.drawings.average-entry-line';
+
+export function readShowAverageEntryLine(): boolean {
+  try { return localStorage.getItem(averageEntryLineKey) === 'true'; } catch { return false; }
+}
+
+export function saveShowAverageEntryLine(visible: boolean): void {
+  try { localStorage.setItem(averageEntryLineKey, String(visible)); } catch { /* Настройка останется в памяти до закрытия страницы. */ }
+}
 
 export function readMagnetMode(): MagnetMode {
   try {
@@ -40,7 +49,7 @@ export async function readDrawings(ticker: string): Promise<DrawingDocument | un
     request.onsuccess = () => {
       const document = request.result as DrawingDocument | undefined;
       resolve(document && Array.isArray(document.lines) && Array.isArray(document.undo) && Array.isArray(document.redo)
-        ? document : undefined);
+        ? normaliseDrawingDocument(document) : undefined);
     };
     request.onerror = () => resolve(undefined);
   }).catch(() => undefined);
@@ -51,7 +60,7 @@ export async function saveDrawings(ticker: string, document: DrawingDocument): P
   if (!connection) return false;
   return new Promise<boolean>(resolve => {
     const write = connection.transaction(store, 'readwrite');
-    write.objectStore(store).put(document, ticker);
+    write.objectStore(store).put(normaliseDrawingDocument(document), ticker);
     write.oncomplete = () => resolve(true);
     write.onabort = write.onerror = () => resolve(false);
   }).catch(() => false);
@@ -66,7 +75,7 @@ export async function exportDrawings(): Promise<Record<string, DrawingDocument>>
     request.onsuccess = () => {
       const cursor = request.result;
       if (!cursor) return resolve(result);
-      result[String(cursor.key)] = cursor.value as DrawingDocument;
+      result[String(cursor.key)] = normaliseDrawingDocument(cursor.value as DrawingDocument);
       cursor.continue();
     };
     request.onerror = () => reject(new Error('Не удалось прочитать рисунки'));
@@ -80,7 +89,7 @@ export async function replaceDrawings(documents: Record<string, DrawingDocument>
     const transaction = db.transaction(store, 'readwrite');
     const target = transaction.objectStore(store);
     target.clear();
-    for (const [ticker, document] of Object.entries(documents)) target.put(document, ticker);
+    for (const [ticker, document] of Object.entries(documents)) target.put(normaliseDrawingDocument(document), ticker);
     transaction.oncomplete = () => resolve();
     transaction.onabort = transaction.onerror = () => reject(new Error('Не удалось сохранить рисунки'));
   });
