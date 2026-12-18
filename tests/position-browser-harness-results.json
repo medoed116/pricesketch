@@ -1,0 +1,26 @@
+{
+  "viewport": "390x844",
+  "browser": "Chromium",
+  "checks": {
+    "real_chart_idb_projection_keeps_legacy_and_adds_owned_line": true,
+    "projection_does_not_extend_undo_history": true,
+    "ordinary_drawing_undo_redo": true,
+    "open_10_close_4_plus_6": true,
+    "edit_first_close_4_to_2": true,
+    "edit_and_delete_reconcile_lots_fees_balance": true,
+    "reclose_reopened_residual": true,
+    "independent_balance_ui_and_journal_match": true,
+    "restart_reprojects_without_duplicates_or_financial_mutation": true,
+    "projection_undo_stack_is_independent": "projection change leaves graph Undo/Redo history intact",
+    "manual_data_line_promoted_in_place_without_duplicate_id": true,
+    "manual_entry_fee_mismatch_is_explicitly_rejected": true,
+    "existing_line_properties_edit_direction_and_initial_lots": true,
+    "idb_failure_commits_finance_once_and_blocks_retry_close": true,
+    "indexeddb_recovery_after_restart_is_idempotent": true
+  },
+  "balance_check": {
+    "expected_from_entry_exit_math": 100087.99,
+    "ui_cash_balance": 100087.99,
+    "journal_net_pnl": 87.99
+  }
+}

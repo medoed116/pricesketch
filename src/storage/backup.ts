@@ -6,6 +6,7 @@ import { validAppearance } from '../drawings/appearance';
 import { supportsAlert } from '../drawings/alert-rules';
 import { steps } from '../drawings/placement';
 import { exportDrawings, replaceDrawings } from './drawings';
+import { exportPositionBackup, restorePositionBackup, restoreRawPositionBackup, validatePositionBackup } from './position-portfolio';
 
 const settingsKeys = ['replicatw.market.preferences', 'replicatw.drawings.magnet', 'replicatw.drawings.average-entry-line'];
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -43,7 +44,8 @@ export function installBackup(): void {
   document.querySelector<HTMLButtonElement>('#backup-export')!.onclick = async () => {
     try {
       const settings = Object.fromEntries(settingsKeys.map(key => [key, localStorage.getItem(key)]));
-      const data = { version: 1, drawings: await exportDrawings(), settings };
+      const positionPortfolio = exportPositionBackup(localStorage);
+      const data = { version: 1, drawings: await exportDrawings(), settings, positionPortfolio };
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
       const link = document.createElement('a');
       link.href = url; link.download = 'pricesketch-backup.json'; link.click();
@@ -62,13 +64,32 @@ export function installBackup(): void {
           && (data.settings[key] === undefined || data.settings[key] === null || typeof data.settings[key] === 'string'))) {
         throw new Error('Некорректный файл резервной копии');
       }
+      if (data.positionPortfolio !== undefined) {
+        if (!validatePositionBackup(data.positionPortfolio)) throw new Error('Схема торговых данных резервной копии повреждена');
+      }
       if (!confirm('Заменить текущую разметку и настройки данными из файла?')) return;
       const drawings = Object.fromEntries(Object.entries(data.drawings).map(([ticker, value]) =>
         [ticker, normaliseDrawingDocument(value as DrawingDocument)]));
-      await replaceDrawings(drawings);
-      for (const key of settingsKeys) {
-        const value = data.settings[key];
-        if (typeof value === 'string') localStorage.setItem(key, value); else localStorage.removeItem(key);
+      const oldDrawings = await exportDrawings();
+      const positionBefore = exportPositionBackup(localStorage);
+      const keys = settingsKeys;
+      const oldValues = new Map(keys.map(key => [key, localStorage.getItem(key)]));
+      try {
+        await replaceDrawings(drawings);
+        for (const key of settingsKeys) {
+          const value = data.settings[key];
+          if (typeof value === 'string') localStorage.setItem(key, value); else localStorage.removeItem(key);
+        }
+        if (data.positionPortfolio !== undefined && !restorePositionBackup(data.positionPortfolio, localStorage)) throw new Error('Не удалось восстановить финансовые bucket');
+      } catch (error) {
+        let rollbackFailed = false;
+        try { await replaceDrawings(oldDrawings); } catch { rollbackFailed = true; }
+        for (const [key, value] of oldValues) {
+          try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { rollbackFailed = true; }
+        }
+        if (!restoreRawPositionBackup(positionBefore, localStorage)) rollbackFailed = true;
+        if (rollbackFailed) throw new Error('Импорт не завершён; также не удалось полностью восстановить прежние данные. Нужна ручная проверка backup.');
+        throw error;
       }
       location.reload();
     } catch (error) { status.textContent = String(error); }

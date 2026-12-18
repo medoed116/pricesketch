@@ -17,6 +17,7 @@ import { installMarketLegend } from './market-legend';
 import { describeError } from './network-log';
 import { installTickerSearch } from './ticker-search';
 import { installTimeframePicker } from './timeframe-picker';
+import { installPositionManager } from './position-manager';
 
 const refreshError = 'Не удалось обновить свечи.';
 const demoHistory = demoCandles.map(candle => ({ ...candle, volume: 0 }));
@@ -33,6 +34,7 @@ interface Selection {
 
 export function installMarketScreen(chart: ReturnType<typeof mountChart>): void {
   const preferences = readPreferences();
+  const positionManager = installPositionManager(chart);
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
   $('strategies-open').addEventListener('click', () => {
     $<HTMLDialogElement>('indicators').close();
@@ -85,6 +87,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
     hunter(selection.instrument,selection.frame,history);
     chart.setTapeMarket(selection.instrument.ticker, selection.frame, history.updatedAt);
     const last = history.candles.at(-1)!;
+    positionManager.setMarket(selection.instrument, { price: last.close, time: last.time });
     const selected = selection.selectedCandle === undefined ? undefined : history.candles.find(candle => candle.time === selection.selectedCandle);
     selection.selectedCandle = selected?.time;
     legend.showQuote(last, history.candles.at(-2), selection.frame);
