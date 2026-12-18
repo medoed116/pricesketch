@@ -33,6 +33,8 @@ interface Actions {
   label(text: string): void;
   levels(values: number[]): void;
   badgeAnchor(value: BadgeAnchor): void;
+  badgeVertical(value: 'above' | 'on' | 'below'): void;
+  badgeHorizontal(value: BadgeAnchor): void;
   positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }): Promise<PositionLineActionResult>;
   partialClose(closeLots: number, exitPrice: number): Promise<PositionLineActionResult>;
   showAverageEntryLine(value: boolean): void;
@@ -116,6 +118,8 @@ export function installDrawingTools(actions: Actions) {
   const levelsDefault = get('drawing-levels-default');
   const dataLineOptions = get<HTMLElement>('data-line-options');
   const badgeAnchor = get<HTMLSelectElement>('data-line-badge-anchor');
+  const badgeVertical = get<HTMLSelectElement>('data-line-badge-vertical');
+  const badgeHorizontal = get<HTMLSelectElement>('data-line-badge-horizontal');
   const positionDirection = get<HTMLSelectElement>('drawing-position-direction');
   const positionLots = get<HTMLInputElement>('drawing-position-lots');
   const positionEntryFee = get<HTMLInputElement>('drawing-position-entry-fee');
@@ -169,6 +173,8 @@ export function installDrawingTools(actions: Actions) {
   const waveLines = get<HTMLInputElement>('wave-lines');
   waveLines.addEventListener('change', () => actions.connectingLines(waveLines.checked));
   badgeAnchor.addEventListener('change', () => actions.badgeAnchor(badgeAnchor.value as BadgeAnchor));
+  badgeVertical.addEventListener('change', () => actions.badgeVertical(badgeVertical.value as 'above' | 'on' | 'below'));
+  badgeHorizontal.addEventListener('change', () => actions.badgeHorizontal(badgeHorizontal.value as BadgeAnchor));
   activate(get('position-link-save'), async () => {
     const value = { direction: positionDirection.value as 'long' | 'short', lots: Number(positionLots.value),
       entryFeeAllocated: Number(positionEntryFee.value), pointValue: Number(positionPointValue.value),
@@ -371,7 +377,11 @@ export function installDrawingTools(actions: Actions) {
       fibonacci.hidden = !isFibonacci(line);
       dataLineOptions.hidden = line.type !== 'info-line';
       if (!(dialog.open && positionDraftDirty)
-        && (positionDraftFor !== positionDraftIdentity(line) || !positionDraftDirty)) badgeAnchor.value = line.type === 'info-line' ? line.badgeAnchor ?? 'right' : 'right';
+        && (positionDraftFor !== positionDraftIdentity(line) || !positionDraftDirty)) {
+        badgeAnchor.value = line.type === 'info-line' ? line.badgeAnchor ?? 'center' : 'center';
+        badgeVertical.value = line.type === 'info-line' ? line.badgeVertical ?? 'on' : 'on';
+        badgeHorizontal.value = line.type === 'info-line' ? line.badgeHorizontal ?? 'center' : 'center';
+      }
       renderPositionFields(line);
       const position = line.type === 'info-line' ? line.positionLink : undefined;
       positionCloseLots.closest('label')!.hidden = positionExitPrice.closest('label')!.hidden = !position || position.role !== 'active';

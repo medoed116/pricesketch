@@ -8,14 +8,17 @@ interface Label {
   text: string;
   position?: 'above' | 'below';
   anchor?: 'left' | 'center' | 'right';
+  angle?: number;
   color?: string;
   background?: string;
+  financialBadge?: boolean;
 }
 
 export interface Overlay {
   strokes: Pixel[][];
   fills: { corners: Pixel[]; color: string; opacity?: number }[];
   labels: Label[];
+  gaps?: { center: Pixel; halfWidth: number; angle: number }[];
 }
 
 const number = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 8 });
@@ -101,12 +104,35 @@ export function paintOverlay(context: CanvasRenderingContext2D, overlay: Overlay
   }
   context.globalAlpha = 1;
   for (const stroke of overlay.strokes) {
+    if (overlay.gaps?.length && stroke.length === 2) {
+      const [a, b] = stroke;
+      const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
+      const gap = overlay.gaps.find(item => Math.abs((item.center.x - a.x) * dy - (item.center.y - a.y) * dx) / Math.max(length, 1) < 2);
+      if (gap && length > 0) {
+        const ux = dx / length, uy = dy / length;
+        const centerDistance = (gap.center.x - a.x) * ux + (gap.center.y - a.y) * uy;
+        const gapStart = Math.max(0, Math.min(length, centerDistance - gap.halfWidth));
+        const gapEnd = Math.max(gapStart, Math.min(length, centerDistance + gap.halfWidth));
+        const at = (distance: number) => ({ x: a.x + ux * distance, y: a.y + uy * distance });
+        trace([a, at(gapStart)]); context.stroke();
+        trace([at(gapEnd), b]); context.stroke();
+        continue;
+      }
+    }
     trace(stroke);
     context.stroke();
   }
   context.font = '11px system-ui, sans-serif';
   context.textBaseline = 'middle';
-  function label(text: string, x: number, y: number, anchor: Label['anchor'] = 'left', color = '#edf2fa', background = '#151e2b'): void {
+  function label(text: string, x: number, y: number, anchor: Label['anchor'] = 'left', color = '#edf2fa', background = '#151e2b', angle?: number, financialBadge = false): void {
+    if (financialBadge) {
+      context.save(); context.translate(x, y); context.rotate(angle ?? 0);
+      context.fillStyle = color;
+      context.textAlign = 'center';
+      context.fillText(text, 0, 0);
+      context.restore();
+      return;
+    }
     const width = Math.min(size.width, context.measureText(text).width + 8);
     const raw = anchor === 'center' ? x - width / 2 : anchor === 'left' ? x - width : x;
     const left = Math.max(0, Math.min(size.width - width, raw));
@@ -117,7 +143,12 @@ export function paintOverlay(context: CanvasRenderingContext2D, overlay: Overlay
     context.fillStyle = color;
     context.fillText(text, left + 4, y, Math.max(1, width - 8));
   }
-  for (const { point, text, position, anchor, color, background } of overlay.labels) {
+  for (const { point, text, financialBadge, anchor, color, angle } of overlay.labels) {
+    if (!financialBadge) continue;
+    label(text, point.x, point.y, anchor ?? 'center', color, 'transparent', angle, true);
+  }
+  for (const { point, text, position, anchor, color, background, financialBadge } of overlay.labels) {
+    if (financialBadge) continue;
     if (!position || point.x < 0 || point.x > size.width || point.y < 0 || point.y > size.height) continue;
     let y = point.y + (position === 'above' ? -19 : 19);
     if (y < 8 || y > size.height - 8) y = 2 * point.y - y;
@@ -134,7 +165,8 @@ export function paintOverlay(context: CanvasRenderingContext2D, overlay: Overlay
     previousY = y;
     label(text, point.x, y, 'right');
   }
-  for (const { point, text, anchor, color, background } of overlay.labels) {
+  for (const { point, text, anchor, color, background, financialBadge } of overlay.labels) {
+    if (financialBadge) continue;
     if (!anchor || point.y < 0 || point.y > size.height || point.x < 0 || point.x > size.width) continue;
     label(text, point.x, Math.max(8, Math.min(size.height - 8, point.y)), anchor, color, background);
   }

@@ -8,7 +8,7 @@ const signed = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2, signDi
 const money = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 const quantity = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 4 });
 
-export function infoLine(points: readonly DrawingPoint[], pixels: Pixel[], transform: Transform, drawing?: { badgeAnchor?: 'left' | 'center' | 'right'; positionLink?: import('./model').PositionLink; style?: { color: string } }): Overlay {
+export function infoLine(points: readonly DrawingPoint[], pixels: Pixel[], transform: Transform, drawing?: { badgeAnchor?: 'left' | 'center' | 'right'; badgeVertical?: 'above' | 'on' | 'below'; badgeHorizontal?: 'left' | 'center' | 'right'; positionLink?: import('./model').PositionLink; style?: { color: string } }): Overlay {
   const [start, end] = points;
   const [a, b] = pixels;
   const { tickSize, formatPriceLabel } = transform;
@@ -20,21 +20,31 @@ export function infoLine(points: readonly DrawingPoint[], pixels: Pixel[], trans
   const outside = Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > transform.size.width
     || Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > transform.size.height;
   const link = drawing?.positionLink;
-  const labels: Overlay['labels'] = outside ? [] : [
-    { point: { x: b.x, y: b.y + (link ? 23 : 0) }, text: `Δ ${formatPriceLabel(delta, true)} · ${percent}${ticks}`, anchor: drawing?.badgeAnchor ?? 'right' },
+  const financial = Boolean(link);
+  const vertical = link ? drawing?.badgeVertical ?? 'on' : 'on';
+  const horizontal = link ? drawing?.badgeHorizontal ?? 'center' : drawing?.badgeAnchor ?? 'right';
+  const screenStart = a.x < b.x || (a.x === b.x && a.y <= b.y) ? a : b;
+  const screenEnd = screenStart === a ? b : a;
+  const fraction = horizontal === 'left' ? 0.18 : horizontal === 'right' ? 0.82 : 0.5;
+  const labelPoint = { x: screenStart.x + (screenEnd.x - screenStart.x) * fraction,
+    y: screenStart.y + (screenEnd.y - screenStart.y) * fraction };
+  const uprightAngle = Math.atan2(screenEnd.y - screenStart.y, screenEnd.x - screenStart.x);
+  const sideOffset = vertical === 'above' ? -14 : vertical === 'below' ? 14 : 0;
+  const normal = { x: -Math.sin(uprightAngle) * sideOffset, y: Math.cos(uprightAngle) * sideOffset };
+  const labels: Overlay['labels'] = outside ? [] : financial ? [] : [
+    { point: { x: b.x, y: b.y }, text: `Δ ${formatPriceLabel(delta, true)} · ${percent}${ticks}`, anchor: drawing?.badgeAnchor ?? 'right' },
   ];
   if (!outside && link) {
-    const anchor = drawing?.badgeAnchor ?? 'right';
+    const anchor = 'center' as const;
     const tint = drawing?.style?.color ?? '#f8bc62';
     if (link.role === 'closed_slice') {
       const basisPv = link.pointValue ?? transform.pointValue;
       const basis = basisPv && basisPv > 0 ? calculateNotional(link.lots, link.entryPrice, basisPv) : 0;
       const closedNet = link.netPnL ?? 0;
       const ratio = calculatePnlPercent(closedNet, basis);
-      labels.push(
-        { point: { x: b.x, y: b.y - 8 }, text: `${quantity.format(link.lots)} контр./лот закр.`, anchor, color: '#edf2fa', background: '#151e2b' },
-        { point: { x: b.x, y: b.y + 7 }, text: `${signed.format(link.netPnL ?? 0)} ₽ · ${ratio === null ? '—' : signed.format(ratio) + ' %'}`, anchor, color: tint, background: '#151e2b' },
-      );
+      labels.push({ point: vertical === 'on' ? labelPoint : { x: labelPoint.x + normal.x, y: labelPoint.y + normal.y },
+        text: `${link.direction === 'long' ? 'Long' : 'Short'} · ${quantity.format(link.lots)} контр./лот · ${signed.format(closedNet)} ₽ · ${ratio === null ? '—' : signed.format(ratio) + ' %'}`,
+        anchor, color: tint, background: 'transparent', angle: uprightAngle, financialBadge: true });
     } else {
       const pv = transform.pointValue ?? link.pointValue;
       if (pv && pv > 0 && link.lots > 0) {
@@ -43,12 +53,19 @@ export function infoLine(points: readonly DrawingPoint[], pixels: Pixel[], trans
           direction: link.direction, pointValue: pv, entryPointValue: link.pointValue ?? pv,
           entryFee: link.entryFeeAllocated, fee,
           tickSize: link.tickSize ?? transform.tickSize ?? 1 });
-        labels.push(
-          { point: { x: b.x, y: b.y - 23 }, text: `${quantity.format(link.lots)} контр./лот × ${money.format(valuation.currentNotional)} ₽ · комиссия ${money.format(valuation.entryFee + valuation.exitFee)} ₽`, anchor, color: '#edf2fa', background: '#151e2b' },
-          { point: { x: b.x, y: b.y - 8 }, text: `${signed.format(valuation.netPnL)} ₽ · ${signed.format(valuation.netPct)} %`, anchor, color: tint, background: '#151e2b' },
-        );
+        labels.push({ point: vertical === 'on' ? labelPoint : { x: labelPoint.x + normal.x, y: labelPoint.y + normal.y },
+          text: `${link.direction === 'long' ? 'Long' : 'Short'} · ${quantity.format(link.lots)} контр./лот · ${signed.format(valuation.netPnL)} ₽ · ${signed.format(valuation.netPct)} %`,
+          anchor, color: tint, background: 'transparent', angle: uprightAngle, financialBadge: true });
       }
     }
   }
-  return { strokes: [[a, b]], fills: [], labels };
+  const overlay: Overlay = { strokes: [[a, b]], fills: [], labels };
+  const badge = labels.find(label => label.financialBadge);
+  if (financial && vertical === 'on' && badge) {
+    const context = typeof document === 'undefined' ? undefined : document.createElement('canvas').getContext('2d');
+    if (context) context.font = '11px system-ui, sans-serif';
+    const width = context?.measureText(badge.text).width ?? badge.text.length * 6.2;
+    overlay.gaps = [{ center: badge.point, halfWidth: width / 2 + 4, angle: uprightAngle }];
+  }
+  return overlay;
 }

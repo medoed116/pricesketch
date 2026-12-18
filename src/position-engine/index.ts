@@ -480,6 +480,18 @@ export function calculateEntryPlan(input: EntryPlanInput): EntryPlan {
   return plan;
 }
 
+/** Комиссия и номинал ручного входа; не требует SL/TP, депозита или риск-настроек. */
+export function calculateManualEntry(input: { lots: number; entryPrice: number; spec: InstrumentSpec; actualEntryFees?: { brokerFee?: number; exchangeFee?: number } }): Pick<EntryPlan, 'recommendedLots' | 'notional' | 'entryFee' | 'brokerEntryFee' | 'exchangeEntryFee' | 'entryFeeSources' | 'requiredMargin' | 'marginUnknown'> {
+  if (!Number.isSafeInteger(input.lots) || input.lots <= 0 || !Number.isFinite(input.entryPrice) || input.entryPrice <= 0)
+    throw new RangeError('Invalid manual entry values');
+  const pv = pointValue(input.spec); validateFee(input.spec.fee);
+  const fees = resolveSideFeeBreakdown(input.lots, input.entryPrice, input.spec.fee, pv, input.actualEntryFees);
+  return { recommendedLots: input.lots, notional: calculateNotional(input.lots, input.entryPrice, pv),
+    entryFee: fees.total, brokerEntryFee: fees.brokerFee, exchangeEntryFee: fees.exchangeFee,
+    entryFeeSources: fees.sources, requiredMargin: calculateMarginRequirement(input.lots, input.spec, 0).requiredMargin,
+    marginUnknown: input.spec.goPerUnit === undefined };
+}
+
 export type MarginRequirement = { requiredMargin: number | null; maxLotsByMargin: number | null; marginUnknown: boolean };
 /** Оценивает ГО независимо от номинала; отсутствующее значение остаётся явно неизвестным. */
 export function calculateMarginRequirement(lots: number, spec: InstrumentSpec, availableFunds: number): MarginRequirement {
@@ -668,16 +680,7 @@ export function calculatePositionPortfolio(input: {
     const quote = input.quotes[position.ticker];
     const valuation = quote ? evaluateOpenPosition(position, quote.price, spec) : undefined;
     const margin = calculateMarginRequirement(position.openLots, spec, input.initialDeposit);
-    let riskRub: number | null = null;
-    if (position.stopLossPrice !== undefined && position.stopLossPrice > 0) {
-      try {
-        riskRub = calculateEntryPlan({ deposit: Math.max(1, input.initialDeposit), riskMode: 'amount', riskValue: 0,
-          direction: position.direction, entryPrice: position.avgEntryPrice, stopLoss: position.stopLossPrice,
-          ...(position.takeProfitPrice ? { takeProfit: position.takeProfitPrice } : {}), spec,
-          includeCommissionInRisk: input.includeCommissionInRisk, manualLots: position.openLots }).riskRub;
-      } catch { riskRub = null; }
-    }
-    return { positionId: position.id, quote, valuation, margin, riskRub };
+    return { positionId: position.id, quote, valuation, margin, riskRub: null };
   });
   const quotesComplete = provisional.every(item => item.valuation !== undefined);
   const openNetPnL = provisional.reduce((sum, item) => sum + (item.valuation?.netUnrealizedPnL ?? 0), 0);

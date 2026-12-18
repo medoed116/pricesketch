@@ -93,9 +93,9 @@ export async function clearCandleCache(): Promise<boolean> {
   }
 }
 
-export async function readHistory(key: string): Promise<CachedHistory | undefined> {
+export async function readHistory(key: string, versionHint?: number): Promise<CachedHistory | undefined> {
   try {
-    const version = await loadDataVersion();
+    const version = versionHint ?? await loadDataVersion();
     const db = await openDatabase();
     return db ? await versionedStore(db, version, key) : undefined;
   } catch {

@@ -113,6 +113,8 @@ interface DrawingObject {
 export interface InfoLineDrawing extends DrawingObject {
   type: 'info-line';
   badgeAnchor?: BadgeAnchor;
+  badgeVertical?: 'above' | 'on' | 'below';
+  badgeHorizontal?: BadgeAnchor;
   positionLink?: PositionLink;
 }
 
@@ -258,11 +260,19 @@ function normalisePositionLink(value: unknown): PositionLink | undefined {
 /** Старые/импортированные линии получают безопасный якорь и только валидную связь позиции. */
 export function normaliseDrawingExtras(drawing: Drawing): Drawing {
   if (drawing.type !== 'info-line') return drawing;
-  const source = drawing as Drawing & { badgeAnchor?: unknown; positionLink?: unknown };
+  const source = drawing as Drawing & { badgeAnchor?: unknown; badgeVertical?: unknown; badgeHorizontal?: unknown; positionLink?: unknown };
+  const positionLink = normalisePositionLink(source.positionLink);
+  const linked = positionLink !== undefined;
+  const oldAnchor = source.badgeAnchor === 'left' || source.badgeAnchor === 'center' || source.badgeAnchor === 'right'
+    ? source.badgeAnchor : linked ? 'center' : 'right';
   return {
     ...drawing,
-    badgeAnchor: source.badgeAnchor === 'left' || source.badgeAnchor === 'center' || source.badgeAnchor === 'right' ? source.badgeAnchor : 'right',
-    positionLink: normalisePositionLink(source.positionLink),
+    badgeAnchor: oldAnchor,
+    ...(linked ? {
+      badgeVertical: source.badgeVertical === 'above' || source.badgeVertical === 'on' || source.badgeVertical === 'below' ? source.badgeVertical : 'on',
+      badgeHorizontal: source.badgeHorizontal === 'left' || source.badgeHorizontal === 'center' || source.badgeHorizontal === 'right' ? source.badgeHorizontal : 'center',
+    } : {}),
+    positionLink,
   };
 }
 
