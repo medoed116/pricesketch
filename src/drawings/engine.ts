@@ -22,6 +22,7 @@ import type { PartialClosePositionOnLineInput, PositionLineMutation, UpdateClose
 import { instrumentSpecFromPointValue, pointValue } from '../position-engine/index';
 import type { InstrumentSpec } from '../position-engine/index';
 import type { PositionRecord } from '../position-engine/index';
+import type { TradeJournalEntry } from '../storage/position-portfolio';
 type Ticker = Instrument['ticker'];
 
 interface Workspace {
@@ -29,6 +30,7 @@ interface Workspace {
   ready: boolean;
   document: DrawingDocument;
   saveFailed?: boolean;
+  savePending?: boolean;
 }
 export function mountDrawingEngine(
   element: HTMLElement, chart: IChartApi, series: ISeriesApi<'Candlestick'>, setDrawingMode: (enabled: boolean) => void,
@@ -271,12 +273,14 @@ export function mountDrawingEngine(
   function save(value: DrawingDocument, state = workspace): void {
     if (!state) return;
     state.document = value;
+    state.savePending = true;
     publishPositionDrawings(state);
     alerts.update(state.ticker, value.lines);
     render();
     void saveDrawings(state.ticker, value).then(saved => {
       if (state.document !== value || state.saveFailed === !saved) return;
       state.saveFailed = !saved;
+      state.savePending = false;
       if (workspace === state) render();
     });
   }
@@ -358,6 +362,7 @@ export function mountDrawingEngine(
       if (ticker !== workspace?.ticker) {
         projection.setTicker(ticker);
         workspace = ticker ? load(ticker) : undefined;
+        if (workspace?.ready) publishPositionDrawings(workspace);
         setMode(false);
       } else if (frame !== currentFrame) {
         input.cancel();
@@ -387,6 +392,7 @@ export function mountDrawingEngine(
       const entryTime = position.openedAtTime;
       const lastTime = bars?.at(-1)?.time ?? entryTime;
       const line = createDrawing('info-line', [{ time: entryTime, price: position.avgEntryPrice }, { time: lastTime, price: position.avgEntryPrice }]);
+      line.id = position.drawingId ?? `position:${position.id}`;
       line.badgeAnchor = badgeAnchor;
       line.positionLink = { positionId: position.id, role: 'active', initialLots: position.initialLots,
         initialEntryFee: position.initialEntryFee, initialBrokerEntryFee: position.initialBrokerEntryFee,
@@ -398,6 +404,73 @@ export function mountDrawingEngine(
         followOffsetBars: position.followOffsetBars ?? 0, realizedPnL: position.realizedPnL };
       add(line);
       return line.id;
+    },
+    async syncPositionProjection(ticker: string, positions: readonly PositionRecord[], journal: readonly TradeJournalEntry[]): Promise<boolean> {
+      const state = workspaces.get(ticker as Ticker);
+      if (!state?.ready) return false;
+      const desired = new Map<string, Drawing>();
+      const bars = projection.transform()?.bars;
+      for (const position of positions.filter(item => item.ticker === ticker && item.drawingVisibility !== 'hidden'
+        && item.status !== 'closed' && item.openLots > 0 && item.instrumentSnapshot)) {
+        const id = position.drawingId ?? `position:${position.id}`;
+        const spec = { ticker, ...position.instrumentSnapshot! }, old = state.document.lines.find(line => line.id === id);
+        const line = old?.type === 'info-line' ? old : createDrawing('info-line', [
+          { time: position.openedAtTime, price: position.avgEntryPrice },
+          { time: bars?.at(-1)?.time ?? position.openedAtTime, price: position.avgEntryPrice },
+        ]);
+        desired.set(id, { ...line, id, type: 'info-line',
+          points: [{ ...line.points[0]!, time: position.openedAtTime, price: position.avgEntryPrice }, line.points[1]!],
+          badgeAnchor: line.badgeAnchor ?? 'right', positionLink: {
+          positionId: position.id, role: 'active', initialLots: position.initialLots, initialEntryFee: position.initialEntryFee,
+          initialBrokerEntryFee: position.initialBrokerEntryFee, initialExchangeEntryFee: position.initialExchangeEntryFee,
+          direction: position.direction, lots: position.openLots, entryPrice: position.avgEntryPrice,
+          entryFeeAllocated: position.remainingEntryFee, brokerEntryFeeAllocated: position.remainingBrokerEntryFee,
+          exchangeEntryFeeAllocated: position.remainingExchangeEntryFee, pointValue: pointValue(spec), feeConfig: spec.fee,
+          instrumentKind: spec.kind, lotSize: spec.lotSize, tickSize: spec.tickSize, tickValue: spec.tickValue,
+          autoFollow: position.autoFollow, followOffsetBars: position.followOffsetBars ?? 0, realizedPnL: position.realizedPnL,
+        } });
+      }
+      const hiddenIds = new Set(positions.filter(item => item.ticker === ticker && item.drawingVisibility === 'hidden').map(item => item.id));
+      for (const slice of journal.filter(item => item.ticker === ticker && !hiddenIds.has(item.positionId))) {
+        const id = slice.drawingId ?? slice.id;
+        const existing = state.document.lines.find(line => line.id === id);
+        const entrySnapshot = slice.instrumentSnapshot;
+        if (!entrySnapshot || slice.entryPrice === undefined) return false;
+        const base = existing?.type === 'info-line' ? existing : createDrawing('info-line', [
+          { time: slice.positionOpenedAtTime ?? slice.closedAtTime, price: slice.entryPrice ?? 0 },
+          { time: slice.closedAtTime, price: slice.exitPrice },
+        ]);
+        desired.set(id, { ...base, id, locked: true,
+          points: [{ ...base.points[0]!, time: slice.positionOpenedAtTime ?? base.points[0]!.time, price: slice.entryPrice },
+            { ...base.points[1]!, time: slice.closedAtTime, price: slice.exitPrice }],
+          positionLink: { positionId: slice.positionId, role: 'closed_slice',
+          initialLots: slice.positionInitialLots, initialEntryFee: slice.positionInitialEntryFee,
+          initialBrokerEntryFee: slice.positionInitialBrokerEntryFee, initialExchangeEntryFee: slice.positionInitialExchangeEntryFee,
+          direction: slice.direction, lots: slice.closeLots, entryPrice: slice.entryPrice ?? base.points[0]!.price,
+          entryFeeAllocated: slice.entryFeeSlice, brokerEntryFeeSlice: slice.brokerEntryFeeSlice,
+          exchangeEntryFeeSlice: slice.exchangeEntryFeeSlice, exitPrice: slice.exitPrice, exitFee: slice.exitFee,
+          grossPnL: slice.grossPnL, netPnL: slice.netPnL,
+          pointValue: pointValue({ ticker, ...entrySnapshot }), feeConfig: entrySnapshot.fee,
+          instrumentKind: entrySnapshot.kind, lotSize: entrySnapshot.lotSize, tickSize: entrySnapshot.tickSize,
+          tickValue: entrySnapshot.tickValue, closingInstrumentSnapshot: slice.closingInstrumentSnapshot,
+          brokerExitFee: slice.brokerExitFee, exchangeExitFee: slice.exchangeExitFee } });
+      }
+      const projectedIds = new Set(state.document.lines.filter(line => line.type === 'info-line' && line.positionLink).map(line => line.id));
+      const retained = state.document.lines.filter(line => !projectedIds.has(line.id));
+      const lines = [...retained, ...desired.values()];
+      if (lines.length === state.document.lines.length && lines.every((line, index) => JSON.stringify(line) === JSON.stringify(state.document.lines[index]))) {
+        if (!state.savePending && !state.saveFailed) return true;
+        const saved = await saveDrawings(state.ticker, state.document);
+        state.savePending = false; state.saveFailed = !saved;
+        if (workspace === state) render();
+        return saved;
+      }
+      const base = state.document, next = editDocument(base, lines);
+      const saved = await saveDrawings(state.ticker, next);
+      if (!saved || state.document !== base) { state.saveFailed = true; if (workspace === state) render(); return false; }
+      state.document = next; state.saveFailed = false; state.savePending = false; alerts.update(state.ticker, lines); render();
+      publishPositionDrawings(state);
+      return true;
     },
     setPositionLinePreferences(ticker: string, positionId: string, preferences: { badgeAnchor: BadgeAnchor; autoFollow: boolean; followOffsetBars: number }): void {
       const state = workspaces.get(ticker as Ticker);

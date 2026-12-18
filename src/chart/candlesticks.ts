@@ -210,6 +210,7 @@ export function mountChart(container: HTMLElement) {
       return () => marketStateListeners.delete(listener);
     },
     subscribePositionDrawings: drawings.subscribePositionDrawings,
+    syncPositionProjection: drawings.syncPositionProjection,
     createPositionLine(position: PositionRecord, badgeAnchor: BadgeAnchor): string { return drawings.createPositionLine(position, badgeAnchor); },
     setPositionLinePreferences: drawings.setPositionLinePreferences,
     updatePositionLine: drawings.updatePositionLine,

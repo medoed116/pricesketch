@@ -1,0 +1,38 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<div class="toolbar-market"></div>
+<output id="harness-result">running</output>
+<script type="module">
+  import { instruments } from '../src/data/instruments.ts';
+  import { positionStorageKeys, defaultPositionSettings } from '../src/storage/position-portfolio.ts';
+  import { installPositionManager } from '../src/ui/position-manager.ts';
+
+  const instrument = instruments.find(item => item.type === 'share');
+  const spec = { ticker: instrument.ticker, kind: 'stock', lotSize: 1, tickSize: 0.01, tickValue: 0.01,
+    fee: { brokerPct: 0, exchangeRubPerUnit: 0 } };
+  const position = { id: 'harness-position', ticker: instrument.ticker, direction: 'long', openLots: 1, initialLots: 1,
+    avgEntryPrice: 100, remainingEntryFee: 0, initialEntryFee: 0, remainingBrokerEntryFee: 0,
+    initialBrokerEntryFee: 0, remainingExchangeEntryFee: 0, initialExchangeEntryFee: 0,
+    realizedPnL: 0, realizedFees: 0, openedAtTime: 1, status: 'open', instrumentSnapshot: spec };
+  const settings = { ...defaultPositionSettings(), initialDeposit: 1000, instrumentSpecs: { [instrument.ticker]: spec } };
+  localStorage.setItem(positionStorageKeys.settings, JSON.stringify({ schemaVersion: 1, data: settings }));
+  localStorage.setItem(positionStorageKeys.positions, JSON.stringify({ schemaVersion: 1, data: [position] }));
+  localStorage.setItem(positionStorageKeys.journal, JSON.stringify({ schemaVersion: 1, data: [] }));
+  const chart = { subscribePositionDrawings() { return () => {}; }, syncPositionProjection: async () => true,
+    setShowAverageEntryLine() {}, createPositionLine() {}, setPositionLinePreferences() {}, updatePositionLine() {},
+    removePositionLines() {}, partialClosePositionOnLine() {}, updateClosedSliceOnLine() {}, removeClosedSliceLine() {} };
+  const manager = installPositionManager(chart);
+  manager.setMarket(instrument, { price: 100, time: 1 });
+  document.querySelector('#positions-open').click();
+  document.querySelector('[data-position-tab="entry"]').click();
+  const input = document.querySelector('#position-entry-price');
+  input.value = '123.45'; input.focus();
+  manager.setMarket(instrument, { price: 110, time: 2 });
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const pnl = document.querySelector('#position-account').textContent;
+    const passed = innerWidth === 390 && input.value === '123.45' && document.activeElement === input && pnl.includes('10');
+    document.querySelector('#harness-result').textContent = passed ? 'PASS mobile quote refresh; input/focus retained; PnL updated' :
+      `FAIL width=${innerWidth}, input=${input.value}, focus=${document.activeElement === input}, pnl=${pnl}`;
+    document.body.dataset.test = passed ? 'pass' : 'fail';
+  }));
+</script>

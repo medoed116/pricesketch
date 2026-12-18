@@ -1,4 +1,4 @@
-import { aggregateClosedSlices, pointValue } from '../position-engine/index';
+import { aggregateClosedSlices, pointValue, recalculateClosedSlice } from '../position-engine/index';
 import type { ClosedSliceRecord, FeeConfig, InstrumentSnapshot, InstrumentSpec, PositionRecord } from '../position-engine/index';
 
 export const positionStorageKeys = {
@@ -34,6 +34,7 @@ export interface StorageLike {
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
 }
+export type PositionBackupBuckets = Record<string, string | null>;
 
 export const defaultPositionSettings = (): PositionSettings => ({
   initialDeposit: 0,
@@ -84,6 +85,7 @@ function validPosition(value: unknown): value is PositionRecord {
     || (value.entryRiskRub !== undefined && !finite(value.entryRiskRub, 0))
     || (value.instrumentSnapshot !== undefined && !snapshot(value.instrumentSnapshot))) return false;
   if (value.drawingSyncStatus !== undefined && !['pending', 'synced', 'error'].includes(String(value.drawingSyncStatus))) return false;
+  if (value.drawingVisibility !== undefined && !['visible', 'hidden'].includes(String(value.drawingVisibility))) return false;
   return true;
 }
 function validJournal(value: unknown): value is TradeJournalEntry {
@@ -97,6 +99,7 @@ function validJournal(value: unknown): value is TradeJournalEntry {
     && (value.positionInitialEntryFee === undefined || finite(value.positionInitialEntryFee, 0))
     && (value.positionInitialBrokerEntryFee === undefined || finite(value.positionInitialBrokerEntryFee, 0))
     && (value.positionInitialExchangeEntryFee === undefined || finite(value.positionInitialExchangeEntryFee, 0))
+    && (value.positionOpenedAtTime === undefined || finite(value.positionOpenedAtTime, 0))
     && (value.brokerEntryFeeSlice === undefined || finite(value.brokerEntryFeeSlice, 0))
     && (value.exchangeEntryFeeSlice === undefined || finite(value.exchangeEntryFeeSlice, 0))
     && (value.brokerExitFee === undefined || finite(value.brokerExitFee, 0))
@@ -135,17 +138,33 @@ const validPositionList = (value: unknown): value is PositionRecord[] => Array.i
 const validJournalList = (value: unknown): value is TradeJournalEntry[] => Array.isArray(value) && value.every(validJournal);
 
 export function validatePositionPortfolioIntegrity(positions: readonly PositionRecord[], journal: readonly TradeJournalEntry[]): boolean {
-  const positionIds = new Set<string>(), sliceIds = new Set<string>();
+  const positionIds = new Set<string>(), sliceIds = new Set<string>(), drawingIds = new Set<string>();
   for (const position of positions) {
     if (positionIds.has(position.id)) return false;
     positionIds.add(position.id);
+    if (position.drawingId && drawingIds.has(position.drawingId)) return false;
+    if (position.drawingId) drawingIds.add(position.drawingId);
   }
   const grouped = new Map<string, TradeJournalEntry[]>();
   for (const slice of journal) {
     if (sliceIds.has(slice.id)) return false;
     sliceIds.add(slice.id);
+    if (slice.drawingId && drawingIds.has(slice.drawingId)) return false;
+    if (slice.drawingId) drawingIds.add(slice.drawingId);
     if (slice.brokerEntryFeeSlice !== undefined && slice.exchangeEntryFeeSlice !== undefined
       && Math.abs(slice.brokerEntryFeeSlice + slice.exchangeEntryFeeSlice - slice.entryFeeSlice) > 1e-6) return false;
+    if (slice.brokerExitFee !== undefined && slice.exchangeExitFee !== undefined
+      && Math.abs(slice.brokerExitFee + slice.exchangeExitFee - slice.exitFee) > 1e-6) return false;
+    const snapshot = slice.closingInstrumentSnapshot ?? slice.instrumentSnapshot;
+    if (!snapshot || slice.entryPrice === undefined) return false;
+    try {
+      const recalculated = recalculateClosedSlice(slice, { closeLots: slice.closeLots, exitPrice: slice.exitPrice,
+        position: { avgEntryPrice: slice.entryPrice, direction: slice.direction }, entryFeeSlice: slice.entryFeeSlice,
+        brokerEntryFeeSlice: slice.brokerEntryFeeSlice, exchangeEntryFeeSlice: slice.exchangeEntryFeeSlice,
+        spec: { ticker: slice.ticker, ...snapshot } });
+      if (Math.abs(recalculated.grossPnL - slice.grossPnL) > 1e-6 || Math.abs(recalculated.netPnL - slice.netPnL) > 1e-6
+        || Math.abs(recalculated.exitFee - slice.exitFee) > 1e-6) return false;
+    } catch { return false; }
     const list = grouped.get(slice.positionId) ?? [];
     list.push(slice); grouped.set(slice.positionId, list);
   }
@@ -154,7 +173,25 @@ export function validatePositionPortfolioIntegrity(positions: readonly PositionR
     const totals = aggregateClosedSlices(slices);
     if (totals.closeLots > position.initialLots || position.openLots !== position.initialLots - totals.closeLots
       || Math.abs(position.realizedPnL - totals.netPnL) > 1e-6
-      || (position.initialEntryFee !== undefined && Math.abs(position.remainingEntryFee + totals.entryFeeSlice - position.initialEntryFee) > 1e-6)) return false;
+      || slices.some(slice => slice.ticker !== position.ticker || slice.direction !== position.direction
+        || (slice.entryPrice !== undefined && Math.abs(slice.entryPrice - position.avgEntryPrice) > 1e-8))
+      || (position.status !== undefined && position.status !== (position.openLots > 0 ? 'open' : 'closed'))
+      || Math.abs(position.realizedFees - totals.entryFeeSlice - totals.exitFee) > 1e-6
+      || (position.initialEntryFee !== undefined && Math.abs(position.remainingEntryFee + totals.entryFeeSlice - position.initialEntryFee) > 1e-6)
+      || (position.initialBrokerEntryFee !== undefined && Math.abs((position.remainingBrokerEntryFee ?? 0) + (totals.brokerEntryFee ?? 0) - position.initialBrokerEntryFee) > 1e-6)
+      || (position.initialExchangeEntryFee !== undefined && Math.abs((position.remainingExchangeEntryFee ?? 0) + (totals.exchangeEntryFee ?? 0) - position.initialExchangeEntryFee) > 1e-6)) return false;
+  }
+  for (const [positionId, slices] of grouped) {
+    if (positionIds.has(positionId)) continue;
+    const initialLots = slices[0]?.positionInitialLots;
+    if (!initialLots || slices.some(slice => slice.positionInitialLots !== initialLots
+      || slice.positionInitialEntryFee === undefined || slice.positionInitialBrokerEntryFee === undefined
+      || slice.positionInitialExchangeEntryFee === undefined || slice.entryPrice === undefined
+      || slice.positionOpenedAtTime === undefined || slice.ticker !== slices[0]!.ticker || slice.direction !== slices[0]!.direction)) return false;
+    const totals = aggregateClosedSlices(slices);
+    if (totals.closeLots > initialLots || (totals.brokerEntryFee ?? 0) > slices[0]!.positionInitialBrokerEntryFee! + 1e-6
+      || (totals.exchangeEntryFee ?? 0) > slices[0]!.positionInitialExchangeEntryFee! + 1e-6
+      || totals.entryFeeSlice > slices[0]!.positionInitialEntryFee! + 1e-6) return false;
   }
   return true;
 }
@@ -191,7 +228,7 @@ export function loadPositionPortfolio(storage: StorageLike): PositionPortfolioSt
 
 /** Записывает три bucket как одну логическую транзакцию и откатывает предыдущие значения при ошибке LocalStorage. */
 export function savePositionPortfolio(state: PositionPortfolioState, storage: StorageLike): boolean {
-  if (!validatePositionPortfolioIntegrity(state.positions, state.journal)) return false;
+  if (state.storageWarning || !validatePositionPortfolioIntegrity(state.positions, state.journal)) return false;
   const previous = new Map<string, string | null>();
   try {
     previous.set(positionStorageKeys.settings, storage.getItem(positionStorageKeys.settings));
@@ -204,10 +241,39 @@ export function savePositionPortfolio(state: PositionPortfolioState, storage: St
     storage.removeItem(transactionKey);
     return true;
   } catch {
+    let restored = true;
     for (const [key, value] of previous) {
-      try { if (value === null) storage.removeItem(key); else storage.setItem(key, value); } catch { /* Сохраняем максимально возможный прежний снимок. */ }
+      try { if (value === null) storage.removeItem(key); else storage.setItem(key, value); } catch { restored = false; }
     }
-    try { storage.removeItem(transactionKey); } catch { /* При сбое маркер восстановит предыдущий снимок при следующей загрузке. */ }
+    if (restored) try { storage.removeItem(transactionKey); } catch { /* При сбое маркер восстановит предыдущий снимок при следующей загрузке. */ }
     return false;
   }
+}
+
+export function exportPositionBackup(storage: StorageLike): PositionBackupBuckets {
+  return Object.fromEntries(Object.values(positionStorageKeys).map(key => [key, storage.getItem(key)]));
+}
+
+export function validatePositionBackup(value: unknown): value is PositionBackupBuckets {
+  if (!object(value) || !Object.values(positionStorageKeys).every(key => value[key] === null || typeof value[key] === 'string')) return false;
+  const buckets = new Map(Object.entries(value) as [string, string | null][]);
+  const state = loadPositionPortfolio({ getItem: key => buckets.get(key) ?? null, setItem() {}, removeItem() {} });
+  return !state.storageWarning;
+}
+
+/** Восстанавливает финансовые bucket как группу и возвращает прежние при любой ошибке записи. */
+export function restorePositionBackup(value: unknown, storage: StorageLike): boolean {
+  if (!validatePositionBackup(value)) return false;
+  const buckets = new Map(Object.entries(value) as [string, string | null][]);
+  const state = loadPositionPortfolio({ getItem: key => buckets.get(key) ?? null, setItem() {}, removeItem() {} });
+  return savePositionPortfolio(state, storage);
+}
+
+export function restoreRawPositionBackup(value: PositionBackupBuckets, storage: StorageLike): boolean {
+  let restored = true;
+  for (const key of Object.values(positionStorageKeys)) {
+    try { const bucket = value[key]; if (typeof bucket === 'string') storage.setItem(key, bucket); else storage.removeItem(key); }
+    catch { restored = false; }
+  }
+  return restored;
 }

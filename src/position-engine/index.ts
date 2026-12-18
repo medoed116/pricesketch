@@ -74,6 +74,7 @@ export type PositionRecord = {
   initialBrokerEntryFee?: number;
   initialExchangeEntryFee?: number;
   drawingSyncStatus?: 'pending' | 'synced' | 'error';
+  drawingVisibility?: 'visible' | 'hidden';
 };
 
 export type OpenPositionInput = {
@@ -119,6 +120,7 @@ export type ClosedSliceRecord = {
   positionInitialEntryFee?: number;
   positionInitialBrokerEntryFee?: number;
   positionInitialExchangeEntryFee?: number;
+  positionOpenedAtTime?: number;
   drawingSyncStatus?: 'pending' | 'synced' | 'error';
   closeLots: number;
   exitPrice: number;
@@ -496,6 +498,7 @@ export function applyPartialClose(position: PositionRecord, closeLots: number, e
   return { position: updated, closedSlice: {
     id: closedSliceId, positionId: position.id, ticker: position.ticker, direction: position.direction,
     entryPrice: position.avgEntryPrice, positionInitialLots: position.initialLots,
+    positionOpenedAtTime: position.openedAtTime,
     positionInitialEntryFee: position.initialEntryFee ?? position.remainingEntryFee,
     positionInitialBrokerEntryFee: position.initialBrokerEntryFee, positionInitialExchangeEntryFee: position.initialExchangeEntryFee,
     closeLots, exitPrice, closedAtTime, entryFeeSlice, exitFee, grossPnL, netPnL,
