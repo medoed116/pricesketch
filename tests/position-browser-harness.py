@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import datetime
 import os
 import re
 import subprocess
@@ -82,7 +83,7 @@ def main() -> None:
             import_file = {"schema":"pricesketch.local-portfolio","version":1,"deposit":60000,
               "defaults":{"autoFollow":True,"followOffsetBars":5},"trades":[{
                 "id":"fixture-import-001","ticker":"GLDRUBF","direction":"short","quantity":3,"entryPrice":1002,
-                "entryTime":"2026-01-01T12:00:00+03:00","fee":{"brokerPct":0.1,"exchangeRubPerUnit":2}}, {
+                "entryTime":"2026-01-01T12:00","fee":{"brokerPct":0.1,"exchangeRubPerUnit":2},"actualEntryFees":{"brokerRub":7.5}}, {
                 "id":"fixture-deleted-002","ticker":"CNYRUBF","direction":"long","quantity":1,"entryPrice":12,
                 "entryTime":"unknown","fee":{"brokerPct":0.1,"exchangeRubPerUnit":2}}]}
             with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8", delete=False) as fixture:
@@ -123,7 +124,10 @@ def main() -> None:
               const crossPosition=JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(x=>x.id==='fixture-deleted-002');
               return {p,fees,line:docs.GLDRUBF.lines.find(x=>x.positionLink?.positionId===p.id),crossLine:docs.CNYRUBF.lines.find(x=>x.positionLink?.positionId==='fixture-deleted-002'),crossPosition};
             }""")
-            assert imported["p"]["openedAtTime"] == int(time.time()) or abs(imported["p"]["openedAtTime"] - int(time.mktime(time.strptime("2026-01-01T09:00:00", "%Y-%m-%dT%H:%M:%S")))) < 86400
+            assert imported["p"]["openedAtTime"] == int(datetime.datetime(2026, 1, 1, 9, 0, tzinfo=datetime.timezone.utc).timestamp())
+            assert imported["p"]["entryFeeSources"] == {"broker":"actual","exchange":"estimated"}
+            assert imported["p"]["initialBrokerEntryFee"] == 7.5
+            assert imported["p"]["initialExchangeEntryFee"] == 6
             assert imported["line"]["positionLink"]["role"] == "active"
             assert imported["p"]["drawingId"] == imported["line"]["id"]
             assert abs(imported["p"]["initialEntryFee"] - imported["fees"]) < 1e-8

@@ -30,9 +30,9 @@
     "indexeddb_recovery_after_restart_is_idempotent": true
   },
   "balance_check": {
-    "expected_from_entry_exit_math": 100083.99,
-    "ui_cash_balance": 100083.99,
-    "journal_net_pnl": 83.98
+    "expected_from_entry_exit_math": 100082.49,
+    "ui_cash_balance": 100082.49,
+    "journal_net_pnl": 82.49
   },
   "drag_edit": {
     "before": {

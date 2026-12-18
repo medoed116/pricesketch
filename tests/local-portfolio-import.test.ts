@@ -36,4 +36,16 @@ describe('local portfolio import', () => {
     const plan = planLocalPortfolioImport({ ...example, trades: [{ ...example.trades[0]!, ticker: 'EDM7' }] });
     expect(plan.errors.join(' ')).toContain('динамической спецификации');
   });
+  test('uses actual entry fee components and estimates only missing components', () => {
+    const plan = planLocalPortfolioImport({ ...example, trades: [{ ...example.trades[0]!, actualEntryFees: { brokerRub: 7.5 } }] });
+    expect(plan.errors).toEqual([]);
+    expect(plan.trades[0]?.brokerEntryFee).toBe(7.5);
+    expect(plan.trades[0]?.entryFeeSources).toEqual({ broker: 'actual', exchange: 'estimated' });
+    expect(plan.trades[0]?.exchangeEntryFee).toBe(4);
+  });
+  test('interprets timezone-less import timestamps as Moscow UTC+3', () => {
+    const plan = planLocalPortfolioImport({ ...example, trades: [{ ...example.trades[0]!, entryTime: '2026-01-15T10:30' }] });
+    expect(plan.errors).toEqual([]);
+    expect(plan.trades[0]?.openedAtTime).toBe(Date.parse('2026-01-15T07:30:00Z') / 1000);
+  });
 });

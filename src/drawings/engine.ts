@@ -495,7 +495,7 @@ export function mountDrawingEngine(
       add(line);
       return line.id;
     },
-    async syncPositionProjection(ticker: string, positions: readonly PositionRecord[], journal: readonly TradeJournalEntry[], portfolioRevision = 0): Promise<boolean> {
+    async syncPositionProjection(ticker: string, positions: readonly PositionRecord[], journal: readonly TradeJournalEntry[], portfolioRevision = 0, currentFeeConfig?: import('../position-engine/index').FeeConfig): Promise<boolean> {
       const state = workspaces.get(ticker as Ticker);
       if (!state) return false;
       if (!state.ready) await state.readyPromise;
@@ -521,7 +521,7 @@ export function mountDrawingEngine(
           const old = findActive(position), id = uniqueId(old?.id ?? `financial-position:${position.id}`, old);
           if (old?.type === 'info-line' && old.positionLink?.projectionOwner !== 'portfolio'
             && (position.drawingId === old.id || old.id === `position:${position.id}`)) promoteLineIds.add(old.id);
-          const spec = { ticker, ...position.instrumentSnapshot! };
+          const spec = { ticker, ...position.instrumentSnapshot!, fee: currentFeeConfig ?? position.instrumentSnapshot!.fee };
           const line = old?.type === 'info-line' ? old : createDrawing('info-line', [
             { time: position.openedAtTime, price: position.avgEntryPrice },
             { time: tickerBars?.at(-1)?.time ?? position.openedAtTime, price: position.avgEntryPrice },

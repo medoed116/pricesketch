@@ -22,6 +22,7 @@ describe('position portfolio storage', () => {
     const state = loadPositionPortfolio(new MemoryStorage());
     expect(state.storageWarning).toBe(false);
     expect(state.settings.initialDeposit).toBe(0);
+    expect(state.settings.defaultFeeConfig).toEqual({ brokerPct: 0.1, exchangeRubPerUnit: 2 });
     expect(state.positions).toEqual([]);
     expect(state.journal).toEqual([]);
   });

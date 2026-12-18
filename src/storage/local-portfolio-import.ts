@@ -1,7 +1,7 @@
 import { instruments, findInstrument } from '../data/instruments';
 import type { InstrumentSpec } from '../position-engine/index';
-import { instrumentSpecFromPointValue, pointValue, sideFeeBreakdown } from '../position-engine/index';
-import type { Direction, FeeConfig } from '../position-engine/index';
+import { instrumentSpecFromPointValue, pointValue, resolveSideFeeBreakdown, DEFAULT_FEE_CONFIG } from '../position-engine/index';
+import type { Direction, FeeConfig, FeeSources } from '../position-engine/index';
 
 export interface LocalPortfolioImportFile {
   schema: 'pricesketch.local-portfolio';
@@ -10,14 +10,14 @@ export interface LocalPortfolioImportFile {
   defaults?: { autoFollow?: boolean; followOffsetBars?: number };
   trades: Array<{
     id: string; ticker: string; direction: Direction; quantity: number; entryPrice: number;
-    entryTime: string | 'unknown'; fee: FeeConfig; goPerUnit?: number;
+    entryTime: string | 'unknown'; fee?: Partial<FeeConfig>; actualEntryFees?: { brokerRub?: number; exchangeRub?: number }; goPerUnit?: number;
     pointValue?: number; tickSize?: number; lotSize?: number;
   }>;
 }
 export interface PlannedImportTrade {
   id: string; ticker: string; direction: Direction; quantity: number; entryPrice: number;
   openedAtTime: number; openedAtUnknown: boolean; spec: InstrumentSpec; autoFollow: boolean; followOffsetBars: number;
-  entryFee: number; brokerEntryFee: number; exchangeEntryFee: number;
+  entryFee: number; brokerEntryFee: number; exchangeEntryFee: number; entryFeeSources: FeeSources;
 }
 export interface LocalPortfolioImportPlan {
   trades: PlannedImportTrade[]; deposit?: number; errors: string[]; warnings: string[];
@@ -26,6 +26,15 @@ export interface LocalPortfolioImportPlan {
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const knownIsoTime = (value: string): number | undefined => {
+  const localMatch = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(value);
+  if (localMatch) {
+    const year = Number(localMatch[1]), month = Number(localMatch[2]), day = Number(localMatch[3]), hour = Number(localMatch[4]);
+    const minute = Number(localMatch[5]), second = Number(localMatch[6] ?? 0), ms = Number((localMatch[7] ?? '').padEnd(3, '0') || 0);
+    const date = new Date(0); date.setUTCFullYear(year, month - 1, day); date.setUTCHours(hour - 3, minute, second, ms);
+    const check = new Date(0); check.setUTCFullYear(year, month - 1, day); check.setUTCHours(hour, minute, second, ms);
+    if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day || hour > 23 || minute > 59 || second > 59) return undefined;
+    return Math.floor(date.getTime() / 1000);
+  }
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/.exec(value);
   if (!match) return undefined;
   const yearText = match[1]!, monthText = match[2]!, dayText = match[3]!, hourText = match[4]!;
@@ -65,7 +74,7 @@ export function planLocalPortfolioImport(value: unknown): LocalPortfolioImportPl
   for (const [index, raw] of value.trades.entries()) {
     const label = `Сделка ${index + 1}`;
     if (!object(raw)) { errors.push(`${label}: ожидается объект.`); continue; }
-    const allowedTrade = new Set(['id','ticker','direction','quantity','entryPrice','entryTime','fee','goPerUnit','pointValue','tickSize','lotSize']);
+    const allowedTrade = new Set(['id','ticker','direction','quantity','entryPrice','entryTime','fee','actualEntryFees','goPerUnit','pointValue','tickSize','lotSize']);
     for (const key of Object.keys(raw)) if (!allowedTrade.has(key)) errors.push(`${label}: неизвестное поле ${key}.`);
     const id = raw.id, ticker = raw.ticker, direction = raw.direction, quantity = raw.quantity, entryPrice = raw.entryPrice;
     if (typeof id !== 'string' || !id.trim() || id.length > 128) { errors.push(`${label}: некорректный id.`); continue; }
@@ -75,10 +84,18 @@ export function planLocalPortfolioImport(value: unknown): LocalPortfolioImportPl
     if (direction !== 'long' && direction !== 'short') errors.push(`${label}: направление должно быть long или short.`);
     if (!Number.isSafeInteger(quantity) || Number(quantity) <= 0) errors.push(`${label}: quantity должен быть положительным целым числом.`);
     if (!finite(entryPrice) || entryPrice <= 0) errors.push(`${label}: entryPrice должен быть положительным числом.`);
-    if (!object(raw.fee) || !finite(raw.fee.brokerPct) || raw.fee.brokerPct < 0 || raw.fee.brokerPct >= 100
-      || !finite(raw.fee.exchangeRubPerUnit) || raw.fee.exchangeRubPerUnit < 0) {
-      errors.push(`${label}: fee должен задавать корректные brokerPct и exchangeRubPerUnit за сторону.`); continue;
+    if (raw.fee !== undefined && !object(raw.fee)) { errors.push(`${label}: fee должен быть объектом.`); continue; }
+    const rates = object(raw.fee) ? raw.fee : {};
+    for (const key of Object.keys(rates)) if (!['brokerPct', 'exchangeRubPerUnit'].includes(key)) errors.push(`${label}: неизвестное поле fee.${key}.`);
+    if ((rates.brokerPct !== undefined && (!finite(rates.brokerPct) || rates.brokerPct < 0 || rates.brokerPct >= 100))
+      || (rates.exchangeRubPerUnit !== undefined && (!finite(rates.exchangeRubPerUnit) || rates.exchangeRubPerUnit < 0))) {
+      errors.push(`${label}: fee задаёт некорректный тариф.`); continue;
     }
+    const actual = object(raw.actualEntryFees) ? raw.actualEntryFees : {};
+    if (raw.actualEntryFees !== undefined && !object(raw.actualEntryFees)) { errors.push(`${label}: actualEntryFees должен быть объектом.`); continue; }
+    for (const key of Object.keys(actual)) if (!['brokerRub','exchangeRub'].includes(key)) errors.push(`${label}: неизвестное поле actualEntryFees.${key}.`);
+    if ((actual.brokerRub !== undefined && (!finite(actual.brokerRub) || actual.brokerRub < 0))
+      || (actual.exchangeRub !== undefined && (!finite(actual.exchangeRub) || actual.exchangeRub < 0))) { errors.push(`${label}: фактические комиссии должны быть неотрицательными числами.`); continue; }
     const instrument = findInstrument(ticker)!;
     const openedAtUnknown = raw.entryTime === 'unknown';
     const openedAtTime = openedAtUnknown ? 0 : typeof raw.entryTime === 'string' ? knownIsoTime(raw.entryTime) : undefined;
@@ -97,14 +114,16 @@ export function planLocalPortfolioImport(value: unknown): LocalPortfolioImportPl
     }
     const spec = instrumentSpecFromPointValue({ ticker, kind: instrument.type === 'share' ? 'stock' : 'futures',
       pointValue: instrument.type === 'share' ? lotSize : tickValue / tickSize, tickSize, lotSize,
-      fee: raw.fee as FeeConfig, ...(finite(raw.goPerUnit) ? { goPerUnit: raw.goPerUnit } : {}) });
+      fee: { brokerPct: finite(rates.brokerPct) ? rates.brokerPct : DEFAULT_FEE_CONFIG.brokerPct,
+        exchangeRubPerUnit: finite(rates.exchangeRubPerUnit) ? rates.exchangeRubPerUnit : DEFAULT_FEE_CONFIG.exchangeRubPerUnit }, ...(finite(raw.goPerUnit) ? { goPerUnit: raw.goPerUnit } : {}) });
     try {
-      const fees = sideFeeBreakdown(Number(quantity), Number(entryPrice), spec.fee, pointValue(spec));
+      const fees = resolveSideFeeBreakdown(Number(quantity), Number(entryPrice), spec.fee, pointValue(spec), {
+        ...(finite(actual.brokerRub) ? { brokerFee: actual.brokerRub } : {}), ...(finite(actual.exchangeRub) ? { exchangeFee: actual.exchangeRub } : {}) });
       if (openedAtTime !== undefined && (direction === 'long' || direction === 'short')
         && Number.isSafeInteger(quantity) && Number(quantity) > 0 && finite(entryPrice) && entryPrice > 0) {
         trades.push({ id, ticker, direction, quantity: Number(quantity), entryPrice, openedAtTime, openedAtUnknown,
           spec, autoFollow: autoFollow === true, followOffsetBars: Number.isSafeInteger(followOffsetBars) ? Number(followOffsetBars) : 0,
-          entryFee: fees.total, brokerEntryFee: fees.brokerFee, exchangeEntryFee: fees.exchangeFee });
+          entryFee: fees.total, brokerEntryFee: fees.brokerFee, exchangeEntryFee: fees.exchangeFee, entryFeeSources: fees.sources });
       }
     } catch (error) { errors.push(`${label}: ${error instanceof Error ? error.message : 'расчёт ошибки'}.`); }
   }

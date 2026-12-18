@@ -1,7 +1,7 @@
 import {
   aggregateClosedSlices, allocateEntryFee, applyPartialClose, calculateEntryPlan, calculateNotional,
   calculatePnlPercent, calculatePositionPortfolio, calculateMarginRequirement, openPositionRecord,
-  pointValue, recalculateClosedSlice, remainingEntryFee, sideFeeBreakdown,
+  pointValue, recalculateClosedSlice, remainingEntryFee, sideFeeBreakdown, DEFAULT_FEE_CONFIG, resolveSideFeeBreakdown,
 } from '../position-engine/index';
 import type { InstrumentSpec, PositionRecord } from '../position-engine/index';
 import { findInstrument } from '../data/instruments';
@@ -104,11 +104,11 @@ const percent = (value: number | null | undefined): string => value === null || 
   ? '—' : `${value.toLocaleString('ru-RU', { maximumFractionDigits: 2 })}%`;
 const isBadgeAnchor = (value: string): value is BadgeAnchor => value === 'left' || value === 'center' || value === 'right';
 
-function specForInstrument(instrument: Instrument, stored?: InstrumentSpec): InstrumentSpec {
-  if (stored) return { ...stored, ticker: instrument.ticker };
+function specForInstrument(instrument: Instrument, stored?: InstrumentSpec, defaultFee = DEFAULT_FEE_CONFIG): InstrumentSpec {
+  if (stored) return { ...stored, ticker: instrument.ticker, fee: defaultFee };
   const stock = instrument.type === 'share';
   return { ticker: instrument.ticker, kind: stock ? 'stock' : 'futures', lotSize: instrument.lotSize ?? 1,
-    tickSize: instrument.tickSize ?? 0, tickValue: instrument.tickValue ?? 0, fee: { brokerPct: 0, exchangeRubPerUnit: 0 } };
+    tickSize: instrument.tickSize ?? 0, tickValue: instrument.tickValue ?? 0, fee: { ...defaultFee } };
 }
 function specFromPosition(position: PositionRecord): InstrumentSpec | undefined {
   return position.instrumentSnapshot ? { ticker: position.ticker, ...position.instrumentSnapshot } : undefined;
@@ -163,7 +163,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
     try {
       for (let attempt = 0; attempt < 5; attempt++) {
         const revision = portfolioRevision;
-        const result = await chart.syncPositionProjection(ticker, state.positions, state.journal, revision);
+        const result = await chart.syncPositionProjection(ticker, state.positions, state.journal, revision, state.settings.defaultFeeConfig);
         if (revision === portfolioRevision) return result;
       }
       return false;
@@ -183,7 +183,10 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
             drawingId: `financial-position:${trade.id}`, direction: trade.direction, lots: trade.quantity,
             entryPrice: trade.entryPrice, openedAtTime: trade.openedAtTime, entryFeeAllocated: trade.entryFee,
             autoFollow: trade.autoFollow, followOffsetBars: trade.followOffsetBars,
-            badgeAnchor: state.settings.badgeAnchor, spec: trade.spec });
+            badgeAnchor: state.settings.badgeAnchor, spec: trade.spec,
+            brokerEntryFee: trade.brokerEntryFee, exchangeEntryFee: trade.exchangeEntryFee, entryFeeSources: trade.entryFeeSources,
+            fixedEntryFees: { brokerFee: trade.brokerEntryFee, exchangeFee: trade.exchangeEntryFee, total: trade.entryFee,
+              sources: trade.entryFeeSources }, updateDefaultFeeConfig: false });
           if (result !== 'saved') throw new Error(result === 'saved_pending_projection'
             ? `Сделка ${trade.id}: линия не сохранилась в IndexedDB.`
             : result === 'fee_mismatch' ? `Сделка ${trade.id}: комиссия отклонена финансовым ядром.`
@@ -320,7 +323,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
     return spec;
   }
   function fillSpec(instrument: Instrument, override?: InstrumentSpec): void {
-    const spec = specForInstrument(instrument, override ?? state.settings.instrumentSpecs[instrument.ticker]);
+    const spec = specForInstrument(instrument, override ?? state.settings.instrumentSpecs[instrument.ticker], state.settings.defaultFeeConfig);
     byId<HTMLInputElement>('position-ticker').textContent = instrument.ticker;
     byId<HTMLInputElement>('position-lot-size').value = String(spec.lotSize);
     byId<HTMLInputElement>('position-tick-size').value = spec.tickSize ? String(spec.tickSize) : '';
@@ -335,6 +338,12 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
         quotes: {}, specs: state.settings.instrumentSpecs, includeCommissionInRisk: state.settings.includeCommissionInRisk }).account!.cashBalance
       : 0;
   }
+  function actualEntryFeeOverrides(): { brokerFee?: number; exchangeFee?: number } | undefined {
+    const position = state.positions.find(item => item.id === editingPositionId);
+    if (!position?.entryFeeSources) return undefined;
+    return { ...(position.entryFeeSources.broker === 'actual' && position.initialBrokerEntryFee !== undefined ? { brokerFee: position.initialBrokerEntryFee } : {}),
+      ...(position.entryFeeSources.exchange === 'actual' && position.initialExchangeEntryFee !== undefined ? { exchangeFee: position.initialExchangeEntryFee } : {}) };
+  }
   function calculatePlan(manualLots?: number) {
     const spec = currentSpec();
     const entryPrice = numberValue('position-entry-price'), stopLoss = numberValue('position-stop-loss'), takeProfit = numberValue('position-take-profit');
@@ -344,6 +353,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       riskValue: numberValue('position-risk-value') ?? 0, direction: byId<HTMLSelectElement>('position-direction').value as 'long' | 'short',
       entryPrice, stopLoss, ...(takeProfit ? { takeProfit } : {}), spec,
       includeCommissionInRisk: byId<HTMLInputElement>('position-include-fees').checked,
+      ...(actualEntryFeeOverrides() ? { actualEntryFees: actualEntryFeeOverrides() } : {}),
       ...(manualLots !== undefined ? { manualLots } : {}) });
     return { spec, plan, entryPrice, stopLoss, takeProfit };
   }
@@ -352,7 +362,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
     try {
       const { plan } = calculatePlan();
       const portfolio = calculatePositionPortfolio({ initialDeposit: state.settings.initialDeposit, closedSlices: state.journal,
-        positions: state.positions.filter(position => position.id !== editingPositionId), quotes: Object.fromEntries(prices), specs: state.settings.instrumentSpecs,
+        positions: state.positions.filter(position => position.id !== editingPositionId), quotes: Object.fromEntries(prices), specs: state.settings.instrumentSpecs, defaultFeeConfig: state.settings.defaultFeeConfig,
         includeCommissionInRisk: state.settings.includeCommissionInRisk });
       const manualLots = numberValue('position-qty');
       const manual = manualLots && Number.isSafeInteger(manualLots) && manualLots > 0
@@ -420,14 +430,15 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const direction = byId<HTMLSelectElement>('position-direction').value as 'long' | 'short';
       const plan = calculateEntryPlan({ deposit: depositBalance(), riskMode: byId<HTMLSelectElement>('position-risk-mode').value as 'percent' | 'amount',
         riskValue: numberValue('position-risk-value') ?? 0, direction, entryPrice, stopLoss, ...(takeProfit ? { takeProfit } : {}), spec,
-        includeCommissionInRisk: byId<HTMLInputElement>('position-include-fees').checked, manualLots: qty });
+        includeCommissionInRisk: byId<HTMLInputElement>('position-include-fees').checked, manualLots: qty,
+        ...(actualEntryFeeOverrides() ? { actualEntryFees: actualEntryFeeOverrides() } : {}) });
       const followOffsetBars = numberValue('position-follow-offset') ?? 0;
       if (!Number.isSafeInteger(followOffsetBars) || followOffsetBars < 0) throw new RangeError('Смещение баров должно быть целым числом от нуля');
       const autoFollow = byId<HTMLInputElement>('position-auto-follow').checked;
       const settings = { ...state.settings, riskMode: byId<HTMLSelectElement>('position-risk-mode').value as 'percent' | 'amount',
         riskValue: numberValue('position-risk-value') ?? 0, includeCommissionInRisk: byId<HTMLInputElement>('position-include-fees').checked,
         badgeAnchor: byId<HTMLSelectElement>('position-badge-anchor').value as BadgeAnchor, autoFollow, followOffsetBars,
-        instrumentSpecs: { ...state.settings.instrumentSpecs, [spec.ticker]: spec } };
+        defaultFeeConfig: { ...spec.fee }, instrumentSpecs: { ...state.settings.instrumentSpecs, [spec.ticker]: spec } };
       const isEditing = editingPositionId !== undefined;
       const existing = isEditing ? state.positions.find(position => position.id === editingPositionId) : undefined;
       if (isEditing && !existing) throw new Error('Редактируемая позиция больше не найдена');
@@ -451,7 +462,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
             tickSize: spec.tickSize, tickValue: spec.tickValue, fee: { ...spec.fee } },
             closingInstrumentSnapshot: recalculated.closingInstrumentSnapshot,
             positionInitialLots: qty, positionInitialEntryFee: plan.entryFee,
-            positionInitialBrokerEntryFee: totalBrokerEntry, positionInitialExchangeEntryFee: totalExchangeEntry,
+            positionInitialBrokerEntryFee: totalBrokerEntry, positionInitialExchangeEntryFee: totalExchangeEntry, entryFeeSources: plan.entryFeeSources,
             entryFeeSlice: recalculated.entryFeeSlice, exitFee: recalculated.exitFee,
             grossPnL: recalculated.grossPnL, netPnL: recalculated.netPnL,
             brokerEntryFeeSlice: recalculated.brokerEntryFeeSlice, exchangeEntryFeeSlice: recalculated.exchangeEntryFeeSlice,
@@ -460,7 +471,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
         const updatedAggregate = aggregateClosedSlices(updatedJournal.filter(slice => slice.positionId === existing.id));
         const openLots = qty - updatedAggregate.closeLots;
         const updated: PositionRecord = { ...existing, direction, initialLots: qty, openLots, avgEntryPrice: entryPrice, openedAtTime,
-          initialEntryFee: plan.entryFee, initialBrokerEntryFee: plan.brokerEntryFee, initialExchangeEntryFee: plan.exchangeEntryFee,
+          initialEntryFee: plan.entryFee, initialBrokerEntryFee: plan.brokerEntryFee, initialExchangeEntryFee: plan.exchangeEntryFee, entryFeeSources: plan.entryFeeSources,
           remainingEntryFee: remainingEntryFee(plan.entryFee, updatedAggregate.entryFeeSlice),
           remainingBrokerEntryFee: remainingEntryFee(plan.brokerEntryFee, updatedAggregate.brokerEntryFee ?? plan.brokerEntryFee),
           remainingExchangeEntryFee: remainingEntryFee(plan.exchangeEntryFee, updatedAggregate.exchangeEntryFee ?? plan.exchangeEntryFee),
@@ -484,7 +495,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const record = openPositionRecord({ id: crypto.randomUUID(), ticker: spec.ticker, direction, lots: qty, entryPrice,
         entryFee: plan.entryFee, openedAtTime, spec, autoFollow, followOffsetBars,
         stopLossPrice: stopLoss, takeProfitPrice: takeProfit, entryRiskRub: plan.riskRub,
-        brokerEntryFee: plan.brokerEntryFee, exchangeEntryFee: plan.exchangeEntryFee });
+        brokerEntryFee: plan.brokerEntryFee, exchangeEntryFee: plan.exchangeEntryFee, entryFeeSources: plan.entryFeeSources });
       const nextPosition: PositionRecord = { ...record, initialEntryFee: plan.entryFee, initialBrokerEntryFee: plan.brokerEntryFee,
         initialExchangeEntryFee: plan.exchangeEntryFee };
       const wantsLine = byId<HTMLInputElement>('position-link-line').checked;
@@ -568,7 +579,14 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       }
       const existing = state.positions.find(item => item.id === action.positionId && item.ticker === action.ticker);
       if (state.positions.some(item => item.id === action.positionId && item.ticker !== action.ticker)) throw new Error('ID позиции уже занят другим тикером');
-      const pv = pointValue(action.spec), fees = sideFeeBreakdown(action.lots, action.entryPrice, action.spec.fee, pv);
+      const pv = pointValue(action.spec);
+      const preservedActual = existing?.entryFeeSources;
+      const fees = action.fixedEntryFees ?? resolveSideFeeBreakdown(action.lots, action.entryPrice, action.spec.fee, pv, {
+        ...(preservedActual?.broker === 'actual' ? { brokerFee: existing?.initialBrokerEntryFee } : {}),
+        ...(preservedActual?.exchange === 'actual' ? { exchangeFee: existing?.initialExchangeEntryFee } : {}),
+        ...(action.entryFeeSources?.broker === 'actual' ? { brokerFee: action.brokerEntryFee } : {}),
+        ...(action.entryFeeSources?.exchange === 'actual' ? { exchangeFee: action.exchangeEntryFee } : {}),
+      });
       const slices = state.journal.filter(slice => slice.positionId === action.positionId);
       if (action.coordinateEdit && slices.some(slice => action.openedAtTime > slice.closedAtTime)) {
         throw new RangeError('Время входа не может быть позже уже зарегистрированного закрытия.');
@@ -592,7 +610,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
         return { ...slice, direction: action.direction, entryPrice: action.entryPrice, positionOpenedAtTime: action.openedAtTime, instrumentSnapshot: entrySnapshot,
           closingInstrumentSnapshot: slice.closingInstrumentSnapshot ?? closingSnapshot,
           positionInitialLots: action.lots, positionInitialEntryFee: fees.total,
-          positionInitialBrokerEntryFee: fees.brokerFee, positionInitialExchangeEntryFee: fees.exchangeFee,
+          positionInitialBrokerEntryFee: fees.brokerFee, positionInitialExchangeEntryFee: fees.exchangeFee, entryFeeSources: fees.sources,
           entryFeeSlice: recalculated.entryFeeSlice, brokerEntryFeeSlice: recalculated.brokerEntryFeeSlice,
           exchangeEntryFeeSlice: recalculated.exchangeEntryFeeSlice, grossPnL: recalculated.grossPnL,
           exitFee: recalculated.exitFee, netPnL: recalculated.netPnL,
@@ -612,7 +630,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
         : undefined;
       const updated = existing
         ? { ...existing, direction: action.direction, initialLots: action.lots, openLots: action.lots - aggregate.closeLots,
-          avgEntryPrice: action.entryPrice, openedAtTime: action.openedAtTime, initialEntryFee: fees.total,
+          avgEntryPrice: action.entryPrice, openedAtTime: action.openedAtTime, initialEntryFee: fees.total, entryFeeSources: fees.sources,
           remainingEntryFee: remainingEntryFee(fees.total, aggregate.entryFeeSlice), initialBrokerEntryFee: fees.brokerFee,
           remainingBrokerEntryFee: remainingEntryFee(fees.brokerFee, aggregate.brokerEntryFee ?? 0),
           initialExchangeEntryFee: fees.exchangeFee,
@@ -625,10 +643,11 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
           drawingVisibility: 'visible' as const, drawingSyncStatus: 'pending' as const }
         : { ...openPositionRecord({ id: action.positionId, ticker: action.ticker, direction: action.direction,
             lots: action.lots, entryPrice: action.entryPrice, entryFee: fees.total, brokerEntryFee: fees.brokerFee,
-            exchangeEntryFee: fees.exchangeFee, openedAtTime: action.openedAtTime, spec: action.spec,
+            exchangeEntryFee: fees.exchangeFee, entryFeeSources: fees.sources, openedAtTime: action.openedAtTime, spec: action.spec,
             autoFollow: action.autoFollow, followOffsetBars: action.followOffsetBars, drawingId: action.drawingId }),
           badgeAnchor: action.badgeAnchor, drawingVisibility: 'visible' as const, drawingSyncStatus: 'pending' as const };
-      const settings = { ...state.settings, instrumentSpecs: { ...state.settings.instrumentSpecs, [action.ticker]: action.spec } };
+      const settings = { ...state.settings, ...(action.updateDefaultFeeConfig === false ? {} : { defaultFeeConfig: { ...action.spec.fee } }),
+        instrumentSpecs: { ...state.settings.instrumentSpecs, [action.ticker]: action.spec } };
       if (!persist({ ...state, settings, positions: existing
         ? state.positions.map(position => position.id === existing.id ? updated : position) : [...state.positions, updated], journal })) return 'not_saved';
       const synced = await syncProjection(action.ticker);
@@ -734,7 +753,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       announce('Предыдущее финансовое действие сохранено, но линия ещё не синхронизирована. Повторное закрытие заблокировано.', true);
       return 'not_saved';
     }
-    const spec = state.settings.instrumentSpecs[position.ticker] ?? specFromPosition(position);
+    const spec = { ...(state.settings.instrumentSpecs[position.ticker] ?? specFromPosition(position)), fee: state.settings.defaultFeeConfig } as InstrumentSpec;
     if (!spec) throw new Error('Не найдена спецификация для закрытия');
     const sliceId = crypto.randomUUID();
     const result = applyPartialClose(position, closeLots, exitPrice, spec, exitTime, sliceId);
@@ -843,7 +862,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
   function renderAccount(host: HTMLElement): void {
     host.replaceChildren();
     const summary = calculatePositionPortfolio({ initialDeposit: state.settings.initialDeposit, closedSlices: state.journal,
-      positions: state.positions, quotes: Object.fromEntries(prices), specs: state.settings.instrumentSpecs,
+      positions: state.positions, quotes: Object.fromEntries(prices), specs: state.settings.instrumentSpecs, defaultFeeConfig: state.settings.defaultFeeConfig,
       includeCommissionInRisk: state.settings.includeCommissionInRisk });
     const card = document.createElement('div'); card.className = 'position-account-grid';
     card.append(row('Денежный баланс', money(summary.account?.cashBalance)));
@@ -863,7 +882,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
   }
   function refreshLiveValues(): void {
     const summary = calculatePositionPortfolio({ initialDeposit: state.settings.initialDeposit, closedSlices: state.journal,
-      positions: state.positions, quotes: Object.fromEntries(prices), specs: state.settings.instrumentSpecs,
+      positions: state.positions, quotes: Object.fromEntries(prices), specs: state.settings.instrumentSpecs, defaultFeeConfig: state.settings.defaultFeeConfig,
       includeCommissionInRisk: state.settings.includeCommissionInRisk });
     const accountValues: Record<string, string> = {
       'Денежный баланс': money(summary.account?.cashBalance), 'Эквити': money(summary.account?.equity),
@@ -904,7 +923,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
     const allPositions = [...state.positions].sort((a, b) => (a.status === 'closed' ? 1 : 0) - (b.status === 'closed' ? 1 : 0));
     if (!allPositions.length) { const empty = document.createElement('p'); empty.className = 'position-hint'; empty.textContent = 'Позиции ещё не создавались.'; host.append(empty); return; }
     const portfolio = calculatePositionPortfolio({ initialDeposit: state.settings.initialDeposit, closedSlices: state.journal,
-      positions: state.positions, quotes: Object.fromEntries(prices), specs: state.settings.instrumentSpecs,
+      positions: state.positions, quotes: Object.fromEntries(prices), specs: state.settings.instrumentSpecs, defaultFeeConfig: state.settings.defaultFeeConfig,
       includeCommissionInRisk: state.settings.includeCommissionInRisk });
     for (const position of allPositions) {
       const item = document.createElement('article'); item.className = 'position-card'; item.dataset.positionId = position.id;
@@ -917,6 +936,11 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const valuation = portfolio.positions.find(value => value.positionId === position.id)?.valuation;
       const currentPrice = portfolio.positions.find(value => value.positionId === position.id)?.quote?.price;
       const metrics = document.createElement('div'); metrics.className = 'position-account-grid';
+      const entrySources = position.entryFeeSources;
+      const sourceLabel = (source: 'actual' | 'estimated' | undefined) => source === 'actual' ? 'факт' : 'расчёт';
+      metrics.append(row('Комиссия входа, зафиксирована · брокер / биржа',
+        `${money(position.initialBrokerEntryFee)} (${sourceLabel(entrySources?.broker)}) / ${money(position.initialExchangeEntryFee)} (${sourceLabel(entrySources?.exchange)})`),
+        row('Оценка комиссии закрытия', money(valuation?.estExitFee)));
       metrics.append(row('Текущая цена', priceText(currentPrice)), row('Номинал', money(valuation?.currentNotional)),
         row('Чистый плавающий PnL', money(valuation?.netUnrealizedPnL)), row('PnL %', percent(valuation?.netUnrealizedPct)),
         row('Безубыточность', priceText(valuation?.executableBreakEvenPrice)),
