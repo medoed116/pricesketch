@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  loadPositionPortfolio, positionStorageKeys, savePositionPortfolio,
+  loadPositionPortfolio, positionStorageKeys, savePositionPortfolio, validatePositionPortfolioIntegrity,
   type StorageLike,
 } from '../src/storage/position-portfolio';
+import { applyPartialClose, openPositionRecord } from '../src/position-engine/index';
 
 class MemoryStorage implements StorageLike {
   values = new Map<string, string>();
@@ -46,5 +47,16 @@ describe('position portfolio storage', () => {
     storage.failAt = undefined;
     expect(savePositionPortfolio(loadPositionPortfolio(new MemoryStorage()), storage)).toBe(true);
     expect(JSON.parse(storage.getItem(positionStorageKeys.settings)!).schemaVersion).toBe(1);
+  });
+
+  test('checks quantity, realized PnL and commission invariants across position and journal', () => {
+    const spec = { ticker: 'TEST', kind: 'stock' as const, lotSize: 1, tickSize: 0.01, tickValue: 0.01,
+      fee: { brokerPct: 0, exchangeRubPerUnit: 0 } };
+    const opened = openPositionRecord({ id: 'p', ticker: 'TEST', direction: 'long', lots: 10, entryPrice: 100,
+      entryFee: 0, openedAtTime: 1, spec, brokerEntryFee: 0, exchangeEntryFee: 0 });
+    const closed = applyPartialClose(opened, 4, 110, spec, 2, 's');
+    expect(validatePositionPortfolioIntegrity([closed.position], [{ ...closed.closedSlice, ticker: 'TEST' }])).toBe(true);
+    expect(validatePositionPortfolioIntegrity([{ ...closed.position, openLots: 7 }], [{ ...closed.closedSlice, ticker: 'TEST' }])).toBe(false);
+    expect(validatePositionPortfolioIntegrity([closed.position, closed.position], [{ ...closed.closedSlice, ticker: 'TEST' }])).toBe(false);
   });
 });

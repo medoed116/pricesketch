@@ -1,4 +1,4 @@
-import { pointValue } from '../position-engine/index';
+import { aggregateClosedSlices, pointValue } from '../position-engine/index';
 import type { ClosedSliceRecord, FeeConfig, InstrumentSnapshot, InstrumentSpec, PositionRecord } from '../position-engine/index';
 
 export const positionStorageKeys = {
@@ -6,6 +6,7 @@ export const positionStorageKeys = {
   positions: 'pricesketch.open-positions.v1',
   journal: 'pricesketch.trade-journal.v1',
 } as const;
+const transactionKey = 'pricesketch.position-portfolio.txn.v1';
 
 export interface PositionSettings {
   initialDeposit: number;
@@ -82,6 +83,7 @@ function validPosition(value: unknown): value is PositionRecord {
     || (value.takeProfitPrice !== undefined && !finite(value.takeProfitPrice, Number.MIN_VALUE))
     || (value.entryRiskRub !== undefined && !finite(value.entryRiskRub, 0))
     || (value.instrumentSnapshot !== undefined && !snapshot(value.instrumentSnapshot))) return false;
+  if (value.drawingSyncStatus !== undefined && !['pending', 'synced', 'error'].includes(String(value.drawingSyncStatus))) return false;
   return true;
 }
 function validJournal(value: unknown): value is TradeJournalEntry {
@@ -101,7 +103,8 @@ function validJournal(value: unknown): value is TradeJournalEntry {
     && (value.exchangeExitFee === undefined || finite(value.exchangeExitFee, 0))
     && (value.instrumentSnapshot === undefined || snapshot(value.instrumentSnapshot))
     && (value.closingInstrumentSnapshot === undefined || snapshot(value.closingInstrumentSnapshot))
-    && (value.drawingId === undefined || typeof value.drawingId === 'string');
+    && (value.drawingId === undefined || typeof value.drawingId === 'string')
+    && (value.drawingSyncStatus === undefined || ['pending', 'synced', 'error'].includes(String(value.drawingSyncStatus)));
 }
 function defaultOnError<T>(read: () => T, fallback: T): { value: T; invalid: boolean } {
   try { return { value: read(), invalid: false }; } catch { return { value: fallback, invalid: true }; }
@@ -131,7 +134,48 @@ function validSettings(value: unknown): value is PositionSettings {
 const validPositionList = (value: unknown): value is PositionRecord[] => Array.isArray(value) && value.every(validPosition);
 const validJournalList = (value: unknown): value is TradeJournalEntry[] => Array.isArray(value) && value.every(validJournal);
 
+export function validatePositionPortfolioIntegrity(positions: readonly PositionRecord[], journal: readonly TradeJournalEntry[]): boolean {
+  const positionIds = new Set<string>(), sliceIds = new Set<string>();
+  for (const position of positions) {
+    if (positionIds.has(position.id)) return false;
+    positionIds.add(position.id);
+  }
+  const grouped = new Map<string, TradeJournalEntry[]>();
+  for (const slice of journal) {
+    if (sliceIds.has(slice.id)) return false;
+    sliceIds.add(slice.id);
+    if (slice.brokerEntryFeeSlice !== undefined && slice.exchangeEntryFeeSlice !== undefined
+      && Math.abs(slice.brokerEntryFeeSlice + slice.exchangeEntryFeeSlice - slice.entryFeeSlice) > 1e-6) return false;
+    const list = grouped.get(slice.positionId) ?? [];
+    list.push(slice); grouped.set(slice.positionId, list);
+  }
+  for (const position of positions) {
+    const slices = grouped.get(position.id) ?? [];
+    const totals = aggregateClosedSlices(slices);
+    if (totals.closeLots > position.initialLots || position.openLots !== position.initialLots - totals.closeLots
+      || Math.abs(position.realizedPnL - totals.netPnL) > 1e-6
+      || (position.initialEntryFee !== undefined && Math.abs(position.remainingEntryFee + totals.entryFeeSlice - position.initialEntryFee) > 1e-6)) return false;
+  }
+  return true;
+}
+
 export function loadPositionPortfolio(storage: StorageLike): PositionPortfolioState {
+  let interrupted = false;
+  try {
+    const pending = storage.getItem(transactionKey);
+    if (pending) {
+      const rollback: unknown = JSON.parse(pending);
+      if (object(rollback) && object(rollback.previous)) {
+        for (const key of Object.values(positionStorageKeys)) {
+          const value = rollback.previous[key];
+          if (value === null) storage.removeItem(key);
+          else if (typeof value === 'string') storage.setItem(key, value);
+        }
+      }
+      storage.removeItem(transactionKey);
+      interrupted = true;
+    }
+  } catch { interrupted = true; }
   const defaults = defaultPositionSettings();
   const settings = defaultOnError(() => parseBucket(storage, positionStorageKeys.settings, validSettings, defaults), { value: defaults, invalid: true });
   const positions = defaultOnError(() => parseBucket(storage, positionStorageKeys.positions, validPositionList, []), { value: [], invalid: true });
@@ -140,25 +184,30 @@ export function loadPositionPortfolio(storage: StorageLike): PositionPortfolioSt
     settings: settings.value.value,
     positions: positions.value.value,
     journal: journal.value.value,
-    storageWarning: settings.invalid || settings.value.invalid || positions.invalid || positions.value.invalid || journal.invalid || journal.value.invalid,
+    storageWarning: interrupted || settings.invalid || settings.value.invalid || positions.invalid || positions.value.invalid || journal.invalid || journal.value.invalid
+      || !validatePositionPortfolioIntegrity(positions.value.value, journal.value.value),
   };
 }
 
 /** Записывает три bucket как одну логическую транзакцию и откатывает предыдущие значения при ошибке LocalStorage. */
 export function savePositionPortfolio(state: PositionPortfolioState, storage: StorageLike): boolean {
+  if (!validatePositionPortfolioIntegrity(state.positions, state.journal)) return false;
   const previous = new Map<string, string | null>();
   try {
     previous.set(positionStorageKeys.settings, storage.getItem(positionStorageKeys.settings));
     previous.set(positionStorageKeys.positions, storage.getItem(positionStorageKeys.positions));
     previous.set(positionStorageKeys.journal, storage.getItem(positionStorageKeys.journal));
+    storage.setItem(transactionKey, JSON.stringify({ previous: Object.fromEntries(previous) }));
     storage.setItem(positionStorageKeys.settings, JSON.stringify({ schemaVersion: 1, data: state.settings }));
     storage.setItem(positionStorageKeys.positions, JSON.stringify({ schemaVersion: 1, data: state.positions }));
     storage.setItem(positionStorageKeys.journal, JSON.stringify({ schemaVersion: 1, data: state.journal }));
+    storage.removeItem(transactionKey);
     return true;
   } catch {
     for (const [key, value] of previous) {
       try { if (value === null) storage.removeItem(key); else storage.setItem(key, value); } catch { /* Сохраняем максимально возможный прежний снимок. */ }
     }
+    try { storage.removeItem(transactionKey); } catch { /* При сбое маркер восстановит предыдущий снимок при следующей загрузке. */ }
     return false;
   }
 }

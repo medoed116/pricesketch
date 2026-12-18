@@ -73,6 +73,7 @@ export type PositionRecord = {
   initialEntryFee?: number;
   initialBrokerEntryFee?: number;
   initialExchangeEntryFee?: number;
+  drawingSyncStatus?: 'pending' | 'synced' | 'error';
 };
 
 export type OpenPositionInput = {
@@ -118,6 +119,7 @@ export type ClosedSliceRecord = {
   positionInitialEntryFee?: number;
   positionInitialBrokerEntryFee?: number;
   positionInitialExchangeEntryFee?: number;
+  drawingSyncStatus?: 'pending' | 'synced' | 'error';
   closeLots: number;
   exitPrice: number;
   closedAtTime: number;
