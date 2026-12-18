@@ -113,6 +113,8 @@ interface DrawingObject {
 export interface InfoLineDrawing extends DrawingObject {
   type: 'info-line';
   badgeAnchor?: BadgeAnchor;
+  badgeVertical?: 'above' | 'on' | 'below';
+  badgeHorizontal?: BadgeAnchor;
   positionLink?: PositionLink;
 }
 
@@ -142,7 +144,7 @@ export function createDrawing(type: Annotation, points: readonly DrawingPoint[],
 export function createDrawing(type: DrawingTool, points: readonly DrawingPoint[], text = ''): Drawing {
   const base = { id: crypto.randomUUID(), points, style: defaultStyle, locked: false };
   if (isAnnotation(type)) return { ...base, type, text };
-  if (type === 'info-line') return { ...base, type, badgeAnchor: 'right' };
+  if (type === 'info-line') return { ...base, type, badgeAnchor: 'center', badgeVertical: 'on', badgeHorizontal: 'center' };
   return { ...base, type };
 }
 
@@ -261,7 +263,9 @@ export function normaliseDrawingExtras(drawing: Drawing): Drawing {
   const source = drawing as Drawing & { badgeAnchor?: unknown; positionLink?: unknown };
   return {
     ...drawing,
-    badgeAnchor: source.badgeAnchor === 'left' || source.badgeAnchor === 'center' || source.badgeAnchor === 'right' ? source.badgeAnchor : 'right',
+    badgeAnchor: source.badgeAnchor === 'left' || source.badgeAnchor === 'center' || source.badgeAnchor === 'right' ? source.badgeAnchor : 'center',
+    badgeVertical: source.badgeVertical === 'above' || source.badgeVertical === 'on' || source.badgeVertical === 'below' ? source.badgeVertical : 'on',
+    badgeHorizontal: source.badgeHorizontal === 'left' || source.badgeHorizontal === 'center' || source.badgeHorizontal === 'right' ? source.badgeHorizontal : 'center',
     positionLink: normalisePositionLink(source.positionLink),
   };
 }
