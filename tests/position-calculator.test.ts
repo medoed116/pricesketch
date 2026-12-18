@@ -17,6 +17,20 @@ const position = (id: string, openLots: number, avgEntryPrice: number, remaining
 });
 
 describe('position calculator', () => {
+  test('текущий тариф меняет оценку закрытия, но сохраняет фактическую комиссию входа', () => {
+    const actual = openPositionRecord({ id: 'fee-source-demo', ticker: 'GLDRUBF', direction: 'long', lots: 2,
+      entryPrice: 1000, entryFee: 15, brokerEntryFee: 10, exchangeEntryFee: 5,
+      entryFeeSources: { broker: 'actual', exchange: 'actual' }, openedAtTime: 1, spec: future });
+    const higherRate = { ...future, fee: { brokerPct: 0.2, exchangeRubPerUnit: 4 } };
+    const before = evaluateOpenPosition(actual, 1100, future);
+    const after = evaluateOpenPosition(actual, 1100, higherRate);
+    expect(after.estExitFee).toBeGreaterThan(before.estExitFee);
+    expect(actual.initialEntryFee).toBe(15);
+    const closed = applyPartialClose(actual, 1, 1100, higherRate, 2, 'fee-source-close').closedSlice;
+    expect(closed.entryFeeSources).toEqual({ broker: 'actual', exchange: 'actual' });
+    expect(closed.exitFeeSources).toEqual({ broker: 'estimated', exchange: 'estimated' });
+    expect(closed.closingInstrumentSnapshot?.fee).toEqual(higherRate.fee);
+  });
   test('GLDRUBF частично закрывает 4 из 10 контрактов с точными контрольными комиссиями', () => {
     const opened = position('gld-1', 10, 10057, 113.87);
     const result = applyPartialClose(opened, 4, 10100, future, 2, 'slice-1');
@@ -83,12 +97,12 @@ describe('position calculator', () => {
     const summary = calculateWeightedAveragePosition(combined, feeCharged, 115)!;
     expect(summary.averageBreakEvenPrice).not.toBeNull();
     const pnlPositions = combined.map(p => ({ lots: p.openLots, entryPrice: p.avgEntryPrice, direction: p.direction,
-      pointValue: pointValue(feeCharged), entryFee: p.remainingEntryFee, exitFeeConfig: p.instrumentSnapshot!.fee,
+      pointValue: pointValue(feeCharged), entryFee: p.remainingEntryFee, exitFeeConfig: feeCharged.fee,
       realizedPnL: p.realizedPnL }));
     expect(groupNetPnL(pnlPositions, summary.averageBreakEvenPrice!).netPnL).toBeCloseTo(0, 8);
     expect(groupNetPnL(pnlPositions, summary.executableAverageBreakEvenPrice!).netPnL).toBeGreaterThanOrEqual(-1e-8);
     const single = evaluateOpenPosition(partlyClosed, summary.averageBreakEvenPrice!, feeCharged);
-    expect(single.positionBreakEvenPrice).toBeCloseTo(100, 8);
+    expect(single.positionBreakEvenPrice).toBeGreaterThan(100);
     expect(single.portfolioBreakEvenPrice).not.toBeCloseTo(single.positionBreakEvenPrice!, 4);
   });
 

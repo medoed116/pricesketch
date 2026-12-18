@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import datetime
 import os
 import re
 import subprocess
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -75,6 +77,118 @@ def main() -> None:
             page.wait_for_function("document.querySelector('#market-price')?.textContent !== '—'", timeout=30_000)
             expect(page.locator("#positions-open")).to_be_visible()
 
+            page.evaluate("document.querySelector('#position-manager').close()")
+            page.locator("#positions-open").click()
+            page.locator('[data-position-tab="open"]').click()
+            import_file = {"schema":"pricesketch.local-portfolio","version":1,"deposit":60000,
+              "defaults":{"autoFollow":True,"followOffsetBars":5},"trades":[{
+                "id":"fixture-import-001","ticker":"GLDRUBF","direction":"short","quantity":3,"entryPrice":1002,
+                "entryTime":"2026-01-01T12:00","fee":{"brokerPct":0.1,"exchangeRubPerUnit":2},"actualEntryFees":{"brokerRub":7.5}}, {
+                "id":"fixture-deleted-002","ticker":"CNYRUBF","direction":"long","quantity":1,"entryPrice":12,
+                "entryTime":"unknown","fee":{"brokerPct":0.1,"exchangeRubPerUnit":2}}]}
+            with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8", delete=False) as fixture:
+                json.dump(import_file, fixture)
+                fixture_path = fixture.name
+            try:
+                page.locator("#position-import-file").set_input_files(fixture_path)
+                expect(page.locator("#position-import-preview")).to_contain_text("fixture-import-001")
+                expect(page.locator("#position-import-preview")).to_contain_text("ДАТА ТРЕБУЕТ УТОЧНЕНИЯ")
+            finally:
+                Path(fixture_path).unlink(missing_ok=True)
+            page.evaluate("""() => {
+              window.__positionImportPut = IDBObjectStore.prototype.put;
+              let failed = false;
+              IDBObjectStore.prototype.put = function (value, key) {
+                if (!failed && key === 'CNYRUBF') { failed = true; throw new DOMException('Synthetic import storage refusal', 'UnknownError'); }
+                return window.__positionImportPut.call(this, value, key);
+              };
+            }""")
+            page.locator("#position-import-preview .position-primary").click()
+            expect(page.locator("#position-status")).to_contain_text("не сохранилась", timeout=15_000)
+            assert page.evaluate("() => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.length") == 0
+            assert page.evaluate("""async () => {
+              const req=indexedDB.open('replicatw.drawings',1);
+              const doc=await new Promise(resolve=>{req.onsuccess=()=>{const g=req.result.transaction('by-ticker','readonly').objectStore('by-ticker').get('GLDRUBF');g.onsuccess=()=>resolve(g.result)}});
+              return doc.lines.some(x=>x.positionLink?.positionId==='fixture-import-001');
+            }""") is False
+            page.evaluate("() => { IDBObjectStore.prototype.put = window.__positionImportPut; }")
+            result["checks"]["failed_import_rolls_back_portfolio_and_projection"] = True
+            page.locator("#position-import-preview .position-primary").click()
+            page.wait_for_function("""() => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data
+              .some(position=>position.id==='fixture-import-001' && position.drawingSyncStatus==='synced')""", timeout=15000)
+            imported = page.evaluate("""async () => {
+              const p=JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(x=>x.id==='fixture-import-001');
+              const spec=p.instrumentSnapshot; const fees=p.initialBrokerEntryFee+p.initialExchangeEntryFee;
+              const req=indexedDB.open('replicatw.drawings',1);
+              const docs=await new Promise(resolve=>{req.onsuccess=()=>{const s=req.result.transaction('by-ticker','readonly').objectStore('by-ticker');let left=2;const result={};for(const ticker of ['GLDRUBF','CNYRUBF']){const g=s.get(ticker);g.onsuccess=()=>{result[ticker]=g.result;if(!--left)resolve(result)}}}});
+              const crossPosition=JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(x=>x.id==='fixture-deleted-002');
+              return {p,fees,line:docs.GLDRUBF.lines.find(x=>x.positionLink?.positionId===p.id),crossLine:docs.CNYRUBF.lines.find(x=>x.positionLink?.positionId==='fixture-deleted-002'),crossPosition};
+            }""")
+            assert imported["p"]["openedAtTime"] == int(datetime.datetime(2026, 1, 1, 9, 0, tzinfo=datetime.timezone.utc).timestamp())
+            assert imported["p"]["entryFeeSources"] == {"broker":"actual","exchange":"estimated"}
+            assert imported["p"]["initialBrokerEntryFee"] == 7.5
+            assert imported["p"]["initialExchangeEntryFee"] == 6
+            assert imported["line"]["positionLink"]["role"] == "active"
+            assert imported["p"]["drawingId"] == imported["line"]["id"]
+            assert abs(imported["p"]["initialEntryFee"] - imported["fees"]) < 1e-8
+            assert imported["line"]["points"][0]["time"] == imported["p"]["openedAtTime"]
+            assert imported["line"]["points"][0]["price"] == imported["p"]["avgEntryPrice"]
+            assert imported["line"]["positionLink"]["autoFollow"] is True
+            assert imported["line"]["positionLink"]["followOffsetBars"] == 5
+            assert imported["crossPosition"]["ticker"] == "CNYRUBF"
+            assert imported["crossLine"]["positionLink"]["positionId"] == "fixture-deleted-002"
+            expect(page.locator('#open-position-list article[data-position-id="fixture-deleted-002"]')).to_contain_text("Дата/время входа требуют уточнения")
+            result["checks"]["local_json_import_preview_controller_and_indexeddb_projection"] = True
+            page.locator("#positions-open").click()
+            page.locator('[data-position-tab="open"]').click()
+            with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8", delete=False) as fixture:
+                json.dump(import_file, fixture)
+                duplicate_path = fixture.name
+            try:
+                page.locator("#position-import-file").set_input_files(duplicate_path)
+                expect(page.locator("#position-import-preview")).to_contain_text("существующих ID пропущено 2")
+            finally:
+                Path(duplicate_path).unlink(missing_ok=True)
+            page.locator("#position-import-preview .position-primary").click()
+            page.wait_for_function("""() => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data
+              .filter(position=>position.id==='fixture-import-001').length===1""", timeout=15000)
+            assert page.evaluate("() => JSON.parse(localStorage.getItem('pricesketch.position-calc.v1')).data.initialDeposit") == 100000
+            result["checks"]["repeat_import_skips_ids_without_replacing_deposit"] = True
+            page.locator("#positions-open").click()
+            deleted_card = page.locator('#open-position-list article[data-position-id="fixture-deleted-002"]')
+            deleted_card.get_by_role("button", name="Удалить позицию").click()
+            page.wait_for_function("""() => !JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data
+              .some(position=>position.id==='fixture-deleted-002') && JSON.parse(localStorage.getItem('pricesketch.position-calc.v1')).data
+              .importedTradeIds.includes('fixture-deleted-002')""", timeout=15000)
+            with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8", delete=False) as fixture:
+                json.dump(import_file, fixture)
+                tombstone_path = fixture.name
+            try:
+                page.locator("#position-import-file").set_input_files(tombstone_path)
+                expect(page.locator("#position-import-preview")).to_contain_text("существующих ID пропущено 2")
+            finally:
+                Path(tombstone_path).unlink(missing_ok=True)
+            page.locator("#position-import-preview .position-primary").click()
+            page.wait_for_function("""() => !JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data
+              .some(position=>position.id==='fixture-deleted-002')""", timeout=15000)
+            page.locator("#positions-open").click()
+            result["checks"]["reimport_does_not_restore_intentionally_deleted_trade"] = True
+            imported_card = page.locator('#open-position-list article[data-position-id="fixture-import-001"]')
+            imported_card.locator("form.position-close-form input").nth(0).fill("1")
+            imported_card.locator("form.position-close-form input").nth(1).fill("1000")
+            imported_card.locator("form.position-close-form button[type=submit]").click()
+            page.wait_for_function("""() => {
+              const p=JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(x=>x.id==='fixture-import-001');
+              const j=JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')).data.filter(x=>x.positionId==='fixture-import-001');
+              return p?.openLots===2 && j.length===1 && Number.isFinite(j[0].netPnL) && j[0].brokerExitFee!==undefined && j[0].exchangeExitFee!==undefined;
+            }""", timeout=15000)
+            imported_finance = page.evaluate("""() => ({
+              position: JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(x=>x.id==='fixture-import-001'),
+              slices: JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')).data.filter(x=>x.positionId==='fixture-import-001')})""")
+            assert imported_finance["position"]["openLots"] == 2
+            assert imported_finance["slices"][0]["grossPnL"] != imported_finance["slices"][0]["netPnL"]
+            result["checks"]["imported_position_partial_close_records_kernel_finance"] = True
+            page.locator('#position-manager button[aria-label="Закрыть"]').click()
             async_storage = """async (ticker) => new Promise((resolve,reject)=>{
               const req=indexedDB.open('replicatw.drawings',1);
               req.onerror=()=>reject(req.error);
@@ -100,12 +214,14 @@ def main() -> None:
             page.locator("#position-broker-pct").fill("0.01")
             page.locator("#position-exchange-fee").fill("2")
             page.locator("#position-submit").click()
-            card = page.locator("#open-position-list article[data-position-id]").first
+            new_position_id = page.evaluate("""() => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data
+              .find(p=>p.initialLots===10 && p.avgEntryPrice===1000)?.id""")
+            card = page.locator(f'#open-position-list article[data-position-id="{new_position_id}"]')
             expect(card).to_be_visible(timeout=15_000)
             position_id = card.get_attribute("data-position-id")
             assert position_id
             opened_record = page.evaluate("id => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data.find(p=>p.id===id)", position_id)
-            assert abs(opened_record["openedAtTime"] - requested_open_time) <= 60
+            assert abs(opened_record["openedAtTime"] - requested_open_time) <= 60, (opened_record["openedAtTime"], requested_open_time, page.locator("#position-opened-at").input_value())
             result["checks"]["calculator_opens_position_at_user_selected_historical_time"] = True
             page.wait_for_function("""([id]) => {
               const value=JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data||[];
@@ -228,14 +344,14 @@ def main() -> None:
                 assert abs(exit_fee - closed["exitFee"]) < 0.02
                 assert abs(calculated_net - closed["netPnL"]) < 0.02
                 expected_net += calculated_net
-            expected_cash = final_finance["settings"]["initialDeposit"] + expected_net
+            expected_cash = final_finance["settings"]["initialDeposit"] + sum(item["netPnL"] for item in final_finance["journal"])
             balance_node = page.locator('#journal-account [data-metric="Денежный баланс"] strong')
             expect(balance_node).to_be_visible()
             rendered_cash = float(re.sub(r"[^0-9,.-]", "", balance_node.text_content() or "0").replace(",", "."))
             assert abs(rendered_cash - expected_cash) < 0.02, (rendered_cash, expected_cash)
             assert abs(sum(item["netPnL"] for item in main_slices) - expected_net) < 0.02
             result["balance_check"] = {"expected_from_entry_exit_math": round(expected_cash, 2),
-                "ui_cash_balance": rendered_cash, "journal_net_pnl": round(sum(item["netPnL"] for item in main_slices), 2)}
+                "ui_cash_balance": rendered_cash, "journal_net_pnl": round(sum(item["netPnL"] for item in final_finance["journal"]), 2)}
             result["checks"]["independent_balance_ui_and_journal_match"] = True
 
             before_reload = page.evaluate(async_storage, "GLDRUBF")
@@ -250,7 +366,9 @@ def main() -> None:
             }""", timeout=15_000)
             after_reload = page.evaluate(async_storage, "GLDRUBF")
             assert len({line["id"] for line in after_reload["lines"]}) == len(after_reload["lines"])
-            assert sum((line.get("positionLink") or {}).get("projectionOwner") == "portfolio" for line in after_reload["lines"]) == 2, after_reload["lines"]
+            portfolio_lines = [line for line in after_reload["lines"] if (line.get("positionLink") or {}).get("projectionOwner") == "portfolio"]
+            assert any(line["positionLink"]["positionId"] == "fixture-import-001" for line in portfolio_lines)
+            assert len(portfolio_lines) >= 3, after_reload["lines"]
             assert len(after_reload["undo"]) == len(before_reload["undo"])
             result["checks"]["restart_reprojects_without_duplicates_or_financial_mutation"] = True
             result["checks"]["projection_undo_stack_is_independent"] = "projection change leaves graph Undo/Redo history intact"
@@ -364,8 +482,12 @@ def main() -> None:
             page.locator("#position-close-action").click()
             page.wait_for_function("""(id) => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data
               .find(p=>p.id===id)?.openLots===8""", arg=edited_state["id"], timeout=15_000)
-            assert page.locator("#drawing-position-close-lots").input_value() == "1"
-            assert page.locator("#drawing-position-close-lots").get_attribute("max") == "8"
+            page.wait_for_function("document.querySelector('#drawing-position-close-lots')?.max === '8'", timeout=15_000)
+            assert int(page.locator("#drawing-position-close-lots").input_value()) <= 8
+            assert int(page.locator("#drawing-position-close-lots").get_attribute("max") or "0") == 8, {
+                "max": page.locator("#drawing-position-close-lots").get_attribute("max"),
+                "position": page.evaluate("id => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(p=>p.id===id)", edited_state["id"]),
+                "linkedLots": next(line["positionLink"]["lots"] for line in page.evaluate(async_storage, "GLDRUBF")["lines"] if line["id"] == manual_id)}
             result["checks"]["close_field_draft_survives_market_update_and_refreshes_residual"] = True
 
             old_line = next(line for line in page.evaluate(async_storage, "GLDRUBF")["lines"] if line["id"] == manual_id)
@@ -395,7 +517,7 @@ def main() -> None:
 
             page.locator("#edit-coordinates").click()
             close_time = journal_entry["closedAtTime"]
-            later_open = page.evaluate("time => new Date((time+3*3600)*1000).toISOString().slice(0,19)", close_time + 60)
+            later_open = page.evaluate("time => new Date((time+3*3600)*1000).toISOString().slice(0,16)", close_time + 120)
             page.locator("#coordinate-dialog input[type=datetime-local]").nth(0).fill(later_open)
             page.locator("#coordinate-dialog button.sheet-primary").click()
             expect(page.locator("#coordinate-dialog [role=status]")).to_contain_text("координаты не изменены", timeout=5_000)

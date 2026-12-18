@@ -3,6 +3,9 @@
 export type Direction = 'long' | 'short';
 export type InstrumentKind = 'stock' | 'futures';
 export type FeeConfig = { brokerPct: number; exchangeRubPerUnit: number };
+export const DEFAULT_FEE_CONFIG: FeeConfig = { brokerPct: 0.1, exchangeRubPerUnit: 2 };
+export type FeeSource = 'actual' | 'estimated';
+export type FeeSources = { broker: FeeSource; exchange: FeeSource };
 export type InstrumentSpec = {
   ticker: string;
   kind: InstrumentKind;
@@ -25,6 +28,7 @@ export type EntryPlanInput = {
   spec: InstrumentSpec;
   includeCommissionInRisk: boolean;
   manualLots?: number;
+  actualEntryFees?: { brokerFee?: number; exchangeFee?: number };
 };
 
 export type EntryPlan = {
@@ -33,6 +37,7 @@ export type EntryPlan = {
   entryFee: number;
   brokerEntryFee: number;
   exchangeEntryFee: number;
+  entryFeeSources?: FeeSources;
   estimatedRoundFee: number;
   brokerRoundFee: number;
   exchangeRoundFee: number;
@@ -74,6 +79,7 @@ export type PositionRecord = {
   initialEntryFee?: number;
   initialBrokerEntryFee?: number;
   initialExchangeEntryFee?: number;
+  entryFeeSources?: FeeSources;
   drawingSyncStatus?: 'pending' | 'synced' | 'error';
   drawingVisibility?: 'visible' | 'hidden';
 };
@@ -84,6 +90,7 @@ export type OpenPositionInput = {
   autoFollow?: boolean; followOffsetBars?: number; drawingId?: string;
   stopLossPrice?: number; takeProfitPrice?: number; entryRiskRub?: number;
   brokerEntryFee?: number; exchangeEntryFee?: number;
+  entryFeeSources?: FeeSources;
 };
 
 /** Создаёт запись позиции со снимком инструмента и комиссий на момент входа. */
@@ -107,7 +114,7 @@ export function openPositionRecord(input: OpenPositionInput): PositionRecord {
     remainingBrokerEntryFee: brokerEntryFee, remainingExchangeEntryFee: exchangeEntryFee,
     realizedPnL: 0, realizedFees: 0, openedAtTime, status: 'open',
     autoFollow: input.autoFollow, followOffsetBars, drawingId: input.drawingId,
-    stopLossPrice: input.stopLossPrice, takeProfitPrice: input.takeProfitPrice, entryRiskRub: input.entryRiskRub,
+    stopLossPrice: input.stopLossPrice, takeProfitPrice: input.takeProfitPrice, entryRiskRub: input.entryRiskRub, entryFeeSources: input.entryFeeSources,
     instrumentSnapshot: { kind: spec.kind, lotSize: spec.lotSize, tickSize: spec.tickSize, tickValue: spec.tickValue, fee: { ...spec.fee } } };
 }
 
@@ -136,6 +143,7 @@ export type ClosedSliceRecord = {
   exchangeEntryFeeSlice?: number;
   brokerExitFee?: number;
   exchangeExitFee?: number;
+  entryFeeSources?: FeeSources; exitFeeSources?: FeeSources;
 };
 
 export type PartialCloseResult = { position: PositionRecord; closedSlice: ClosedSliceRecord };
@@ -243,6 +251,7 @@ export function sideFee(qty: number, price: number, fee: FeeConfig, valuePerPoin
 }
 
 export type SideFeeBreakdown = { brokerFee: number; exchangeFee: number; total: number };
+export type ResolvedSideFeeBreakdown = SideFeeBreakdown & { sources: FeeSources };
 
 /** Разбивает комиссию исполнения на брокерскую и биржевую части в одном финансовом месте. */
 export function sideFeeBreakdown(qty: number, price: number, fee: FeeConfig, valuePerPoint = 1): SideFeeBreakdown {
@@ -254,6 +263,20 @@ export function sideFeeBreakdown(qty: number, price: number, fee: FeeConfig, val
   const total = brokerFee + exchangeFee;
   for (const [name, value] of Object.entries({ brokerFee, exchangeFee, total })) assertFinite(name, value);
   return { brokerFee, exchangeFee, total };
+}
+
+/** Prefer imported actual commission per component and estimate only missing components. */
+export function resolveSideFeeBreakdown(qty: number, price: number, fee: FeeConfig, valuePerPoint = 1,
+  actual?: { brokerFee?: number; exchangeFee?: number }): ResolvedSideFeeBreakdown {
+  const estimated = sideFeeBreakdown(qty, price, fee, valuePerPoint);
+  for (const [name, value] of Object.entries(actual ?? {})) {
+    if (name !== 'brokerFee' && name !== 'exchangeFee') throw new RangeError('Unknown actual fee component');
+    if (value !== undefined && (!Number.isFinite(value) || value < 0)) throw new RangeError('Actual fees must be finite and non-negative');
+  }
+  const brokerFee = actual?.brokerFee ?? estimated.brokerFee;
+  const exchangeFee = actual?.exchangeFee ?? estimated.exchangeFee;
+  return { brokerFee, exchangeFee, total: brokerFee + exchangeFee,
+    sources: { broker: actual?.brokerFee === undefined ? 'estimated' : 'actual', exchange: actual?.exchangeFee === undefined ? 'estimated' : 'actual' } };
 }
 
 export type GroupNetPnlPosition = {
@@ -429,18 +452,19 @@ export function calculateEntryPlan(input: EntryPlanInput): EntryPlan {
   const { marginUnknown, maxLotsByMargin } = margin;
   const recommendedLots = input.manualLots ?? (perLotRisk > 0 ? Math.floor(riskBudget / perLotRisk) : 0);
   const notional = calculateNotional(recommendedLots, entryPrice, pv);
-  const entryFee = sideFee(recommendedLots, entryPrice, spec.fee, pv);
-  const brokerEntryFee = sideFeeBreakdown(recommendedLots, entryPrice, spec.fee, pv).brokerFee;
-  const exchangeEntryFee = sideFeeBreakdown(recommendedLots, entryPrice, spec.fee, pv).exchangeFee;
-  const brokerRoundFee = sideFeeBreakdown(recommendedLots, entryPrice, spec.fee, pv).brokerFee
+  const entryBreakdown = resolveSideFeeBreakdown(recommendedLots, entryPrice, spec.fee, pv, input.actualEntryFees);
+  const entryFee = entryBreakdown.total;
+  const brokerEntryFee = entryBreakdown.brokerFee;
+  const exchangeEntryFee = entryBreakdown.exchangeFee;
+  const brokerRoundFee = entryBreakdown.brokerFee
     + sideFeeBreakdown(recommendedLots, stopLoss, spec.fee, pv).brokerFee;
-  const exchangeRoundFee = sideFeeBreakdown(recommendedLots, entryPrice, spec.fee, pv).exchangeFee
+  const exchangeRoundFee = entryBreakdown.exchangeFee
     + sideFeeBreakdown(recommendedLots, stopLoss, spec.fee, pv).exchangeFee;
   const estimatedRoundFee = brokerRoundFee + exchangeRoundFee;
   const riskRub = recommendedLots * oneLotPriceRisk + (input.includeCommissionInRisk ? estimatedRoundFee : 0);
   [recommendedLots, notional, entryFee, estimatedRoundFee, riskRub].forEach((value, index) => assertFinite(['recommendedLots', 'notional', 'entryFee', 'estimatedRoundFee', 'riskRub'][index]!, value));
   const plan: EntryPlan = {
-    recommendedLots, notional, entryFee, brokerEntryFee, exchangeEntryFee, estimatedRoundFee, brokerRoundFee, exchangeRoundFee, riskRub,
+    recommendedLots, notional, entryFee, brokerEntryFee, exchangeEntryFee, entryFeeSources: entryBreakdown.sources, estimatedRoundFee, brokerRoundFee, exchangeRoundFee, riskRub,
     riskPct: riskRub / deposit * 100,
     requiredMargin: calculateMarginRequirement(recommendedLots, spec, deposit).requiredMargin, maxLotsByMargin, marginUnknown,
     breakEvenPrice: breakEvenPrice(recommendedLots, entryPrice, input.direction, pv, spec.fee, entryFee),
@@ -504,6 +528,7 @@ export function applyPartialClose(position: PositionRecord, closeLots: number, e
     positionInitialBrokerEntryFee: position.initialBrokerEntryFee, positionInitialExchangeEntryFee: position.initialExchangeEntryFee,
     closeLots, exitPrice, closedAtTime, entryFeeSlice, exitFee, grossPnL, netPnL,
     brokerEntryFeeSlice, exchangeEntryFeeSlice, brokerExitFee: exitBreakdown.brokerFee, exchangeExitFee: exitBreakdown.exchangeFee,
+    entryFeeSources: position.entryFeeSources, exitFeeSources: { broker: 'estimated', exchange: 'estimated' },
     instrumentSnapshot: position.instrumentSnapshot ?? { kind: executionSpec.kind, lotSize: executionSpec.lotSize, tickSize: executionSpec.tickSize, tickValue: executionSpec.tickValue, fee: executionSpec.fee },
     closingInstrumentSnapshot: { kind: executionSpec.kind, lotSize: executionSpec.lotSize, tickSize: executionSpec.tickSize,
       tickValue: executionSpec.tickValue, fee: { ...executionSpec.fee } },
@@ -531,7 +556,7 @@ export function evaluateOpenPosition(position: PositionRecord, currentPrice: num
   const valuationSpec = spec;
   const pv = pointValue(valuationSpec);
   const entryPv = position.instrumentSnapshot ? pointValue({ ticker: position.ticker, ...position.instrumentSnapshot }) : pv;
-  const fee = position.instrumentSnapshot?.fee ?? valuationSpec.fee;
+  const fee = valuationSpec.fee;
   const valuation = evaluatePositionValuation({ lots: position.openLots, entryPrice: position.avgEntryPrice, currentPrice,
     direction: position.direction, pointValue: pv, entryFee: position.remainingEntryFee, fee,
     entryPointValue: entryPv, tickSize: valuationSpec.tickSize });
@@ -594,7 +619,7 @@ export function calculateWeightedAveragePosition(positions: PositionRecord[], sp
   const totalRealizedPnL = active.reduce((sum, p) => sum + p.realizedPnL, 0);
   const pnlPositions: GroupNetPnlPosition[] = active.map((position, index) => ({ lots: position.openLots,
     entryPrice: position.avgEntryPrice, direction: position.direction, pointValue: pvs[index]!,
-    entryFee: position.remainingEntryFee, exitFeeConfig: position.instrumentSnapshot?.fee ?? specs[index]!.fee,
+    entryFee: position.remainingEntryFee, exitFeeConfig: specs[index]!.fee,
     realizedPnL: position.realizedPnL }));
   const averageBreakEvenPrice = directions.size === 1 ? solveGroupBreakEvenPrice(pnlPositions) : null;
   const commonTickSize = specs.every(s => s.tickSize === specs[0]!.tickSize) ? specs[0]!.tickSize : undefined;
@@ -630,14 +655,15 @@ export type PositionPortfolioSummary = {
 export function calculatePositionPortfolio(input: {
   initialDeposit: number; closedSlices: ClosedSliceRecord[]; positions: PositionRecord[];
   quotes: Readonly<Record<string, PositionQuote>>; specs: Readonly<Record<string, InstrumentSpec>>;
-  includeCommissionInRisk: boolean;
+  includeCommissionInRisk: boolean; defaultFeeConfig?: FeeConfig;
 }): PositionPortfolioSummary {
   if (!Number.isFinite(input.initialDeposit) || input.initialDeposit < 0 || typeof input.includeCommissionInRisk !== 'boolean') {
     throw new RangeError('Initial deposit and risk commission setting are invalid');
   }
   const open = input.positions.filter(position => position.status !== 'closed' && position.openLots > 0);
   const provisional = open.map(position => {
-    const spec = input.specs[position.ticker] ?? (position.instrumentSnapshot ? { ticker: position.ticker, ...position.instrumentSnapshot } : undefined);
+    const storedSpec = input.specs[position.ticker] ?? (position.instrumentSnapshot ? { ticker: position.ticker, ...position.instrumentSnapshot } : undefined);
+    const spec = storedSpec && input.defaultFeeConfig ? { ...storedSpec, fee: input.defaultFeeConfig } : storedSpec;
     if (!spec) throw new RangeError(`Нет спецификации для ${position.ticker}`);
     const quote = input.quotes[position.ticker];
     const valuation = quote ? evaluateOpenPosition(position, quote.price, spec) : undefined;

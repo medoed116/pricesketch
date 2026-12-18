@@ -2,6 +2,11 @@
   "viewport": "390x844",
   "browser": "Chromium",
   "checks": {
+    "failed_import_rolls_back_portfolio_and_projection": true,
+    "local_json_import_preview_controller_and_indexeddb_projection": true,
+    "repeat_import_skips_ids_without_replacing_deposit": true,
+    "reimport_does_not_restore_intentionally_deleted_trade": true,
+    "imported_position_partial_close_records_kernel_finance": true,
     "calculator_opens_position_at_user_selected_historical_time": true,
     "real_chart_idb_projection_keeps_legacy_and_adds_owned_line": true,
     "projection_does_not_extend_undo_history": true,
@@ -25,30 +30,30 @@
     "indexeddb_recovery_after_restart_is_idempotent": true
   },
   "balance_check": {
-    "expected_from_entry_exit_math": 100087.99,
-    "ui_cash_balance": 100087.99,
-    "journal_net_pnl": 87.99
+    "expected_from_entry_exit_math": 100082.49,
+    "ui_cash_balance": 100082.49,
+    "journal_net_pnl": 82.49
   },
   "drag_edit": {
     "before": {
-      "time": 1797464111,
+      "time": 1797474911,
       "price": 1008.8912721785213
     },
     "after": {
-      "time": 1797473587,
+      "time": 1797484387,
       "price": 1009.0952051719663
     }
   },
   "coordinate_edit": {
     "before": {
-      "time": 1797473587,
+      "time": 1797484387,
       "price": 1009.0952051719663
     },
     "after": {
-      "time": 1797466387,
+      "time": 1797477187,
       "price": 1014.1
     },
-    "close_entry_time": 1797466387,
+    "close_entry_time": 1797477187,
     "close_entry_price": 1014.1,
     "close_net_pnl": -9.99041034393258
   }

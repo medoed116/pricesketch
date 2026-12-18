@@ -1,10 +1,12 @@
-import type { InstrumentSpec, PositionRecord } from '../position-engine/index';
+import type { FeeSources, InstrumentSpec, PositionRecord } from '../position-engine/index';
 import type { BadgeAnchor } from './model';
 
 export type PositionLineAction =
   | { kind: 'save'; ticker: string; drawingId: string; positionId: string; direction: 'long' | 'short'; lots: number;
     entryPrice: number; openedAtTime: number; entryFeeAllocated: number; autoFollow: boolean; followOffsetBars: number;
-    badgeAnchor: BadgeAnchor; spec: InstrumentSpec; coordinateEdit?: boolean }
+    badgeAnchor: BadgeAnchor; spec: InstrumentSpec; coordinateEdit?: boolean;
+    brokerEntryFee?: number; exchangeEntryFee?: number; entryFeeSources?: FeeSources;
+    fixedEntryFees?: { brokerFee: number; exchangeFee: number; total: number; sources: FeeSources }; updateDefaultFeeConfig?: boolean }
   | { kind: 'close'; ticker: string; drawingId: string; positionId: string; expectedOpenLots: number;
     closeLots: number; exitPrice: number; exitTime: number }
   | { kind: 'hide'; ticker: string; drawingId: string; positionId: string };

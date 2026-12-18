@@ -1,4 +1,4 @@
-import { aggregateClosedSlices, pointValue, recalculateClosedSlice } from '../position-engine/index';
+import { aggregateClosedSlices, pointValue, recalculateClosedSlice, DEFAULT_FEE_CONFIG } from '../position-engine/index';
 import type { ClosedSliceRecord, FeeConfig, InstrumentSnapshot, InstrumentSpec, PositionRecord } from '../position-engine/index';
 
 export const positionStorageKeys = {
@@ -17,8 +17,10 @@ export interface PositionSettings {
   autoFollow: boolean;
   followOffsetBars: number;
   showAverageEntryLine: boolean;
+  defaultFeeConfig: FeeConfig;
   instrumentSpecs: Record<string, InstrumentSpec>;
   latestPrices: Record<string, { price: number; time: number }>;
+  importedTradeIds?: string[];
 }
 
 export type TradeJournalEntry = ClosedSliceRecord & { drawingId?: string };
@@ -45,6 +47,7 @@ export const defaultPositionSettings = (): PositionSettings => ({
   autoFollow: false,
   followOffsetBars: 0,
   showAverageEntryLine: true,
+  defaultFeeConfig: { ...DEFAULT_FEE_CONFIG },
   instrumentSpecs: {},
   latestPrices: {},
 });
@@ -66,6 +69,7 @@ function snapshot(value: unknown): value is InstrumentSnapshot {
 function instrumentSpec(value: unknown): value is InstrumentSpec {
   return object(value) && typeof value.ticker === 'string' && value.ticker.length > 0 && snapshot(value);
 }
+function validFeeSources(value: unknown): boolean { return object(value) && ['actual', 'estimated'].includes(String(value.broker)) && ['actual', 'estimated'].includes(String(value.exchange)); }
 function validPosition(value: unknown): value is PositionRecord {
   if (!object(value) || typeof value.id !== 'string' || !value.id || typeof value.ticker !== 'string' || !value.ticker
     || (value.direction !== 'long' && value.direction !== 'short') || !integer(value.openLots) || value.openLots < 0
@@ -84,7 +88,8 @@ function validPosition(value: unknown): value is PositionRecord {
     || (value.stopLossPrice !== undefined && !finite(value.stopLossPrice, Number.MIN_VALUE))
     || (value.takeProfitPrice !== undefined && !finite(value.takeProfitPrice, Number.MIN_VALUE))
     || (value.entryRiskRub !== undefined && !finite(value.entryRiskRub, 0))
-    || (value.instrumentSnapshot !== undefined && !snapshot(value.instrumentSnapshot))) return false;
+    || (value.instrumentSnapshot !== undefined && !snapshot(value.instrumentSnapshot))
+    || (value.entryFeeSources !== undefined && !validFeeSources(value.entryFeeSources))) return false;
   if (value.drawingSyncStatus !== undefined && !['pending', 'synced', 'error'].includes(String(value.drawingSyncStatus))) return false;
   if (value.drawingVisibility !== undefined && !['visible', 'hidden'].includes(String(value.drawingVisibility))) return false;
   return true;
@@ -107,6 +112,8 @@ function validJournal(value: unknown): value is TradeJournalEntry {
     && (value.exchangeExitFee === undefined || finite(value.exchangeExitFee, 0))
     && (value.instrumentSnapshot === undefined || snapshot(value.instrumentSnapshot))
     && (value.closingInstrumentSnapshot === undefined || snapshot(value.closingInstrumentSnapshot))
+    && (value.entryFeeSources === undefined || validFeeSources(value.entryFeeSources))
+    && (value.exitFeeSources === undefined || validFeeSources(value.exitFeeSources))
     && (value.drawingId === undefined || typeof value.drawingId === 'string')
     && (value.drawingSyncStatus === undefined || ['pending', 'synced', 'error'].includes(String(value.drawingSyncStatus)));
 }
@@ -125,7 +132,9 @@ function validSettings(value: unknown): value is PositionSettings {
     || !finite(value.riskValue, 0) || typeof value.includeCommissionInRisk !== 'boolean'
     || !['left', 'center', 'right'].includes(String(value.badgeAnchor)) || typeof value.autoFollow !== 'boolean'
     || !integer(value.followOffsetBars) || value.followOffsetBars < 0
-    || typeof value.showAverageEntryLine !== 'boolean' || !object(value.instrumentSpecs) || !object(value.latestPrices)) return false;
+    || typeof value.showAverageEntryLine !== 'boolean' || (value.defaultFeeConfig !== undefined && !fee(value.defaultFeeConfig)) || !object(value.instrumentSpecs) || !object(value.latestPrices)
+    || (value.importedTradeIds !== undefined && (!Array.isArray(value.importedTradeIds)
+      || !value.importedTradeIds.every(id => typeof id === 'string' && id.length > 0)))) return false;
   for (const [ticker, spec] of Object.entries(value.instrumentSpecs)) {
     if (!ticker || !instrumentSpec(spec) || spec.ticker !== ticker) return false;
     try { pointValue(spec); } catch { return false; }
@@ -219,7 +228,7 @@ export function loadPositionPortfolio(storage: StorageLike): PositionPortfolioSt
   const positions = defaultOnError(() => parseBucket(storage, positionStorageKeys.positions, validPositionList, []), { value: [], invalid: true });
   const journal = defaultOnError(() => parseBucket(storage, positionStorageKeys.journal, validJournalList, []), { value: [], invalid: true });
   return {
-    settings: settings.value.value,
+    settings: { ...settings.value.value, defaultFeeConfig: { ...defaults.defaultFeeConfig, ...settings.value.value.defaultFeeConfig } },
     positions: positions.value.value,
     journal: journal.value.value,
     storageWarning: interrupted || settings.invalid || settings.value.invalid || positions.invalid || positions.value.invalid || journal.invalid || journal.value.invalid
