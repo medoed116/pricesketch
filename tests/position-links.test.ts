@@ -53,13 +53,13 @@ describe('position links and data-line badges', () => {
     }
   });
 
-  test('autofollow maps offset to bar close and clamps at entry without writing document history', () => {
+  test('autofollow shifts time, keeps current price and clamps at entry without writing document history', () => {
     const original = activeLine('active', 10, 10057);
     expect(followPositionLine(original, bars, '1h').points[1]).toEqual({ time: 7200, price: 103 });
     const oneLeft = followPositionLine({ ...original, positionLink: { ...original.positionLink!, followOffsetBars: 1 } }, bars, '1h');
-    expect(oneLeft.points[1]).toEqual({ time: 3600, price: 101 });
+    expect(oneLeft.points[1]).toEqual({ time: 3600, price: 103 });
     const clamped = followPositionLine({ ...original, positionLink: { ...original.positionLink!, followOffsetBars: 9 } }, bars, '1h');
-    expect(clamped.points[1]).toEqual({ time: 0, price: 100 });
+    expect(clamped.points[1]).toEqual({ time: 0, price: 103 });
     expect(original.points[1]).toEqual({ time: 7200, price: 10100 });
   });
 
