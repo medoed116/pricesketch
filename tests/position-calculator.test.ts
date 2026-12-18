@@ -3,6 +3,7 @@ import {
   applyPartialClose, calculateAccountSummary, calculateEntryPlan, calculateWeightedAveragePosition,
   evaluateOpenPosition, recalculateClosedSlice, revertClosedSlicesFromBalance, evaluatePositionValuation, pointValue, openPositionRecord,
   roundExecutableBreakEvenPrice,
+  groupNetPnL,
   type InstrumentSpec, type PositionRecord,
 } from '../src/trading-intelligence/position-calculator';
 
@@ -52,6 +53,43 @@ describe('position calculator', () => {
     const grouped = calculateWeightedAveragePosition([p1, { ...p2, direction: 'short' }], future, 10800, true);
     expect(grouped).toHaveLength(2);
     expect(grouped.map(group => group.direction)).toEqual(['long', 'short']);
+  });
+
+  test('групповая безубыточность использует текущую стоимость пункта, а не entryPv', () => {
+    for (const direction of ['long', 'short'] as const) {
+      const entrySpec: InstrumentSpec = { ...future, tickSize: 1, tickValue: 2, fee: { brokerPct: 0, exchangeRubPerUnit: 0 } };
+      const currentSpec: InstrumentSpec = { ...entrySpec, tickValue: 3 };
+      const opened = openPositionRecord({ id: `pv-${direction}`, ticker: 'GLDRUBF', direction, lots: 1,
+        entryPrice: 100, entryFee: 0, spec: entrySpec, openedAtTime: 1 });
+      const single = evaluateOpenPosition(opened, 105, currentSpec);
+      const singleAtBreakEven = evaluateOpenPosition(opened, 100, currentSpec);
+      const group = calculateWeightedAveragePosition([opened], currentSpec, 105)!;
+      expect(group.averageBreakEvenPrice).toBeCloseTo(100, 10);
+      expect(single.positionBreakEvenPrice).toBeCloseTo(100, 10);
+      expect(singleAtBreakEven.netUnrealizedPnL).toBeCloseTo(0, 10);
+      expect(group.totalNetUnrealizedPnL).toBeCloseTo(single.netUnrealizedPnL, 10);
+    }
+  });
+
+  test('групповая BE учитывает неодинаковые стоимости пункта, комиссии, частичные закрытия и realized PnL', () => {
+    const feeFree: InstrumentSpec = { ...future, tickValue: 2, fee: { brokerPct: 0, exchangeRubPerUnit: 0 } };
+    const feeCharged: InstrumentSpec = { ...future, tickValue: 4, fee: { brokerPct: 0.1, exchangeRubPerUnit: 2 } };
+    const first = openPositionRecord({ id: 'be-partial', ticker: 'GLDRUBF', direction: 'long', lots: 4,
+      entryPrice: 100, entryFee: 0, spec: feeFree, openedAtTime: 1 });
+    const partlyClosed = applyPartialClose(first, 2, 110, feeFree, 2, 'be-close').position;
+    const second = openPositionRecord({ id: 'be-second', ticker: 'GLDRUBF', direction: 'long', lots: 1,
+      entryPrice: 120, entryFee: 0, spec: feeCharged, openedAtTime: 3 });
+    const combined: PositionRecord[] = [partlyClosed, second];
+    const summary = calculateWeightedAveragePosition(combined, feeCharged, 115)!;
+    expect(summary.averageBreakEvenPrice).not.toBeNull();
+    const pnlPositions = combined.map(p => ({ lots: p.openLots, entryPrice: p.avgEntryPrice, direction: p.direction,
+      pointValue: pointValue(feeCharged), entryFee: p.remainingEntryFee, exitFeeConfig: p.instrumentSnapshot!.fee,
+      realizedPnL: p.realizedPnL }));
+    expect(groupNetPnL(pnlPositions, summary.averageBreakEvenPrice!).netPnL).toBeCloseTo(0, 8);
+    expect(groupNetPnL(pnlPositions, summary.executableAverageBreakEvenPrice!).netPnL).toBeGreaterThanOrEqual(-1e-8);
+    const single = evaluateOpenPosition(partlyClosed, summary.averageBreakEvenPrice!, feeCharged);
+    expect(single.positionBreakEvenPrice).toBeCloseTo(100, 8);
+    expect(single.portfolioBreakEvenPrice).not.toBeCloseTo(single.positionBreakEvenPrice!, 4);
   });
 
   test('цена безубыточности покрывает комиссии для long и short', () => {

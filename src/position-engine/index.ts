@@ -187,6 +187,44 @@ export function sideFee(qty: number, price: number, fee: FeeConfig, valuePerPoin
   return result;
 }
 
+export type GroupNetPnlPosition = {
+  lots: number; entryPrice: number; direction: Direction; pointValue: number;
+  entryFee: number; exitFeeConfig: FeeConfig; realizedPnL: number;
+};
+export type GroupNetPnlEvaluation = { netPnL: number; grossPnL: number; priceSensitivity: number };
+
+/** Чистый PnL группы при фиксированной на момент оценки стоимости пункта каждой позиции. */
+export function groupNetPnL(positions: readonly GroupNetPnlPosition[], price: number): GroupNetPnlEvaluation {
+  assertFinite('group price', price);
+  if (price <= 0) throw new RangeError('Group price must be positive');
+  let net = 0, gross = 0, priceSensitivity = 0;
+  for (const position of positions) {
+    if (!Number.isSafeInteger(position.lots) || position.lots < 0 || !Number.isFinite(position.entryPrice) || position.entryPrice <= 0
+      || !Number.isFinite(position.pointValue) || position.pointValue <= 0 || !Number.isFinite(position.entryFee) || position.entryFee < 0
+      || !Number.isFinite(position.realizedPnL) || (position.direction !== 'long' && position.direction !== 'short')) {
+      throw new RangeError('Invalid position in group PnL');
+    }
+    const priceChangeMoney = (price - position.entryPrice) * dirSign(position.direction) * position.lots * position.pointValue;
+    gross += priceChangeMoney;
+    net += priceChangeMoney - position.entryFee - sideFee(position.lots, price, position.exitFeeConfig, position.pointValue) + position.realizedPnL;
+    priceSensitivity += position.lots * position.pointValue * (dirSign(position.direction) - position.exitFeeConfig.brokerPct / 100);
+  }
+  assertFinite('group net PnL', net);
+  assertFinite('group gross PnL', gross);
+  assertFinite('group PnL price sensitivity', priceSensitivity);
+  return { netPnL: net, grossPnL: gross, priceSensitivity };
+}
+
+/** Решает groupNetPnL(P)=0 аналитически для зафиксированного контекста (линейная функция цены). */
+export function solveGroupBreakEvenPrice(positions: readonly GroupNetPnlPosition[]): number | null {
+  if (!positions.length || positions.some(position => position.direction !== positions[0]!.direction)) return null;
+  const atReferencePrice = groupNetPnL(positions, 1);
+  const slope = atReferencePrice.priceSensitivity;
+  if (!Number.isFinite(slope) || slope === 0) return null;
+  const result = 1 - atReferencePrice.netPnL / slope;
+  return Number.isFinite(result) ? result : null;
+}
+
 export type PositionValuation = {
   entryNotional: number; currentNotional: number; priceChangeMoney: number; grossPnL: number;
   entryFee: number; exitFee: number; netPnL: number; netPct: number;
@@ -212,14 +250,16 @@ export function evaluatePositionValuation(input: {
     || (direction !== 'long' && direction !== 'short')) throw new RangeError('Invalid position valuation inputs');
   validateFee(fee);
   const entryNotional = calculateNotional(lots, entryPrice, entryPointValue), currentNotional = calculateNotional(lots, currentPrice, pv);
-  const priceChangeMoney = (currentPrice - entryPrice) * dirSign(direction) * lots * pv;
   const exitFee = sideFee(lots, currentPrice, fee, pv);
   const realized = input.realizedPnL ?? 0;
   if (!Number.isFinite(realized)) throw new RangeError('realizedPnL must be finite');
-  const netPnL = priceChangeMoney - entryFee - exitFee + realized;
-  const be = breakEvenPrice(lots, entryPrice, direction, pv, fee, entryFee, realized, entryPointValue);
+  const pnlPosition = { lots, entryPrice, direction, pointValue: pv, entryFee, exitFeeConfig: fee, realizedPnL: realized };
+  const pnl = groupNetPnL([pnlPosition], currentPrice);
+  const netPnL = pnl.netPnL;
+  const priceChangeMoney = pnl.grossPnL;
+  const be = solveGroupBreakEvenPrice([pnlPosition]);
   for (const [name, value] of Object.entries({ entryNotional, currentNotional, priceChangeMoney, exitFee, netPnL })) assertFinite(name, value);
-  return { entryNotional, currentNotional, priceChangeMoney, grossPnL: priceChangeMoney, entryFee, exitFee, netPnL,
+  return { entryNotional, currentNotional, priceChangeMoney, grossPnL: pnl.grossPnL, entryFee, exitFee, netPnL,
     netPct: calculatePnlPercent(netPnL, entryNotional) ?? 0,
     breakEvenPrice: be, executableBreakEvenPrice: be === null || be <= 0 ? null : roundExecutableBreakEvenPrice(be, tickSize, direction) };
 }
@@ -264,7 +304,10 @@ export function calculatePositionGroupSummary(positions: readonly PositionGroupI
   const totalPointValueWeight = open.reduce((sum, position) => sum + position.lots * (position.entryPointValue ?? position.pointValue), 0);
   if (!(totalPointValueWeight > 0)) throw new RangeError('Position group point-value weight must be positive');
   const averageEntryPrice = open.reduce((sum, position) => sum + position.entryPrice * position.lots * (position.entryPointValue ?? position.pointValue), 0) / totalPointValueWeight;
-  let entryNotional = 0, currentNotional = 0, grossPnL = 0, netPnL = 0, exitFees = 0, beCoefficient = 0, beConstant = 0;
+  const pnlPositions: GroupNetPnlPosition[] = positions.map(position => ({ lots: position.lots, entryPrice: position.entryPrice,
+    direction, pointValue: position.pointValue, entryFee: position.entryFee, exitFeeConfig: position.fee,
+    realizedPnL: position.realizedPnL }));
+  let entryNotional = 0, currentNotional = 0, grossPnL = 0, exitFees = 0;
   for (const position of open) {
     const evaluation = evaluatePositionValuation({ lots: position.lots, entryPrice: position.entryPrice, currentPrice,
       direction, pointValue: position.pointValue, entryPointValue: position.entryPointValue ?? position.pointValue,
@@ -273,17 +316,10 @@ export function calculatePositionGroupSummary(positions: readonly PositionGroupI
     entryNotional += evaluation.entryNotional;
     currentNotional += evaluation.currentNotional;
     grossPnL += evaluation.grossPnL;
-    netPnL += evaluation.netPnL;
     exitFees += evaluation.exitFee;
-    const sign = dirSign(direction);
-    beCoefficient += position.lots * position.pointValue * (sign - position.fee.brokerPct / 100);
-    beConstant += -sign * position.entryPrice * position.lots * position.pointValue - position.entryFee
-      - position.lots * position.fee.exchangeRubPerUnit;
   }
-  const realizedPnL = positions.reduce((sum, position) => sum + position.realizedPnL, 0);
-  netPnL += realizedPnL;
-  beConstant += realizedPnL;
-  const breakEvenPrice = Math.abs(beCoefficient) > Number.EPSILON ? -beConstant / beCoefficient : null;
+  const netPnL = groupNetPnL(pnlPositions, currentPrice).netPnL;
+  const breakEvenPrice = solveGroupBreakEvenPrice(pnlPositions);
   // При разных шагах у группы нет единой исполнимой цены безубыточности.
   const commonTick = open.every(position => position.tickSize === open[0]!.tickSize) ? open[0]!.tickSize : undefined;
   return { direction, totalLots, averageEntryPrice, entryNotional, currentNotional, grossPnL, netPnL,
@@ -297,15 +333,10 @@ function withSnapshot(position: PositionRecord, spec: InstrumentSpec): Instrumen
 }
 
 function breakEvenPrice(lots: number, entry: number, direction: Direction, pv: number, fee: FeeConfig,
-  entryFees: number, realizedPnL = 0, entryPointValue = pv): number | null {
+  entryFees: number, realizedPnL = 0): number | null {
   if (lots <= 0) return null;
-  const signedRate = direction === 'long' ? 1 - fee.brokerPct / 100 : 1 + fee.brokerPct / 100;
-  const denominator = lots * pv * signedRate;
-  if (denominator <= 0) return null;
-  const numerator = lots * entry * entryPointValue + dirSign(direction) * (entryFees + lots * fee.exchangeRubPerUnit - realizedPnL);
-  const result = numerator / denominator;
-  assertFinite('break-even price', result);
-  return result;
+  return solveGroupBreakEvenPrice([{ lots, entryPrice: entry, direction, pointValue: pv,
+    entryFee: entryFees, exitFeeConfig: fee, realizedPnL }]);
 }
 
 export function calculateEntryPlan(input: EntryPlanInput): EntryPlan {
@@ -402,11 +433,12 @@ export function evaluateOpenPosition(position: PositionRecord, currentPrice: num
   const valuationSpec = spec;
   const pv = pointValue(valuationSpec);
   const entryPv = position.instrumentSnapshot ? pointValue({ ticker: position.ticker, ...position.instrumentSnapshot }) : pv;
+  const fee = position.instrumentSnapshot?.fee ?? valuationSpec.fee;
   const valuation = evaluatePositionValuation({ lots: position.openLots, entryPrice: position.avgEntryPrice, currentPrice,
-    direction: position.direction, pointValue: pv, entryFee: position.remainingEntryFee, fee: valuationSpec.fee,
+    direction: position.direction, pointValue: pv, entryFee: position.remainingEntryFee, fee,
     entryPointValue: entryPv, tickSize: valuationSpec.tickSize });
   const portfolioValuation = evaluatePositionValuation({ lots: position.openLots, entryPrice: position.avgEntryPrice, currentPrice,
-    direction: position.direction, pointValue: pv, entryFee: position.remainingEntryFee, fee: valuationSpec.fee,
+    direction: position.direction, pointValue: pv, entryFee: position.remainingEntryFee, fee,
     entryPointValue: entryPv, tickSize: valuationSpec.tickSize, realizedPnL: position.realizedPnL });
   return {
     entryNotional: valuation.entryNotional, currentNotional: valuation.currentNotional,
@@ -462,14 +494,11 @@ export function calculateWeightedAveragePosition(positions: PositionRecord[], sp
   const evaluations = active.map(p => evaluateOpenPosition(p, currentPrice, spec));
   const totalRemainingEntryFee = active.reduce((sum, p) => sum + p.remainingEntryFee, 0);
   const totalRealizedPnL = active.reduce((sum, p) => sum + p.realizedPnL, 0);
-  let beCoefficient = 0, beConstant = 0;
-  active.forEach((position, i) => {
-    const currentSpec = specs[i]!, pv = pvs[i]!, entryPv = entryPvs[i]!, sign = dirSign(position.direction);
-    beCoefficient += position.openLots * pv * (sign - currentSpec.fee.brokerPct / 100);
-    beConstant += -sign * position.avgEntryPrice * position.openLots * entryPv - position.remainingEntryFee
-      - position.openLots * currentSpec.fee.exchangeRubPerUnit + position.realizedPnL;
-  });
-  const averageBreakEvenPrice = directions.size === 1 && Math.abs(beCoefficient) > Number.EPSILON ? -beConstant / beCoefficient : null;
+  const pnlPositions: GroupNetPnlPosition[] = active.map((position, index) => ({ lots: position.openLots,
+    entryPrice: position.avgEntryPrice, direction: position.direction, pointValue: pvs[index]!,
+    entryFee: position.remainingEntryFee, exitFeeConfig: position.instrumentSnapshot?.fee ?? specs[index]!.fee,
+    realizedPnL: position.realizedPnL }));
+  const averageBreakEvenPrice = directions.size === 1 ? solveGroupBreakEvenPrice(pnlPositions) : null;
   const commonTickSize = specs.every(s => s.tickSize === specs[0]!.tickSize) ? specs[0]!.tickSize : undefined;
   const executableAverageBreakEvenPrice = averageBreakEvenPrice === null || averageBreakEvenPrice <= 0 || commonTickSize === undefined ? null
     : roundExecutableBreakEvenPrice(averageBreakEvenPrice, commonTickSize, active[0]!.direction);
