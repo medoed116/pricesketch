@@ -38,16 +38,15 @@ export interface AverageEntrySummary {
   breakEvenPrice: number | null;
 }
 
-/** Автоследование использует close бара, ближайшего к целевому логическому индексу. */
+/** Смещение меняет время второй точки; её цена всегда соответствует последнему бару. */
 export function followPositionLine(line: Drawing, bars: readonly MoexCandle[], frame: Timeframe): Drawing {
   if (!linked(line, 'active') || line.positionLink!.lots <= 0 || !line.positionLink!.autoFollow || !bars.length
     || !Number.isSafeInteger(line.positionLink!.followOffsetBars) || (line.positionLink!.followOffsetBars ?? -1) < 0) return line;
   const entryLogicalIndex = timeToLogical(bars, frame, line.points[0]!.time);
   const lastBarIndex = bars.length - 1;
   const targetLogicalIndex = Math.max(entryLogicalIndex, lastBarIndex - line.positionLink!.followOffsetBars!);
-  const sampleBarIndex = Math.max(0, Math.min(lastBarIndex, Math.round(targetLogicalIndex)));
   return { ...line, points: [line.points[0]!, {
-    time: logicalToTime(bars, frame, targetLogicalIndex), price: bars[sampleBarIndex]!.close,
+    time: logicalToTime(bars, frame, targetLogicalIndex), price: bars[lastBarIndex]!.close,
   }] };
 }
 

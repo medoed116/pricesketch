@@ -13,6 +13,7 @@ import type { PositionPortfolioState, StorageLike, TradeJournalEntry } from '../
 import { reconcilePositionJournal } from '../storage/position-transactions';
 import type { PositionLineAction, PositionLineActionResult } from '../drawings/position-line-actions';
 import { displayDateTimeLocal, displayDateTimeToUnix, displayTimezoneTag, onDisplayTimezoneChange } from '../chart/display-time';
+import { importMoexPortfolio, moexPortfolioSpec } from '../storage/moex-portfolio-import';
 
 const modalMarkup = `
 <dialog id="position-manager" class="position-manager" aria-labelledby="position-manager-title">
@@ -57,6 +58,7 @@ const modalMarkup = `
     </section>
     <section data-position-panel="open" hidden>
       <div class="position-deposit"><label>Начальный депозит, ₽<input id="position-initial-deposit" type="number" min="0" step="any" inputmode="decimal" value="0"></label></div>
+      <button id="position-import-moex" class="position-secondary" type="button">Загрузить 12 позиций Мосбиржи</button>
       <div id="position-account" class="position-account"></div>
       <label class="position-check position-average"><input id="position-average-line" type="checkbox"> Линия средней цены на графике</label>
       <div id="open-position-list" class="position-list"></div>
@@ -96,6 +98,9 @@ const percent = (value: number | null | undefined): string => value === null || 
 const isBadgeAnchor = (value: string): value is BadgeAnchor => value === 'left' || value === 'center' || value === 'right';
 
 function specForInstrument(instrument: Instrument, stored?: InstrumentSpec): InstrumentSpec {
+  if (['IRUS.P', 'MMH7', 'MMM7'].includes(instrument.ticker)) return {
+    ...moexPortfolioSpec(instrument.ticker), ...(stored?.goPerUnit ? { goPerUnit: stored.goPerUnit } : {}),
+  };
   if (stored) return { ...stored, ticker: instrument.ticker };
   const stock = instrument.type === 'share';
   return { ticker: instrument.ticker, kind: stock ? 'stock' : 'futures', lotSize: instrument.lotSize ?? 1,
@@ -113,7 +118,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
   let state: PositionPortfolioState = loadPositionPortfolio(storage);
   let portfolioRevision = 0;
   const pendingOperations = new Set<string>();
-  const prices = new Map<string, Quote>();
+  const prices = new Map<string, Quote>(Object.entries(state.settings.latestPrices));
   let currentInstrument: Instrument | undefined;
   let currentQuote: Quote | undefined;
   let entryPriceEdited = false;
@@ -189,6 +194,16 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
   }
   byId<HTMLButtonElement>('positions-open').onclick = () => open('open');
   byId<HTMLButtonElement>('journal-open').onclick = () => open('journal');
+  byId<HTMLButtonElement>('position-import-moex').onclick = async () => {
+    const button = byId<HTMLButtonElement>('position-import-moex');
+    button.disabled = true;
+    try {
+      const result = await importMoexPortfolio(storage);
+      announce(`Импорт завершён: добавлено ${result.added} позиций. Обновляем график.`);
+      location.reload();
+    } catch (error) { announce(error instanceof Error ? error.message : 'Импорт не удался', true); }
+    finally { button.disabled = false; }
+  };
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-position-tab]')) {
     button.onclick = () => setTab(button.dataset.positionTab as 'entry' | 'open' | 'journal');
   }
