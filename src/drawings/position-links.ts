@@ -94,9 +94,13 @@ function sliceDrawing(active: LinkedLine, closed: ReturnType<typeof applyPartial
     id: sliceId, type: 'info-line', points: [active.points[0]!, { time: closed.closedAtTime, price: closed.exitPrice }],
     style: active.style, locked: true, badgeAnchor: active.badgeAnchor ?? 'right',
     positionLink: {
-      positionId: positionLink.positionId, role: 'closed_slice', direction: positionLink.direction,
+      positionId: positionLink.positionId, role: 'closed_slice', initialLots: positionLink.initialLots,
+      initialEntryFee: positionLink.initialEntryFee, initialBrokerEntryFee: positionLink.initialBrokerEntryFee,
+      initialExchangeEntryFee: positionLink.initialExchangeEntryFee, direction: positionLink.direction,
       lots: closed.closeLots, entryPrice: positionLink.entryPrice, entryFeeAllocated: closed.entryFeeSlice,
+      brokerEntryFeeSlice: closed.brokerEntryFeeSlice, exchangeEntryFeeSlice: closed.exchangeEntryFeeSlice,
       exitPrice: closed.exitPrice, exitFee: closed.exitFee, grossPnL: closed.grossPnL, netPnL: closed.netPnL,
+      brokerExitFee: closed.brokerExitFee, exchangeExitFee: closed.exchangeExitFee,
       pointValue: pointValueFromLink(positionLink) ?? pointValue({ ticker: closed.ticker, ...snapshot }), feeConfig: snapshot.fee,
       instrumentKind: snapshot.kind, lotSize: snapshot.lotSize,
       tickSize: snapshot.tickSize, tickValue: snapshot.tickValue,
@@ -116,7 +120,10 @@ function record(line: LinkedLine, drawings: readonly Drawing[] = []): PositionRe
     .map(item => ({ positionId: item.positionLink!.positionId, netPnL: item.positionLink!.netPnL ?? 0 }))).get(link.positionId) ?? 0;
   return {
     id: link.positionId, ticker: '', direction: link.direction, openLots: link.lots,
-    initialLots: link.lots, avgEntryPrice: link.entryPrice, remainingEntryFee: link.entryFeeAllocated,
+    initialLots: link.initialLots ?? link.lots, avgEntryPrice: link.entryPrice, remainingEntryFee: link.entryFeeAllocated,
+    initialEntryFee: link.initialEntryFee, initialBrokerEntryFee: link.initialBrokerEntryFee,
+    initialExchangeEntryFee: link.initialExchangeEntryFee,
+    remainingBrokerEntryFee: link.brokerEntryFeeAllocated, remainingExchangeEntryFee: link.exchangeEntryFeeAllocated,
     realizedPnL: link.realizedPnL ?? fallbackRealized, realizedFees: 0, openedAtTime: line.points[0]!.time,
     status: link.lots ? 'open' : 'closed', autoFollow: link.autoFollow, followOffsetBars: link.followOffsetBars,
     drawingId: line.id,
@@ -142,6 +149,7 @@ export function partialClosePositionOnLine(input: PartialClosePositionOnLineInpu
     ...active,
     positionLink: {
       ...link, lots: closed.position.openLots, entryFeeAllocated: closed.position.remainingEntryFee,
+      brokerEntryFeeAllocated: closed.position.remainingBrokerEntryFee, exchangeEntryFeeAllocated: closed.position.remainingExchangeEntryFee,
       realizedPnL: updateRealizedPnL(link.realizedPnL ?? trade.realizedPnL, balanceDeltaForClosedSlices([closed.closedSlice], 'add')),
       pointValue: link.pointValue ?? pointValue(input.spec), feeConfig: closed.closedSlice.instrumentSnapshot!.fee,
       instrumentKind: closed.closedSlice.instrumentSnapshot!.kind, lotSize: closed.closedSlice.instrumentSnapshot!.lotSize,
@@ -180,6 +188,12 @@ export function updateClosedSliceOnLine(input: UpdateClosedSliceOnLineInput): Po
   if (input.exitTime !== undefined && !Number.isFinite(input.exitTime)) throw new RangeError('exitTime должен быть конечным числом');
   const totalEntryFee = active.positionLink!.entryFeeAllocated + link.entryFeeAllocated
     + otherSlices.reduce((sum, line) => sum + line.positionLink!.entryFeeAllocated, 0);
+  const brokerParts = [active.positionLink!.brokerEntryFeeAllocated, link.brokerEntryFeeSlice,
+    ...otherSlices.map(line => line.positionLink!.brokerEntryFeeSlice)];
+  const exchangeParts = [active.positionLink!.exchangeEntryFeeAllocated, link.exchangeEntryFeeSlice,
+    ...otherSlices.map(line => line.positionLink!.exchangeEntryFeeSlice)];
+  const totalBrokerEntryFee = brokerParts.every((value): value is number => value !== undefined) ? brokerParts.reduce((sum, value) => sum + value, 0) : undefined;
+  const totalExchangeEntryFee = exchangeParts.every((value): value is number => value !== undefined) ? exchangeParts.reduce((sum, value) => sum + value, 0) : undefined;
   const result = recalculateClosedSlice({
     id: slice.id, positionId: link.positionId, ticker: input.spec.ticker, direction: link.direction,
     closeLots: link.lots, exitPrice: link.exitPrice ?? slice.points[1]!.price, closedAtTime: slice.points[1]!.time,
@@ -191,6 +205,8 @@ export function updateClosedSliceOnLine(input: UpdateClosedSliceOnLineInput): Po
     closingInstrumentSnapshot: link.closingInstrumentSnapshot,
   }, { closeLots: input.closeLots, exitPrice: input.exitPrice,
     position: { avgEntryPrice: link.entryPrice, direction: link.direction }, entryFeeSlice: allocateEntryFee(totalEntryFee, input.closeLots, totalLots),
+    ...(totalBrokerEntryFee === undefined ? {} : { brokerEntryFeeSlice: allocateEntryFee(totalBrokerEntryFee, input.closeLots, totalLots) }),
+    ...(totalExchangeEntryFee === undefined ? {} : { exchangeEntryFeeSlice: allocateEntryFee(totalExchangeEntryFee, input.closeLots, totalLots) }),
     spec: link.instrumentKind && link.lotSize && link.tickSize && link.tickValue
       ? { ticker: input.spec.ticker, kind: link.instrumentKind, lotSize: link.lotSize, tickSize: link.tickSize, tickValue: link.tickValue,
         goPerUnit: input.spec.goPerUnit, fee: link.feeConfig ?? input.spec.fee } : input.spec });
@@ -198,6 +214,10 @@ export function updateClosedSliceOnLine(input: UpdateClosedSliceOnLineInput): Po
     ...active.positionLink!,
     lots: availableLots - input.closeLots,
     entryFeeAllocated: remainingEntryFee(totalEntryFee, result.entryFeeSlice + otherSlices.reduce((sum, line) => sum + line.positionLink!.entryFeeAllocated, 0)),
+    ...(totalBrokerEntryFee === undefined ? {} : { brokerEntryFeeAllocated: remainingEntryFee(totalBrokerEntryFee,
+      result.brokerEntryFeeSlice! + otherSlices.reduce((sum, line) => sum + line.positionLink!.brokerEntryFeeSlice!, 0)) }),
+    ...(totalExchangeEntryFee === undefined ? {} : { exchangeEntryFeeAllocated: remainingEntryFee(totalExchangeEntryFee,
+      result.exchangeEntryFeeSlice! + otherSlices.reduce((sum, line) => sum + line.positionLink!.exchangeEntryFeeSlice!, 0)) }),
     realizedPnL: updateRealizedPnL(active.positionLink!.realizedPnL ?? groupClosedSliceNetPnl([
       ...otherSlices.map(line => ({ positionId: line.positionLink!.positionId, netPnL: line.positionLink!.netPnL ?? 0 })),
       { positionId: link.positionId, netPnL: link.netPnL ?? 0 },
@@ -208,6 +228,8 @@ export function updateClosedSliceOnLine(input: UpdateClosedSliceOnLineInput): Po
     ...slice, points: [slice.points[0]!, { time: input.exitTime ?? slice.points[1]!.time, price: input.exitPrice }],
     positionLink: { ...link, lots: input.closeLots, entryFeeAllocated: result.entryFeeSlice, exitPrice: input.exitPrice,
       exitFee: result.exitFee, grossPnL: result.grossPnL, netPnL: result.netPnL,
+      brokerEntryFeeSlice: result.brokerEntryFeeSlice, exchangeEntryFeeSlice: result.exchangeEntryFeeSlice,
+      brokerExitFee: result.brokerExitFee, exchangeExitFee: result.exchangeExitFee,
       instrumentKind: result.instrumentSnapshot.kind, lotSize: result.instrumentSnapshot.lotSize,
       tickSize: result.instrumentSnapshot.tickSize, tickValue: result.instrumentSnapshot.tickValue,
       feeConfig: result.instrumentSnapshot.fee, closingInstrumentSnapshot: result.closingInstrumentSnapshot },
@@ -228,6 +250,10 @@ export function removeClosedSliceLine(document: DrawingDocument, sliceDrawingId:
   const activeLine: InfoLineDrawing = { ...active, positionLink: {
     ...active.positionLink!, lots: active.positionLink!.lots + slice.positionLink!.lots,
     entryFeeAllocated: active.positionLink!.entryFeeAllocated + slice.positionLink!.entryFeeAllocated,
+    ...(active.positionLink!.brokerEntryFeeAllocated !== undefined && slice.positionLink!.brokerEntryFeeSlice !== undefined
+      ? { brokerEntryFeeAllocated: active.positionLink!.brokerEntryFeeAllocated + slice.positionLink!.brokerEntryFeeSlice } : {}),
+    ...(active.positionLink!.exchangeEntryFeeAllocated !== undefined && slice.positionLink!.exchangeEntryFeeSlice !== undefined
+      ? { exchangeEntryFeeAllocated: active.positionLink!.exchangeEntryFeeAllocated + slice.positionLink!.exchangeEntryFeeSlice } : {}),
     realizedPnL: updateRealizedPnL(realizedBefore, deltaNetPnL),
   } };
   const lines = document.lines.filter(line => line.id !== slice.id).map(line => line.id === active.id ? activeLine : line);
@@ -247,6 +273,10 @@ export function removeClosedSliceFinancial(document: DrawingDocument, sliceDrawi
   const activeLine: InfoLineDrawing = { ...active, positionLink: {
     ...active.positionLink!, lots: active.positionLink!.lots + slice.positionLink!.lots,
     entryFeeAllocated: active.positionLink!.entryFeeAllocated + slice.positionLink!.entryFeeAllocated,
+    ...(active.positionLink!.brokerEntryFeeAllocated !== undefined && slice.positionLink!.brokerEntryFeeSlice !== undefined
+      ? { brokerEntryFeeAllocated: active.positionLink!.brokerEntryFeeAllocated + slice.positionLink!.brokerEntryFeeSlice } : {}),
+    ...(active.positionLink!.exchangeEntryFeeAllocated !== undefined && slice.positionLink!.exchangeEntryFeeSlice !== undefined
+      ? { exchangeEntryFeeAllocated: active.positionLink!.exchangeEntryFeeAllocated + slice.positionLink!.exchangeEntryFeeSlice } : {}),
     realizedPnL: updateRealizedPnL(realizedBefore, deltaNetPnL),
   } };
   const visualLine: InfoLineDrawing = { ...slice, positionLink: undefined, locked: false };

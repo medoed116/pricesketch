@@ -19,8 +19,9 @@ import { steps, validAnchors } from './placement';
 import { installDrawingTools } from './tools';
 import { averageEntrySummaries, followPositionLine, partialClosePositionOnLine as closeOnLine, removeClosedSliceFinancial as removeSliceFinancialOnLine, removeClosedSliceLine as removeSliceOnLine, removeClosedSliceVisualOnly as removeSliceVisualOnly, updateClosedSliceOnLine as updateSliceOnLine } from './position-links';
 import type { PartialClosePositionOnLineInput, PositionLineMutation, UpdateClosedSliceOnLineInput } from './position-links';
-import { instrumentSpecFromPointValue } from '../position-engine/index';
+import { instrumentSpecFromPointValue, pointValue } from '../position-engine/index';
 import type { InstrumentSpec } from '../position-engine/index';
+import type { PositionRecord } from '../position-engine/index';
 type Ticker = Instrument['ticker'];
 
 interface Workspace {
@@ -33,6 +34,7 @@ export function mountDrawingEngine(
   element: HTMLElement, chart: IChartApi, series: ISeriesApi<'Candlestick'>, setDrawingMode: (enabled: boolean) => void,
 ) {
   const workspaces = new Map<Ticker, Workspace>();
+  const positionDrawingListeners = new Set<(snapshot: { ticker: string; lines: Drawing[] }) => void>();
   const projection = createProjection(chart, series);
   let workspace: Workspace | undefined;
   let currentFrame: Timeframe | undefined;
@@ -269,6 +271,7 @@ export function mountDrawingEngine(
   function save(value: DrawingDocument, state = workspace): void {
     if (!state) return;
     state.document = value;
+    publishPositionDrawings(state);
     alerts.update(state.ticker, value.lines);
     render();
     void saveDrawings(state.ticker, value).then(saved => {
@@ -276,6 +279,13 @@ export function mountDrawingEngine(
       state.saveFailed = !saved;
       if (workspace === state) render();
     });
+  }
+  function publishPositionDrawings(state: Workspace): void {
+    for (const listener of positionDrawingListeners) publishPositionDrawingsTo(listener, state);
+  }
+  function publishPositionDrawingsTo(listener: (snapshot: { ticker: string; lines: Drawing[] }) => void, state: Workspace): void {
+    const snapshot = { ticker: state.ticker, lines: state.document.lines.filter(line => line.type === 'info-line' && line.positionLink) };
+    listener(snapshot);
   }
   function commit(lines: readonly Drawing[]): void {
     if (workspace?.ready) save(editDocument(workspace.document, lines));
@@ -333,6 +343,7 @@ export function mountDrawingEngine(
       state.document = document ?? emptyDocument;
       state.ready = true;
       alerts.update(ticker, state.document.lines);
+      publishPositionDrawings(state);
       if (state === workspace) render();
     });
     return state;
@@ -361,17 +372,100 @@ export function mountDrawingEngine(
       projection.setData(data);
       drawing.redraw();
     },
+    subscribePositionDrawings(listener: (snapshot: { ticker: string; lines: Drawing[] }) => void): () => void {
+      positionDrawingListeners.add(listener);
+      for (const state of workspaces.values()) if (state.ready) publishPositionDrawingsTo(listener, state);
+      return () => positionDrawingListeners.delete(listener);
+    },
+    createPositionLine(position: PositionRecord, badgeAnchor: BadgeAnchor): string {
+      const state = workspace, bars = projection.transform()?.bars;
+      if (!state?.ready || state.ticker !== position.ticker || !position.instrumentSnapshot || position.openLots <= 0) {
+        throw new Error('Для привязки выберите график тикера позиции и дождитесь загрузки его рисунков');
+      }
+      const snapshot = position.instrumentSnapshot;
+      const pv = pointValue({ ticker: position.ticker, ...snapshot });
+      const entryTime = position.openedAtTime;
+      const lastTime = bars?.at(-1)?.time ?? entryTime;
+      const line = createDrawing('info-line', [{ time: entryTime, price: position.avgEntryPrice }, { time: lastTime, price: position.avgEntryPrice }]);
+      line.badgeAnchor = badgeAnchor;
+      line.positionLink = { positionId: position.id, role: 'active', initialLots: position.initialLots,
+        initialEntryFee: position.initialEntryFee, initialBrokerEntryFee: position.initialBrokerEntryFee,
+        initialExchangeEntryFee: position.initialExchangeEntryFee, direction: position.direction, lots: position.openLots,
+        entryPrice: position.avgEntryPrice, entryFeeAllocated: position.remainingEntryFee,
+        brokerEntryFeeAllocated: position.remainingBrokerEntryFee, exchangeEntryFeeAllocated: position.remainingExchangeEntryFee, pointValue: pv,
+        feeConfig: { ...snapshot.fee }, instrumentKind: snapshot.kind, lotSize: snapshot.lotSize,
+        tickSize: snapshot.tickSize, tickValue: snapshot.tickValue, autoFollow: position.autoFollow,
+        followOffsetBars: position.followOffsetBars ?? 0, realizedPnL: position.realizedPnL };
+      add(line);
+      return line.id;
+    },
+    setPositionLinePreferences(ticker: string, positionId: string, preferences: { badgeAnchor: BadgeAnchor; autoFollow: boolean; followOffsetBars: number }): void {
+      const state = workspaces.get(ticker as Ticker);
+      if (!state?.ready) throw new Error('Документ рисунков для тикера ещё не загружен');
+      if (!Number.isSafeInteger(preferences.followOffsetBars) || preferences.followOffsetBars < 0) throw new RangeError('Смещение должно быть целым числом не меньше нуля');
+      const lines = state.document.lines.map(line => line.type === 'info-line' && line.positionLink?.role === 'active'
+        && line.positionLink.positionId === positionId ? { ...line, badgeAnchor: preferences.badgeAnchor,
+          positionLink: { ...line.positionLink, autoFollow: preferences.autoFollow, followOffsetBars: preferences.followOffsetBars } } : line);
+      if (lines.some((line, index) => line !== state.document.lines[index])) save(editDocument(state.document, lines), state);
+    },
+    updatePositionLine(position: PositionRecord): boolean {
+      const state = workspaces.get(position.ticker as Ticker);
+      if (!state?.ready || !position.instrumentSnapshot) return false;
+      const snapshot = position.instrumentSnapshot, pv = pointValue({ ticker: position.ticker, ...snapshot });
+      let found = false;
+      const lines = state.document.lines.map(line => {
+        if (line.type !== 'info-line' || line.positionLink?.role !== 'active' || line.positionLink.positionId !== position.id) return line;
+        found = true;
+        return { ...line, points: [{ ...line.points[0]!, time: position.openedAtTime, price: position.avgEntryPrice }, line.points[1]!],
+          positionLink: { ...line.positionLink, initialLots: position.initialLots, initialEntryFee: position.initialEntryFee,
+            initialBrokerEntryFee: position.initialBrokerEntryFee, initialExchangeEntryFee: position.initialExchangeEntryFee,
+            direction: position.direction, lots: position.openLots, entryPrice: position.avgEntryPrice,
+            entryFeeAllocated: position.remainingEntryFee, pointValue: pv, feeConfig: { ...snapshot.fee },
+            brokerEntryFeeAllocated: position.remainingBrokerEntryFee, exchangeEntryFeeAllocated: position.remainingExchangeEntryFee,
+            instrumentKind: snapshot.kind, lotSize: snapshot.lotSize, tickSize: snapshot.tickSize, tickValue: snapshot.tickValue,
+            autoFollow: position.autoFollow, followOffsetBars: position.followOffsetBars ?? 0, realizedPnL: position.realizedPnL } };
+      });
+      if (found) save(editDocument(state.document, lines), state);
+      return found;
+    },
+    removePositionLines(ticker: string, positionId: string, removeClosedSlices: boolean): void {
+      const state = workspaces.get(ticker as Ticker);
+      if (!state?.ready) return;
+      const lines = state.document.lines.flatMap(line => {
+        if (line.type !== 'info-line' || line.positionLink?.positionId !== positionId) return [line];
+        if (line.positionLink.role === 'closed_slice' && removeClosedSlices) return [];
+        return [{ ...line, positionLink: undefined, locked: false }];
+      });
+      if (lines.some((line, index) => line !== state.document.lines[index]) || lines.length !== state.document.lines.length) save(editDocument(state.document, lines), state);
+    },
+    setShowAverageEntryLine(value: boolean): void { showAverageEntryLine = value; saveShowAverageEntryLine(value); render(); },
     partialClosePositionOnLine(input: Omit<PartialClosePositionOnLineInput, 'document'>) {
-      return mutatePositionDocument(() => closeOnLine({ ...input, document: workspace!.document }));
+      const state = workspaces.get(input.spec.ticker as Ticker);
+      if (!state?.ready) throw new Error('Документ рисунков ещё не загружен');
+      const result = closeOnLine({ ...input, document: state.document });
+      save(result.document, state);
+      return result;
     },
     updateClosedSliceOnLine(input: Omit<UpdateClosedSliceOnLineInput, 'document'>) {
-      return mutatePositionDocument(() => updateSliceOnLine({ ...input, document: workspace!.document }));
+      const state = workspaces.get(input.spec.ticker as Ticker);
+      if (!state?.ready) throw new Error('Документ рисунков ещё не загружен');
+      const result = updateSliceOnLine({ ...input, document: state.document });
+      save(result.document, state);
+      return result;
     },
-    removeClosedSliceLine(sliceDrawingId: string, cashBalance?: number) {
-      return mutatePositionDocument(() => removeSliceOnLine(workspace!.document, sliceDrawingId, cashBalance));
+    removeClosedSliceLine(sliceDrawingId: string, cashBalance?: number, ticker: string | undefined = workspace?.ticker) {
+      const state = ticker ? workspaces.get(ticker as Ticker) : undefined;
+      if (!state?.ready) return {};
+      const result = removeSliceOnLine(state.document, sliceDrawingId, cashBalance);
+      save(result.document, state);
+      return result;
     },
-    removeClosedSliceFinancial(sliceDrawingId: string, cashBalance?: number) {
-      return mutatePositionDocument(() => removeSliceFinancialOnLine(workspace!.document, sliceDrawingId, cashBalance));
+    removeClosedSliceFinancial(sliceDrawingId: string, cashBalance?: number, ticker = workspace?.ticker) {
+      const state = ticker ? workspaces.get(ticker as Ticker) : undefined;
+      if (!state?.ready) return {};
+      const result = removeSliceFinancialOnLine(state.document, sliceDrawingId, cashBalance);
+      save(result.document, state);
+      return result;
     },
     removeClosedSliceVisualOnly(sliceDrawingId: string) {
       return mutatePositionDocument(() => removeSliceVisualOnly(workspace!.document, sliceDrawingId));

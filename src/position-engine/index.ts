@@ -31,7 +31,11 @@ export type EntryPlan = {
   recommendedLots: number;
   notional: number;
   entryFee: number;
+  brokerEntryFee: number;
+  exchangeEntryFee: number;
   estimatedRoundFee: number;
+  brokerRoundFee: number;
+  exchangeRoundFee: number;
   riskRub: number;
   riskPct: number;
   requiredMargin: number | null;
@@ -61,12 +65,22 @@ export type PositionRecord = {
   drawingId?: string;
   status?: PositionStatus;
   instrumentSnapshot?: InstrumentSnapshot;
+  stopLossPrice?: number;
+  takeProfitPrice?: number;
+  entryRiskRub?: number;
+  remainingBrokerEntryFee?: number;
+  remainingExchangeEntryFee?: number;
+  initialEntryFee?: number;
+  initialBrokerEntryFee?: number;
+  initialExchangeEntryFee?: number;
 };
 
 export type OpenPositionInput = {
   id: string; ticker: string; direction: Direction; lots: number; entryPrice: number;
   entryFee: number; openedAtTime: number; spec: InstrumentSpec;
   autoFollow?: boolean; followOffsetBars?: number; drawingId?: string;
+  stopLossPrice?: number; takeProfitPrice?: number; entryRiskRub?: number;
+  brokerEntryFee?: number; exchangeEntryFee?: number;
 };
 
 /** Создаёт запись позиции со снимком инструмента и комиссий на момент входа. */
@@ -78,9 +92,19 @@ export function openPositionRecord(input: OpenPositionInput): PositionRecord {
   pointValue(spec); validateFee(spec.fee);
   const followOffsetBars = input.followOffsetBars;
   if (followOffsetBars !== undefined && (!Number.isSafeInteger(followOffsetBars) || followOffsetBars < 0)) throw new RangeError('followOffsetBars must be a non-negative integer');
+  const brokerEntryFee = input.brokerEntryFee, exchangeEntryFee = input.exchangeEntryFee;
+  if ((brokerEntryFee !== undefined && (!Number.isFinite(brokerEntryFee) || brokerEntryFee < 0))
+    || (exchangeEntryFee !== undefined && (!Number.isFinite(exchangeEntryFee) || exchangeEntryFee < 0))
+    || (brokerEntryFee !== undefined && exchangeEntryFee !== undefined && Math.abs(brokerEntryFee + exchangeEntryFee - entryFee) > 1e-6)) {
+    throw new RangeError('Entry fee components must be finite, non-negative and add up to entryFee');
+  }
   return { id, ticker, direction, openLots: lots, initialLots: lots, avgEntryPrice: entryPrice,
-    remainingEntryFee: entryFee, realizedPnL: 0, realizedFees: 0, openedAtTime, status: 'open',
+    remainingEntryFee: entryFee, initialEntryFee: entryFee,
+    initialBrokerEntryFee: brokerEntryFee, initialExchangeEntryFee: exchangeEntryFee,
+    remainingBrokerEntryFee: brokerEntryFee, remainingExchangeEntryFee: exchangeEntryFee,
+    realizedPnL: 0, realizedFees: 0, openedAtTime, status: 'open',
     autoFollow: input.autoFollow, followOffsetBars, drawingId: input.drawingId,
+    stopLossPrice: input.stopLossPrice, takeProfitPrice: input.takeProfitPrice, entryRiskRub: input.entryRiskRub,
     instrumentSnapshot: { kind: spec.kind, lotSize: spec.lotSize, tickSize: spec.tickSize, tickValue: spec.tickValue, fee: { ...spec.fee } } };
 }
 
@@ -89,6 +113,11 @@ export type ClosedSliceRecord = {
   positionId: string;
   ticker: string;
   direction: Direction;
+  entryPrice?: number;
+  positionInitialLots?: number;
+  positionInitialEntryFee?: number;
+  positionInitialBrokerEntryFee?: number;
+  positionInitialExchangeEntryFee?: number;
   closeLots: number;
   exitPrice: number;
   closedAtTime: number;
@@ -98,6 +127,10 @@ export type ClosedSliceRecord = {
   netPnL: number;
   instrumentSnapshot?: InstrumentSnapshot;
   closingInstrumentSnapshot?: InstrumentSnapshot;
+  brokerEntryFeeSlice?: number;
+  exchangeEntryFeeSlice?: number;
+  brokerExitFee?: number;
+  exchangeExitFee?: number;
 };
 
 export type PartialCloseResult = { position: PositionRecord; closedSlice: ClosedSliceRecord };
@@ -176,15 +209,46 @@ export function groupClosedSliceNetPnl(slices: readonly Pick<ClosedSliceRecord, 
   return grouped;
 }
 
+export type ClosedSliceAggregate = {
+  closeLots: number; entryFeeSlice: number; exitFee: number; grossPnL: number; netPnL: number;
+  brokerEntryFee: number | null; exchangeEntryFee: number | null; brokerExitFee: number | null; exchangeExitFee: number | null;
+};
+/** Сводит журнал без финансовой арифметики в адаптерах и пользовательском слое. */
+export function aggregateClosedSlices(slices: readonly ClosedSliceRecord[]): ClosedSliceAggregate {
+  return slices.reduce<ClosedSliceAggregate>((total, slice) => ({
+    closeLots: total.closeLots + slice.closeLots,
+    entryFeeSlice: total.entryFeeSlice + slice.entryFeeSlice,
+    exitFee: total.exitFee + slice.exitFee,
+    grossPnL: total.grossPnL + slice.grossPnL,
+    netPnL: total.netPnL + slice.netPnL,
+    brokerEntryFee: total.brokerEntryFee === null || slice.brokerEntryFeeSlice === undefined ? null : total.brokerEntryFee + slice.brokerEntryFeeSlice,
+    exchangeEntryFee: total.exchangeEntryFee === null || slice.exchangeEntryFeeSlice === undefined ? null : total.exchangeEntryFee + slice.exchangeEntryFeeSlice,
+    brokerExitFee: total.brokerExitFee === null || slice.brokerExitFee === undefined ? null : total.brokerExitFee + slice.brokerExitFee,
+    exchangeExitFee: total.exchangeExitFee === null || slice.exchangeExitFee === undefined ? null : total.exchangeExitFee + slice.exchangeExitFee,
+  }), { closeLots: 0, entryFeeSlice: 0, exitFee: 0, grossPnL: 0, netPnL: 0,
+    brokerEntryFee: 0, exchangeEntryFee: 0, brokerExitFee: 0, exchangeExitFee: 0 });
+}
+
 /** Комиссия одной стороны: брокерская с номинала исполнения плюс биржевая за единицу. */
 export function sideFee(qty: number, price: number, fee: FeeConfig, valuePerPoint = 1): number {
   assertFinite('qty', qty);
   assertFinite('price', price);
   if (qty < 0 || price < 0 || !Number.isFinite(valuePerPoint) || !(valuePerPoint > 0)) throw new RangeError('qty, price and point value must be non-negative/positive');
+  return sideFeeBreakdown(qty, price, fee, valuePerPoint).total;
+}
+
+export type SideFeeBreakdown = { brokerFee: number; exchangeFee: number; total: number };
+
+/** Разбивает комиссию исполнения на брокерскую и биржевую части в одном финансовом месте. */
+export function sideFeeBreakdown(qty: number, price: number, fee: FeeConfig, valuePerPoint = 1): SideFeeBreakdown {
+  assertFinite('qty', qty); assertFinite('price', price);
+  if (qty < 0 || price < 0 || !Number.isFinite(valuePerPoint) || valuePerPoint <= 0) throw new RangeError('qty, price and point value must be non-negative/positive');
   validateFee(fee);
-  const result = qty * price * valuePerPoint * fee.brokerPct / 100 + qty * fee.exchangeRubPerUnit;
-  assertFinite('side fee result', result);
-  return result;
+  const brokerFee = qty * price * valuePerPoint * fee.brokerPct / 100;
+  const exchangeFee = qty * fee.exchangeRubPerUnit;
+  const total = brokerFee + exchangeFee;
+  for (const [name, value] of Object.entries({ brokerFee, exchangeFee, total })) assertFinite(name, value);
+  return { brokerFee, exchangeFee, total };
 }
 
 export type GroupNetPnlPosition = {
@@ -352,22 +416,28 @@ export function calculateEntryPlan(input: EntryPlanInput): EntryPlan {
   const riskBudget = input.riskMode === 'percent' ? deposit * riskValue / 100 : riskValue;
   if (input.manualLots !== undefined && (!Number.isSafeInteger(input.manualLots) || input.manualLots < 0)) throw new RangeError('manualLots must be a non-negative integer');
   const oneLotPriceRisk = Math.abs(entryPrice - stopLoss) * pv;
-  const oneLotFees = sideFee(1, entryPrice, spec.fee, pv) + sideFee(1, stopLoss, spec.fee, pv);
+  const entryUnitFee = sideFeeBreakdown(1, entryPrice, spec.fee, pv);
+  const stopUnitFee = sideFeeBreakdown(1, stopLoss, spec.fee, pv);
+  const oneLotFees = entryUnitFee.total + stopUnitFee.total;
   const perLotRisk = oneLotPriceRisk + (input.includeCommissionInRisk ? oneLotFees : 0);
-  if (spec.goPerUnit !== undefined && (!Number.isFinite(spec.goPerUnit) || spec.goPerUnit <= 0)) throw new RangeError('goPerUnit must be positive when provided');
-  const marginUnknown = spec.goPerUnit === undefined;
-  const maxLotsByMargin = marginUnknown ? null : Math.floor(deposit / spec.goPerUnit!);
-  if (maxLotsByMargin !== null && !Number.isSafeInteger(maxLotsByMargin)) throw new RangeError('Margin capacity is outside safe integer range');
+  const margin = calculateMarginRequirement(0, spec, deposit);
+  const { marginUnknown, maxLotsByMargin } = margin;
   const recommendedLots = input.manualLots ?? (perLotRisk > 0 ? Math.floor(riskBudget / perLotRisk) : 0);
   const notional = calculateNotional(recommendedLots, entryPrice, pv);
   const entryFee = sideFee(recommendedLots, entryPrice, spec.fee, pv);
-  const estimatedRoundFee = entryFee + sideFee(recommendedLots, stopLoss, spec.fee, pv);
+  const brokerEntryFee = sideFeeBreakdown(recommendedLots, entryPrice, spec.fee, pv).brokerFee;
+  const exchangeEntryFee = sideFeeBreakdown(recommendedLots, entryPrice, spec.fee, pv).exchangeFee;
+  const brokerRoundFee = sideFeeBreakdown(recommendedLots, entryPrice, spec.fee, pv).brokerFee
+    + sideFeeBreakdown(recommendedLots, stopLoss, spec.fee, pv).brokerFee;
+  const exchangeRoundFee = sideFeeBreakdown(recommendedLots, entryPrice, spec.fee, pv).exchangeFee
+    + sideFeeBreakdown(recommendedLots, stopLoss, spec.fee, pv).exchangeFee;
+  const estimatedRoundFee = brokerRoundFee + exchangeRoundFee;
   const riskRub = recommendedLots * oneLotPriceRisk + (input.includeCommissionInRisk ? estimatedRoundFee : 0);
   [recommendedLots, notional, entryFee, estimatedRoundFee, riskRub].forEach((value, index) => assertFinite(['recommendedLots', 'notional', 'entryFee', 'estimatedRoundFee', 'riskRub'][index]!, value));
   const plan: EntryPlan = {
-    recommendedLots, notional, entryFee, estimatedRoundFee, riskRub,
+    recommendedLots, notional, entryFee, brokerEntryFee, exchangeEntryFee, estimatedRoundFee, brokerRoundFee, exchangeRoundFee, riskRub,
     riskPct: riskRub / deposit * 100,
-    requiredMargin: marginUnknown ? null : recommendedLots * spec.goPerUnit!, maxLotsByMargin, marginUnknown,
+    requiredMargin: calculateMarginRequirement(recommendedLots, spec, deposit).requiredMargin, maxLotsByMargin, marginUnknown,
     breakEvenPrice: breakEvenPrice(recommendedLots, entryPrice, input.direction, pv, spec.fee, entryFee),
     executableBreakEvenPrice: recommendedLots && (breakEvenPrice(recommendedLots, entryPrice, input.direction, pv, spec.fee, entryFee) ?? 0) > 0
       ? roundExecutableBreakEvenPrice(breakEvenPrice(recommendedLots, entryPrice, input.direction, pv, spec.fee, entryFee)!, spec.tickSize, input.direction) : null,
@@ -381,6 +451,19 @@ export function calculateEntryPlan(input: EntryPlanInput): EntryPlan {
   return plan;
 }
 
+export type MarginRequirement = { requiredMargin: number | null; maxLotsByMargin: number | null; marginUnknown: boolean };
+/** Оценивает ГО независимо от номинала; отсутствующее значение остаётся явно неизвестным. */
+export function calculateMarginRequirement(lots: number, spec: InstrumentSpec, availableFunds: number): MarginRequirement {
+  if (!Number.isSafeInteger(lots) || lots < 0 || !Number.isFinite(availableFunds)) throw new RangeError('Invalid margin inputs');
+  pointValue(spec);
+  if (spec.goPerUnit === undefined) return { requiredMargin: null, maxLotsByMargin: null, marginUnknown: true };
+  if (!Number.isFinite(spec.goPerUnit) || spec.goPerUnit <= 0) throw new RangeError('goPerUnit must be positive when provided');
+  const requiredMargin = lots * spec.goPerUnit;
+  const maxLotsByMargin = Math.floor(Math.max(0, availableFunds) / spec.goPerUnit);
+  if (!Number.isFinite(requiredMargin) || !Number.isSafeInteger(maxLotsByMargin)) throw new RangeError('Margin values are outside safe numeric range');
+  return { requiredMargin, maxLotsByMargin, marginUnknown: false };
+}
+
 export function applyPartialClose(position: PositionRecord, closeLots: number, exitPrice: number, spec: InstrumentSpec, closedAtTime: number, closedSliceId: string): PartialCloseResult {
   if (position.status === 'closed' || !Number.isInteger(position.openLots) || position.openLots <= 0 || !Number.isInteger(closeLots) || closeLots <= 0 || closeLots > position.openLots) throw new RangeError('closeLots must be an integer in (0, openLots]');
   if (!Number.isFinite(exitPrice) || exitPrice <= 0 || !Number.isFinite(closedAtTime) || !closedSliceId) throw new RangeError('exitPrice, closedAtTime and closedSliceId are required');
@@ -391,7 +474,10 @@ export function applyPartialClose(position: PositionRecord, closeLots: number, e
   const pv = pointValue(executionSpec);
   const alpha = closeLots / position.openLots;
   const entryFeeSlice = position.remainingEntryFee * alpha;
-  const exitFee = sideFee(closeLots, exitPrice, executionSpec.fee, pv);
+  const brokerEntryFeeSlice = position.remainingBrokerEntryFee === undefined ? undefined : position.remainingBrokerEntryFee * alpha;
+  const exchangeEntryFeeSlice = position.remainingExchangeEntryFee === undefined ? undefined : position.remainingExchangeEntryFee * alpha;
+  const exitBreakdown = sideFeeBreakdown(closeLots, exitPrice, executionSpec.fee, pv);
+  const exitFee = exitBreakdown.total;
   const grossPnL = (exitPrice - position.avgEntryPrice) * dirSign(position.direction) * pv * closeLots;
   const netPnL = grossPnL - entryFeeSlice - exitFee;
   [entryFeeSlice, exitFee, grossPnL, netPnL].forEach((value, index) => assertFinite(['entryFeeSlice', 'exitFee', 'grossPnL', 'netPnL'][index]!, value));
@@ -399,13 +485,19 @@ export function applyPartialClose(position: PositionRecord, closeLots: number, e
   const updated: PositionRecord = {
     ...position, openLots,
     remainingEntryFee: openLots === 0 ? 0 : position.remainingEntryFee - entryFeeSlice,
+    remainingBrokerEntryFee: brokerEntryFeeSlice === undefined || openLots === 0 ? (openLots === 0 ? 0 : undefined) : position.remainingBrokerEntryFee! - brokerEntryFeeSlice,
+    remainingExchangeEntryFee: exchangeEntryFeeSlice === undefined || openLots === 0 ? (openLots === 0 ? 0 : undefined) : position.remainingExchangeEntryFee! - exchangeEntryFeeSlice,
     realizedPnL: position.realizedPnL + netPnL,
     realizedFees: position.realizedFees + entryFeeSlice + exitFee,
     status: openLots === 0 ? 'closed' : 'open',
   };
   return { position: updated, closedSlice: {
     id: closedSliceId, positionId: position.id, ticker: position.ticker, direction: position.direction,
+    entryPrice: position.avgEntryPrice, positionInitialLots: position.initialLots,
+    positionInitialEntryFee: position.initialEntryFee ?? position.remainingEntryFee,
+    positionInitialBrokerEntryFee: position.initialBrokerEntryFee, positionInitialExchangeEntryFee: position.initialExchangeEntryFee,
     closeLots, exitPrice, closedAtTime, entryFeeSlice, exitFee, grossPnL, netPnL,
+    brokerEntryFeeSlice, exchangeEntryFeeSlice, brokerExitFee: exitBreakdown.brokerFee, exchangeExitFee: exitBreakdown.exchangeFee,
     instrumentSnapshot: position.instrumentSnapshot ?? { kind: executionSpec.kind, lotSize: executionSpec.lotSize, tickSize: executionSpec.tickSize, tickValue: executionSpec.tickValue, fee: executionSpec.fee },
     closingInstrumentSnapshot: { kind: executionSpec.kind, lotSize: executionSpec.lotSize, tickSize: executionSpec.tickSize,
       tickValue: executionSpec.tickValue, fee: { ...executionSpec.fee } },
@@ -517,6 +609,57 @@ export function calculateWeightedAveragePosition(positions: PositionRecord[], sp
 
 export type AccountSummary = { initialDeposit: number; cashBalance: number; closedSlicesNetPnL: number; openUnrealizedPnL: number; equity: number };
 
+export type PositionQuote = { price: number; time: number };
+export type PortfolioPositionValuation = {
+  positionId: string; quote?: PositionQuote; valuation?: OpenPositionEvaluation;
+  margin: MarginRequirement; riskRub: number | null;
+};
+export type PositionPortfolioSummary = {
+  account: AccountSummary | null; positions: PortfolioPositionValuation[]; marginUsed: number | null;
+  freeFunds: number | null; totalNotional: number; openNetPnL: number; riskRub: number | null;
+  quotesComplete: boolean; marginUnknown: boolean;
+};
+
+/** Единая агрегация счёта; неполная котировка или неизвестное ГО явно сохраняются в статусах. */
+export function calculatePositionPortfolio(input: {
+  initialDeposit: number; closedSlices: ClosedSliceRecord[]; positions: PositionRecord[];
+  quotes: Readonly<Record<string, PositionQuote>>; specs: Readonly<Record<string, InstrumentSpec>>;
+  includeCommissionInRisk: boolean;
+}): PositionPortfolioSummary {
+  if (!Number.isFinite(input.initialDeposit) || input.initialDeposit < 0 || typeof input.includeCommissionInRisk !== 'boolean') {
+    throw new RangeError('Initial deposit and risk commission setting are invalid');
+  }
+  const open = input.positions.filter(position => position.status !== 'closed' && position.openLots > 0);
+  const provisional = open.map(position => {
+    const spec = input.specs[position.ticker] ?? (position.instrumentSnapshot ? { ticker: position.ticker, ...position.instrumentSnapshot } : undefined);
+    if (!spec) throw new RangeError(`Нет спецификации для ${position.ticker}`);
+    const quote = input.quotes[position.ticker];
+    const valuation = quote ? evaluateOpenPosition(position, quote.price, spec) : undefined;
+    const margin = calculateMarginRequirement(position.openLots, spec, input.initialDeposit);
+    let riskRub: number | null = null;
+    if (position.stopLossPrice !== undefined && position.stopLossPrice > 0) {
+      try {
+        riskRub = calculateEntryPlan({ deposit: Math.max(1, input.initialDeposit), riskMode: 'amount', riskValue: 0,
+          direction: position.direction, entryPrice: position.avgEntryPrice, stopLoss: position.stopLossPrice,
+          ...(position.takeProfitPrice ? { takeProfit: position.takeProfitPrice } : {}), spec,
+          includeCommissionInRisk: input.includeCommissionInRisk, manualLots: position.openLots }).riskRub;
+      } catch { riskRub = null; }
+    }
+    return { positionId: position.id, quote, valuation, margin, riskRub };
+  });
+  const quotesComplete = provisional.every(item => item.valuation !== undefined);
+  const openNetPnL = provisional.reduce((sum, item) => sum + (item.valuation?.netUnrealizedPnL ?? 0), 0);
+  const totalNotional = provisional.reduce((sum, item) => sum + (item.valuation?.currentNotional ?? 0), 0);
+  const marginUnknown = provisional.some(item => item.margin.marginUnknown);
+  const marginUsed = marginUnknown ? null : provisional.reduce((sum, item) => sum + (item.margin.requiredMargin ?? 0), 0);
+  const account = input.initialDeposit > 0 ? calculateAccountSummary(input.initialDeposit, input.closedSlices, openNetPnL) : null;
+  const cashBalance = account?.cashBalance ?? null;
+  const freeFunds = cashBalance === null || marginUsed === null ? null : cashBalance - marginUsed;
+  const riskRub = provisional.some(item => item.riskRub === null) ? null : provisional.reduce((sum, item) => sum + item.riskRub!, 0);
+  return { account, positions: provisional, marginUsed, freeFunds, totalNotional, openNetPnL, riskRub,
+    quotesComplete, marginUnknown };
+}
+
 export function calculateAccountSummary(initialDeposit: number, closedSlices: ClosedSliceRecord[], openUnrealizedPnL = 0): AccountSummary {
   if (![initialDeposit, openUnrealizedPnL].every(Number.isFinite) || initialDeposit <= 0) throw new RangeError('Initial deposit must be positive and account values finite');
   if (closedSlices.some(slice => !Number.isFinite(slice.netPnL))) throw new RangeError('Closed slice net PnL must be finite');
@@ -526,8 +669,8 @@ export function calculateAccountSummary(initialDeposit: number, closedSlices: Cl
   return { initialDeposit, cashBalance, closedSlicesNetPnL, openUnrealizedPnL, equity: cashBalance + openUnrealizedPnL };
 }
 
-export type ClosedSliceUpdate = Pick<ClosedSliceRecord, 'closeLots' | 'exitPrice'> & { position: Pick<PositionRecord, 'avgEntryPrice' | 'direction'>; entryFeeSlice: number; spec: InstrumentSpec };
-export type ClosedSliceRecalculation = { grossPnL: number; exitFee: number; netPnL: number; deltaNetPnL: number; entryFeeSlice: number; instrumentSnapshot: InstrumentSnapshot; closingInstrumentSnapshot: InstrumentSnapshot };
+export type ClosedSliceUpdate = Pick<ClosedSliceRecord, 'closeLots' | 'exitPrice'> & { position: Pick<PositionRecord, 'avgEntryPrice' | 'direction'>; entryFeeSlice: number; brokerEntryFeeSlice?: number; exchangeEntryFeeSlice?: number; spec: InstrumentSpec };
+export type ClosedSliceRecalculation = { grossPnL: number; exitFee: number; brokerExitFee: number; exchangeExitFee: number; netPnL: number; deltaNetPnL: number; entryFeeSlice: number; brokerEntryFeeSlice?: number; exchangeEntryFeeSlice?: number; instrumentSnapshot: InstrumentSnapshot; closingInstrumentSnapshot: InstrumentSnapshot };
 
 export function recalculateClosedSlice(oldSlice: ClosedSliceRecord, update: ClosedSliceUpdate): ClosedSliceRecalculation {
   if (!Number.isInteger(update.closeLots) || update.closeLots <= 0 || !Number.isFinite(update.exitPrice) || update.exitPrice <= 0
@@ -537,9 +680,12 @@ export function recalculateClosedSlice(oldSlice: ClosedSliceRecord, update: Clos
     ? { ticker: oldSlice.ticker, ...oldSlice.closingInstrumentSnapshot } : update.spec;
   const pv = pointValue(executionSpec);
   const grossPnL = (update.exitPrice - update.position.avgEntryPrice) * dirSign(update.position.direction) * pv * update.closeLots;
-  const exitFee = sideFee(update.closeLots, update.exitPrice, executionSpec.fee, pv);
+  const exitBreakdown = sideFeeBreakdown(update.closeLots, update.exitPrice, executionSpec.fee, pv);
+  const exitFee = exitBreakdown.total;
   const netPnL = grossPnL - update.entryFeeSlice - exitFee;
-  return { grossPnL, exitFee, netPnL, deltaNetPnL: netPnL - oldSlice.netPnL, entryFeeSlice: update.entryFeeSlice,
+  return { grossPnL, exitFee, brokerExitFee: exitBreakdown.brokerFee, exchangeExitFee: exitBreakdown.exchangeFee,
+    netPnL, deltaNetPnL: netPnL - oldSlice.netPnL, entryFeeSlice: update.entryFeeSlice,
+    brokerEntryFeeSlice: update.brokerEntryFeeSlice, exchangeEntryFeeSlice: update.exchangeEntryFeeSlice,
     instrumentSnapshot: oldSlice.instrumentSnapshot ?? { kind: update.spec.kind, lotSize: update.spec.lotSize,
       tickSize: update.spec.tickSize, tickValue: update.spec.tickValue, fee: update.spec.fee },
     closingInstrumentSnapshot: oldSlice.closingInstrumentSnapshot ?? { kind: update.spec.kind, lotSize: update.spec.lotSize,

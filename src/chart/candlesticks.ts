@@ -12,6 +12,8 @@ import { createSeriesMarkers } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
 import type { Instrument, Timeframe } from '../data/instruments';
 import { mountDrawingEngine } from '../drawings/engine';
+import type { BadgeAnchor } from '../drawings/model';
+import type { PositionRecord } from '../position-engine/index';
 import type { CandlePrices } from '../ui/market-legend';
 import { indicatorLabel } from './indicator-label';
 import { installChartTypes } from './chart-types';
@@ -207,6 +209,15 @@ export function mountChart(container: HTMLElement) {
       listener({ ticker: currentTicker, timeframe: currentTimeframe, candles: currentData, dataVersion:currentDataVersion });
       return () => marketStateListeners.delete(listener);
     },
+    subscribePositionDrawings: drawings.subscribePositionDrawings,
+    createPositionLine(position: PositionRecord, badgeAnchor: BadgeAnchor): string { return drawings.createPositionLine(position, badgeAnchor); },
+    setPositionLinePreferences: drawings.setPositionLinePreferences,
+    updatePositionLine: drawings.updatePositionLine,
+    removePositionLines: drawings.removePositionLines,
+    setShowAverageEntryLine: drawings.setShowAverageEntryLine,
+    partialClosePositionOnLine: drawings.partialClosePositionOnLine,
+    updateClosedSliceOnLine: drawings.updateClosedSliceOnLine,
+    removeClosedSliceLine: drawings.removeClosedSliceLine,
     show(data: MoexCandle[], timeframe: Timeframe, prepend: number | null, ticker?: Instrument['ticker'],dataVersion?:number): void {
       const scale = chart.timeScale();
       const range = prepend === null ? null : scale.getVisibleLogicalRange();

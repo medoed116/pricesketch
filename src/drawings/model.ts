@@ -10,13 +10,23 @@ export type BadgeAnchor = 'left' | 'center' | 'right';
 export interface PositionLink {
   positionId: string;
   role: 'active' | 'closed_slice';
+  initialLots?: number;
+  initialEntryFee?: number;
+  initialBrokerEntryFee?: number;
+  initialExchangeEntryFee?: number;
   direction: 'long' | 'short';
   lots: number;
   entryPrice: number;
   entryFeeAllocated: number;
+  brokerEntryFeeAllocated?: number;
+  exchangeEntryFeeAllocated?: number;
+  brokerEntryFeeSlice?: number;
+  exchangeEntryFeeSlice?: number;
   realizedPnL?: number;
   exitPrice?: number;
   exitFee?: number;
+  brokerExitFee?: number;
+  exchangeExitFee?: number;
   grossPnL?: number;
   netPnL?: number;
   autoFollow?: boolean;
@@ -161,10 +171,28 @@ function normalisePositionLink(value: unknown): PositionLink | undefined {
     positionId: value.positionId, role: value.role, direction: value.direction, lots: value.lots,
     entryPrice: value.entryPrice, entryFeeAllocated: value.entryFeeAllocated,
   };
+  if (value.initialLots !== undefined) {
+    if (typeof value.initialLots !== 'number' || !Number.isSafeInteger(value.initialLots) || value.initialLots <= 0) return undefined;
+    result.initialLots = value.initialLots;
+  }
+  for (const key of ['initialEntryFee', 'initialBrokerEntryFee', 'initialExchangeEntryFee'] as const) {
+    const field = value[key];
+    if (field !== undefined) {
+      if (typeof field !== 'number' || !Number.isFinite(field) || field < 0) return undefined;
+      result[key] = field;
+    }
+  }
   for (const key of ['exitPrice', 'exitFee', 'grossPnL', 'netPnL'] as const) {
     const field = value[key];
     if (field !== undefined) {
       if (typeof field !== 'number' || !Number.isFinite(field) || (key === 'exitPrice' || key === 'exitFee') && field < 0) return undefined;
+      result[key] = field;
+    }
+  }
+  for (const key of ['brokerEntryFeeAllocated', 'exchangeEntryFeeAllocated', 'brokerEntryFeeSlice', 'exchangeEntryFeeSlice', 'brokerExitFee', 'exchangeExitFee'] as const) {
+    const field = value[key];
+    if (field !== undefined) {
+      if (typeof field !== 'number' || !Number.isFinite(field) || field < 0) return undefined;
       result[key] = field;
     }
   }
