@@ -12,6 +12,10 @@ import { mountHandleCrosshair } from './handle-crosshair';
 import { isHidden, onLayerChange } from './visibility';
 import { installDrawingInput } from './input';
 import { isAnnotation, createDrawing, editDocument, emptyDocument, stepHistory } from './model';
+import { reconcilePositionProjection } from './position-projection';
+import { createKeyedSerialQueue } from './sync-queue';
+import { createPositionLineActionBus } from './position-line-actions';
+import type { PositionLineAction } from './position-line-actions';
 import type { BadgeAnchor, Drawing, DrawingDocument, DrawingPoint, DrawingTool, PositionLink } from './model';
 import { createDrawingPrimitive } from './primitive';
 import { editingActions } from './editing-actions';
@@ -31,12 +35,16 @@ interface Workspace {
   document: DrawingDocument;
   saveFailed?: boolean;
   savePending?: boolean;
+  revision: number;
+  portfolioRevision: number;
 }
 export function mountDrawingEngine(
   element: HTMLElement, chart: IChartApi, series: ISeriesApi<'Candlestick'>, setDrawingMode: (enabled: boolean) => void,
 ) {
   const workspaces = new Map<Ticker, Workspace>();
   const positionDrawingListeners = new Set<(snapshot: { ticker: string; lines: Drawing[] }) => void>();
+  const positionLineActions = createPositionLineActionBus();
+  const documentWrites = createKeyedSerialQueue<Ticker>();
   const projection = createProjection(chart, series);
   let workspace: Workspace | undefined;
   let currentFrame: Timeframe | undefined;
@@ -127,39 +135,54 @@ export function mountDrawingEngine(
       setMode(true);
     },
     ...editingActions(activeLine, () => workspace?.document.lines ?? [], replace, commit, add,
-      () => { selected = undefined; }, projection.transform, (text, save) => tools.note(text, save)),
+      () => { selected = undefined; }, projection.transform, (text, save) => tools.note(text, save), line => {
+        const state = workspace;
+        if (state?.ready && line.type === 'info-line' && line.positionLink?.projectionOwner === 'portfolio') {
+          void positionLineActions.dispatch({ kind: 'hide', ticker: state.ticker, drawingId: line.id,
+            positionId: line.positionLink.positionId });
+        }
+      }),
     badgeAnchor(value: BadgeAnchor) {
       const line = activeLine();
       if (line?.type === 'info-line' && !line.locked && line.badgeAnchor !== value) replace({ ...line, badgeAnchor: value });
     },
-    positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }) {
+    async positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }): Promise<boolean> {
       const line = activeLine();
-      if (line?.type !== 'info-line' || line.locked) return;
+      const state = workspace;
+      if (!state?.ready || line?.type !== 'info-line' || line.locked) return false;
       if (!value) {
-        if (!line.positionLink) return;
+        if (!line.positionLink) return false;
+        if (line.positionLink.projectionOwner === 'portfolio') {
+          return positionLineActions.dispatch({ kind: 'hide', ticker: state.ticker, drawingId: line.id,
+            positionId: line.positionLink.positionId });
+        }
         const positionId = line.positionLink?.positionId;
-        const lines = workspace?.document.lines.map(item => item.type === 'info-line' && item.positionLink?.positionId === positionId
+        const lines = state.document.lines.map(item => item.type === 'info-line' && item.positionLink?.positionId === positionId
           ? { ...item, positionLink: undefined } : item);
-        if (lines) commit(lines);
-        return;
+        commit(lines);
+        return true;
       }
-      const instrument = instruments.find(item => item.ticker === workspace?.ticker);
+      const instrument = instruments.find(item => item.ticker === state.ticker);
+      if (!instrument) return false;
       const kind = instrument?.type === 'share' ? 'stock' : 'futures';
-      const tickSize = instrument?.tickSize ?? 1;
-      const snapshot = instrumentSpecFromPointValue({ ticker: workspace?.ticker ?? '', kind, pointValue: value.pointValue,
+      const tickSize = instrument.tickSize ?? 1;
+      const spec = instrumentSpecFromPointValue({ ticker: state.ticker, kind, pointValue: value.pointValue,
         tickSize, lotSize: instrument?.type === 'share' ? value.pointValue : instrument?.lotSize ?? 1,
         fee: { brokerPct: value.brokerPct, exchangeRubPerUnit: value.exchangeRubPerUnit } });
-      const link: PositionLink = {
+      const action: PositionLineAction = { kind: 'save', ticker: state.ticker, drawingId: line.id,
         positionId: line.positionLink?.role === 'active' ? line.positionLink.positionId : crypto.randomUUID(),
-        role: 'active', direction: value.direction, lots: value.lots, entryPrice: line.points[0]!.price,
-        entryFeeAllocated: value.entryFeeAllocated, pointValue: value.pointValue,
-        feeConfig: { brokerPct: value.brokerPct, exchangeRubPerUnit: value.exchangeRubPerUnit },
-        instrumentKind: snapshot.kind, lotSize: snapshot.lotSize, tickSize: snapshot.tickSize, tickValue: snapshot.tickValue,
-        autoFollow: value.autoFollow, followOffsetBars: value.followOffsetBars,
-      };
-      replace({ ...line, positionLink: link });
+        direction: value.direction, lots: value.lots, entryPrice: line.points[0]!.price, openedAtTime: line.points[0]!.time,
+        entryFeeAllocated: value.entryFeeAllocated, autoFollow: value.autoFollow,
+        followOffsetBars: value.followOffsetBars, badgeAnchor: line.badgeAnchor ?? 'right', spec };
+      return positionLineActions.dispatch(action);
     },
-    partialClose(closeLots: number, exitPrice: number) { closeSelectedPosition(closeLots, exitPrice); },
+    async partialClose(closeLots: number, exitPrice: number): Promise<boolean> {
+      const line = activeLine(), state = workspace;
+      if (!state?.ready || line?.type !== 'info-line' || line.positionLink?.role !== 'active'
+        || line.positionLink.projectionOwner !== 'portfolio') return false;
+      return positionLineActions.dispatch({ kind: 'close', ticker: state.ticker, drawingId: line.id,
+        positionId: line.positionLink.positionId, closeLots, exitPrice, exitTime: Math.floor(Date.now() / 1000) });
+    },
     showAverageEntryLine(value: boolean) {
       showAverageEntryLine = value;
       saveShowAverageEntryLine(value);
@@ -273,15 +296,20 @@ export function mountDrawingEngine(
   function save(value: DrawingDocument, state = workspace): void {
     if (!state) return;
     state.document = value;
+    state.revision++;
     state.savePending = true;
     publishPositionDrawings(state);
     alerts.update(state.ticker, value.lines);
     render();
-    void saveDrawings(state.ticker, value).then(saved => {
-      if (state.document !== value || state.saveFailed === !saved) return;
-      state.saveFailed = !saved;
-      state.savePending = false;
-      if (workspace === state) render();
+    void documentWrites.run(state.ticker, async () => {
+      const document = state.document, revision = state.revision;
+      const saved = await saveDrawings(state.ticker, document);
+      if (state.revision === revision) {
+        state.saveFailed = !saved;
+        state.savePending = false;
+        if (workspace === state) render();
+      }
+      return saved;
     });
   }
   function publishPositionDrawings(state: Workspace): void {
@@ -341,7 +369,7 @@ export function mountDrawingEngine(
   function load(ticker: Ticker): Workspace {
     const cached = workspaces.get(ticker);
     if (cached) return cached;
-    const state: Workspace = { ticker, ready: false, document: emptyDocument };
+    const state: Workspace = { ticker, ready: false, document: emptyDocument, revision: 0, portfolioRevision: 0 };
     workspaces.set(ticker, state);
     void readDrawings(ticker).then(document => {
       state.document = document ?? emptyDocument;
@@ -382,6 +410,7 @@ export function mountDrawingEngine(
       for (const state of workspaces.values()) if (state.ready) publishPositionDrawingsTo(listener, state);
       return () => positionDrawingListeners.delete(listener);
     },
+    subscribePositionLineActions: positionLineActions.subscribe,
     createPositionLine(position: PositionRecord, badgeAnchor: BadgeAnchor): string {
       const state = workspace, bars = projection.transform()?.bars;
       if (!state?.ready || state.ticker !== position.ticker || !position.instrumentSnapshot || position.openLots <= 0) {
@@ -405,81 +434,90 @@ export function mountDrawingEngine(
       add(line);
       return line.id;
     },
-    async syncPositionProjection(ticker: string, positions: readonly PositionRecord[], journal: readonly TradeJournalEntry[]): Promise<boolean> {
+    async syncPositionProjection(ticker: string, positions: readonly PositionRecord[], journal: readonly TradeJournalEntry[], portfolioRevision = 0): Promise<boolean> {
       const state = workspaces.get(ticker as Ticker);
       if (!state?.ready) return false;
-      const desired = new Map<string, Drawing>();
-      const bars = projection.transform()?.bars;
-      for (const position of positions.filter(item => item.ticker === ticker && item.drawingVisibility !== 'hidden'
-        && item.status !== 'closed' && item.openLots > 0 && item.instrumentSnapshot)) {
-        const id = position.drawingId ?? `position:${position.id}`;
-        const spec = { ticker, ...position.instrumentSnapshot! }, old = state.document.lines.find(line => line.id === id);
-        const line = old?.type === 'info-line' ? old : createDrawing('info-line', [
-          { time: position.openedAtTime, price: position.avgEntryPrice },
-          { time: bars?.at(-1)?.time ?? position.openedAtTime, price: position.avgEntryPrice },
-        ]);
-        desired.set(id, { ...line, id, type: 'info-line',
-          points: [{ ...line.points[0]!, time: position.openedAtTime, price: position.avgEntryPrice }, line.points[1]!],
-          badgeAnchor: line.badgeAnchor ?? 'right', positionLink: {
-          positionId: position.id, role: 'active', initialLots: position.initialLots, initialEntryFee: position.initialEntryFee,
-          initialBrokerEntryFee: position.initialBrokerEntryFee, initialExchangeEntryFee: position.initialExchangeEntryFee,
-          direction: position.direction, lots: position.openLots, entryPrice: position.avgEntryPrice,
-          entryFeeAllocated: position.remainingEntryFee, brokerEntryFeeAllocated: position.remainingBrokerEntryFee,
-          exchangeEntryFeeAllocated: position.remainingExchangeEntryFee, pointValue: pointValue(spec), feeConfig: spec.fee,
-          instrumentKind: spec.kind, lotSize: spec.lotSize, tickSize: spec.tickSize, tickValue: spec.tickValue,
-          autoFollow: position.autoFollow, followOffsetBars: position.followOffsetBars ?? 0, realizedPnL: position.realizedPnL,
-        } });
-      }
-      const hiddenIds = new Set(positions.filter(item => item.ticker === ticker && item.drawingVisibility === 'hidden').map(item => item.id));
-      for (const slice of journal.filter(item => item.ticker === ticker && !hiddenIds.has(item.positionId))) {
-        const id = slice.drawingId ?? slice.id;
-        const existing = state.document.lines.find(line => line.id === id);
-        const entrySnapshot = slice.instrumentSnapshot;
-        if (!entrySnapshot || slice.entryPrice === undefined) return false;
-        const base = existing?.type === 'info-line' ? existing : createDrawing('info-line', [
-          { time: slice.positionOpenedAtTime ?? slice.closedAtTime, price: slice.entryPrice ?? 0 },
-          { time: slice.closedAtTime, price: slice.exitPrice },
-        ]);
-        desired.set(id, { ...base, id, locked: true,
-          points: [{ ...base.points[0]!, time: slice.positionOpenedAtTime ?? base.points[0]!.time, price: slice.entryPrice },
-            { ...base.points[1]!, time: slice.closedAtTime, price: slice.exitPrice }],
-          positionLink: { positionId: slice.positionId, role: 'closed_slice',
-          initialLots: slice.positionInitialLots, initialEntryFee: slice.positionInitialEntryFee,
-          initialBrokerEntryFee: slice.positionInitialBrokerEntryFee, initialExchangeEntryFee: slice.positionInitialExchangeEntryFee,
-          direction: slice.direction, lots: slice.closeLots, entryPrice: slice.entryPrice ?? base.points[0]!.price,
-          entryFeeAllocated: slice.entryFeeSlice, brokerEntryFeeSlice: slice.brokerEntryFeeSlice,
-          exchangeEntryFeeSlice: slice.exchangeEntryFeeSlice, exitPrice: slice.exitPrice, exitFee: slice.exitFee,
-          grossPnL: slice.grossPnL, netPnL: slice.netPnL,
-          pointValue: pointValue({ ticker, ...entrySnapshot }), feeConfig: entrySnapshot.fee,
-          instrumentKind: entrySnapshot.kind, lotSize: entrySnapshot.lotSize, tickSize: entrySnapshot.tickSize,
-          tickValue: entrySnapshot.tickValue, closingInstrumentSnapshot: slice.closingInstrumentSnapshot,
-          brokerExitFee: slice.brokerExitFee, exchangeExitFee: slice.exchangeExitFee } });
-      }
-      const projectedIds = new Set(state.document.lines.filter(line => line.type === 'info-line' && line.positionLink).map(line => line.id));
-      const retained = state.document.lines.filter(line => !projectedIds.has(line.id));
-      const lines = [...retained, ...desired.values()];
-      if (lines.length === state.document.lines.length && lines.every((line, index) => JSON.stringify(line) === JSON.stringify(state.document.lines[index]))) {
-        if (!state.savePending && !state.saveFailed) return true;
+      if (portfolioRevision < state.portfolioRevision) return true;
+      state.portfolioRevision = portfolioRevision;
+      return documentWrites.run(state.ticker, async () => {
+        if (portfolioRevision < state.portfolioRevision) return true;
+        const source = state.document, desired = new Map<string, Drawing>();
+        const tickerBars = workspace === state ? projection.transform()?.bars : undefined;
+        const matchesActive = (line: Drawing, position: PositionRecord) => line.type === 'info-line'
+          && line.positionLink?.role === 'active' && line.positionLink.positionId === position.id;
+        const findActive = (position: PositionRecord): Drawing | undefined => {
+          const referenced = position.drawingId ? source.lines.find(line => line.id === position.drawingId
+            && line.type === 'info-line' && (!line.positionLink || matchesActive(line, position))) : undefined;
+          return referenced ?? source.lines.find(line => line.type === 'info-line' && line.positionLink?.projectionOwner === 'portfolio'
+            && matchesActive(line, position)) ?? source.lines.find(line => line.id === `position:${position.id}` && matchesActive(line, position));
+        };
+        const uniqueId = (preferred: string, existing?: Drawing): string => existing?.id
+          ?? (source.lines.some(line => line.id === preferred) ? `financial-projection:${preferred}` : preferred);
+        for (const position of positions.filter(item => item.ticker === ticker && item.drawingVisibility !== 'hidden'
+          && item.status !== 'closed' && item.openLots > 0 && item.instrumentSnapshot)) {
+          const old = findActive(position), id = uniqueId(old?.id ?? `financial-position:${position.id}`, old);
+          const spec = { ticker, ...position.instrumentSnapshot! };
+          const line = old?.type === 'info-line' ? old : createDrawing('info-line', [
+            { time: position.openedAtTime, price: position.avgEntryPrice },
+            { time: tickerBars?.at(-1)?.time ?? position.openedAtTime, price: position.avgEntryPrice },
+          ]);
+          desired.set(id, { ...line, id, type: 'info-line',
+            points: [{ ...line.points[0]!, time: position.openedAtTime, price: position.avgEntryPrice }, line.points[1]!],
+            badgeAnchor: position.badgeAnchor ?? line.badgeAnchor ?? 'right', positionLink: {
+            positionId: position.id, role: 'active', projectionOwner: 'portfolio',
+            initialLots: position.initialLots, initialEntryFee: position.initialEntryFee,
+            initialBrokerEntryFee: position.initialBrokerEntryFee, initialExchangeEntryFee: position.initialExchangeEntryFee,
+            direction: position.direction, lots: position.openLots, entryPrice: position.avgEntryPrice,
+            entryFeeAllocated: position.remainingEntryFee, brokerEntryFeeAllocated: position.remainingBrokerEntryFee,
+            exchangeEntryFeeAllocated: position.remainingExchangeEntryFee, pointValue: pointValue(spec), feeConfig: spec.fee,
+            instrumentKind: spec.kind, lotSize: spec.lotSize, tickSize: spec.tickSize, tickValue: spec.tickValue,
+            autoFollow: position.autoFollow ?? line.positionLink?.autoFollow,
+            followOffsetBars: position.followOffsetBars ?? line.positionLink?.followOffsetBars ?? 0, realizedPnL: position.realizedPnL,
+          } });
+        }
+        const hiddenIds = new Set(positions.filter(item => item.ticker === ticker && item.drawingVisibility === 'hidden').map(item => item.id));
+        for (const slice of journal.filter(item => item.ticker === ticker && !hiddenIds.has(item.positionId))) {
+          const matchesSlice = (line: Drawing) => line.type === 'info-line' && line.positionLink?.role === 'closed_slice'
+            && line.positionLink.positionId === slice.positionId;
+          const referenced = slice.drawingId ? source.lines.find(line => line.id === slice.drawingId && matchesSlice(line)) : undefined;
+          const old = referenced ?? source.lines.find(line => line.type === 'info-line'
+            && line.positionLink?.projectionOwner === 'portfolio'
+            && (line.id === `financial-slice:${slice.id}` || line.id === `slice:${slice.id}`) && matchesSlice(line));
+          const id = uniqueId(old?.id ?? `financial-slice:${slice.id}`, old), entrySnapshot = slice.instrumentSnapshot;
+          if (!entrySnapshot || slice.entryPrice === undefined) return false;
+          const base = old?.type === 'info-line' ? old : createDrawing('info-line', [
+            { time: slice.positionOpenedAtTime ?? slice.closedAtTime, price: slice.entryPrice },
+            { time: slice.closedAtTime, price: slice.exitPrice },
+          ]);
+          desired.set(id, { ...base, id, locked: true, badgeAnchor: base.badgeAnchor ?? 'right',
+            points: [{ ...base.points[0]!, time: slice.positionOpenedAtTime ?? base.points[0]!.time, price: slice.entryPrice },
+              { ...base.points[1]!, time: slice.closedAtTime, price: slice.exitPrice }],
+            positionLink: { positionId: slice.positionId, role: 'closed_slice', projectionOwner: 'portfolio',
+            initialLots: slice.positionInitialLots, initialEntryFee: slice.positionInitialEntryFee,
+            initialBrokerEntryFee: slice.positionInitialBrokerEntryFee, initialExchangeEntryFee: slice.positionInitialExchangeEntryFee,
+            direction: slice.direction, lots: slice.closeLots, entryPrice: slice.entryPrice,
+            entryFeeAllocated: slice.entryFeeSlice, brokerEntryFeeSlice: slice.brokerEntryFeeSlice,
+            exchangeEntryFeeSlice: slice.exchangeEntryFeeSlice, exitPrice: slice.exitPrice, exitFee: slice.exitFee,
+            grossPnL: slice.grossPnL, netPnL: slice.netPnL, pointValue: pointValue({ ticker, ...entrySnapshot }),
+            feeConfig: entrySnapshot.fee, instrumentKind: entrySnapshot.kind, lotSize: entrySnapshot.lotSize,
+            tickSize: entrySnapshot.tickSize, tickValue: entrySnapshot.tickValue,
+            closingInstrumentSnapshot: slice.closingInstrumentSnapshot, brokerExitFee: slice.brokerExitFee,
+            exchangeExitFee: slice.exchangeExitFee } });
+        }
+        const next = reconcilePositionProjection(source, [...desired.values()]);
+        if (next === source && !state.savePending && !state.saveFailed) return true;
+        if (next !== source) { state.document = next; state.revision++; }
+        const revision = state.revision;
+        state.savePending = true;
         const saved = await saveDrawings(state.ticker, state.document);
-        state.savePending = false; state.saveFailed = !saved;
-        if (workspace === state) render();
-        return saved;
-      }
-      const base = state.document, next = editDocument(base, lines);
-      const saved = await saveDrawings(state.ticker, next);
-      if (!saved || state.document !== base) { state.saveFailed = true; if (workspace === state) render(); return false; }
-      state.document = next; state.saveFailed = false; state.savePending = false; alerts.update(state.ticker, lines); render();
-      publishPositionDrawings(state);
-      return true;
-    },
-    setPositionLinePreferences(ticker: string, positionId: string, preferences: { badgeAnchor: BadgeAnchor; autoFollow: boolean; followOffsetBars: number }): void {
-      const state = workspaces.get(ticker as Ticker);
-      if (!state?.ready) throw new Error('Документ рисунков для тикера ещё не загружен');
-      if (!Number.isSafeInteger(preferences.followOffsetBars) || preferences.followOffsetBars < 0) throw new RangeError('Смещение должно быть целым числом не меньше нуля');
-      const lines = state.document.lines.map(line => line.type === 'info-line' && line.positionLink?.role === 'active'
-        && line.positionLink.positionId === positionId ? { ...line, badgeAnchor: preferences.badgeAnchor,
-          positionLink: { ...line.positionLink, autoFollow: preferences.autoFollow, followOffsetBars: preferences.followOffsetBars } } : line);
-      if (lines.some((line, index) => line !== state.document.lines[index])) save(editDocument(state.document, lines), state);
+        if (state.revision === revision) {
+          state.savePending = false; state.saveFailed = !saved;
+          if (workspace === state) render();
+        }
+        if (!saved || state.portfolioRevision !== portfolioRevision || state.revision !== revision) return false;
+        if (workspace === state) { alerts.update(state.ticker, state.document.lines); render(); }
+        return true;
+      });
     },
     updatePositionLine(position: PositionRecord): boolean {
       const state = workspaces.get(position.ticker as Ticker);

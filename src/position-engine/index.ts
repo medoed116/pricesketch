@@ -63,6 +63,7 @@ export type PositionRecord = {
   autoFollow?: boolean;
   followOffsetBars?: number;
   drawingId?: string;
+  badgeAnchor?: 'left' | 'center' | 'right';
   status?: PositionStatus;
   instrumentSnapshot?: InstrumentSnapshot;
   stopLossPrice?: number;

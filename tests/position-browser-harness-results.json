@@ -1,0 +1,15 @@
+{
+  "viewport": "390x844",
+  "browser": "Chromium",
+  "checks": {
+    "real_chart_idb_projection_keeps_legacy_and_adds_owned_line": true,
+    "projection_does_not_extend_undo_history": true,
+    "ordinary_drawing_undo_redo": true,
+    "open_10_close_4_plus_6": true,
+    "edit_first_close_4_to_2": true,
+    "edit_and_delete_reconcile_lots_fees_balance": true,
+    "reclose_reopened_residual": true,
+    "restart_reprojects_without_duplicates_or_financial_mutation": true,
+    "projection_undo_stack_is_independent": "projection change leaves graph Undo/Redo history intact"
+  }
+}

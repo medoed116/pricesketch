@@ -1,0 +1,52 @@
+import { describe, expect, test } from 'bun:test';
+import { reconcilePositionProjection } from '../src/drawings/position-projection';
+import { createKeyedSerialQueue } from '../src/drawings/sync-queue';
+import { createDrawing, editDocument, emptyDocument } from '../src/drawings/model';
+import type { Drawing } from '../src/drawings/model';
+
+function linkedLine(id: string, owner?: 'portfolio'): Drawing {
+  const line = createDrawing('info-line', [{ time: 1, price: 100 }, { time: 2, price: 110 }]);
+  line.id = id;
+  line.positionLink = { positionId: id, role: 'active', direction: 'long', lots: 1, entryPrice: 100,
+    entryFeeAllocated: 0, projectionOwner: owner };
+  return line;
+}
+
+describe('position drawing projection', () => {
+  test('keeps legacy PR142 links, replaces only owned lines, and preserves user history', () => {
+    const legacy = linkedLine('legacy-pr142');
+    const oldProjection = linkedLine('owned-old', 'portfolio');
+    const userLine = createDrawing('trend-line', [{ time: 1, price: 90 }, { time: 2, price: 120 }]);
+    const document = editDocument(editDocument(emptyDocument, [legacy]), [legacy, oldProjection, userLine]);
+    const desired = linkedLine('owned-current', 'portfolio');
+    const next = reconcilePositionProjection(document, [desired]);
+
+    expect(next.lines.map(line => line.id)).toEqual(['legacy-pr142', userLine.id, 'owned-current']);
+    expect(next.undo).toEqual(document.undo);
+    expect(next.redo).toEqual(document.redo);
+    expect(reconcilePositionProjection(next, [desired])).toBe(next);
+  });
+
+  test('an empty finance snapshot does not delete unmanaged financial-looking drawings', () => {
+    const legacy = linkedLine('legacy-pr142');
+    const document = { ...emptyDocument, lines: [legacy] };
+    const next = reconcilePositionProjection(document, []);
+    expect(next.lines).toEqual([legacy]);
+    expect(next).toBe(document);
+  });
+
+  test('serial writes retain the newest document under delayed concurrent operations', async () => {
+    const queue = createKeyedSerialQueue<string>();
+    const writes: string[] = [];
+    let release!: () => void;
+    const barrier = new Promise<void>(resolve => { release = resolve; });
+    const first = queue.run('SBER', async () => { await barrier; writes.push('first'); return true; });
+    const second = queue.run('SBER', async () => { writes.push('second'); return true; });
+    const otherTicker = queue.run('GLDRUBF', async () => { writes.push('other'); return true; });
+    await otherTicker;
+    expect(writes).toEqual(['other']);
+    release();
+    await Promise.all([first, second]);
+    expect(writes).toEqual(['other', 'first', 'second']);
+  });
+});

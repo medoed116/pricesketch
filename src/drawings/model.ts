@@ -10,6 +10,8 @@ export type BadgeAnchor = 'left' | 'center' | 'right';
 export interface PositionLink {
   positionId: string;
   role: 'active' | 'closed_slice';
+  /** Владельца финансовой проекции задаёт portfolio; legacy-связи без владельца остаются пользовательскими рисунками. */
+  projectionOwner?: 'portfolio';
   initialLots?: number;
   initialEntryFee?: number;
   initialBrokerEntryFee?: number;
@@ -171,6 +173,10 @@ function normalisePositionLink(value: unknown): PositionLink | undefined {
     positionId: value.positionId, role: value.role, direction: value.direction, lots: value.lots,
     entryPrice: value.entryPrice, entryFeeAllocated: value.entryFeeAllocated,
   };
+  if (value.projectionOwner !== undefined) {
+    if (value.projectionOwner !== 'portfolio') return undefined;
+    result.projectionOwner = value.projectionOwner;
+  }
   if (value.initialLots !== undefined) {
     if (typeof value.initialLots !== 'number' || !Number.isSafeInteger(value.initialLots) || value.initialLots <= 0) return undefined;
     result.initialLots = value.initialLots;

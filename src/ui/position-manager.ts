@@ -1,7 +1,7 @@
 import {
   aggregateClosedSlices, allocateEntryFee, applyPartialClose, calculateEntryPlan, calculateNotional,
   calculatePnlPercent, calculatePositionPortfolio, calculateMarginRequirement, openPositionRecord,
-  pointValue, recalculateClosedSlice, remainingEntryFee,
+  pointValue, recalculateClosedSlice, remainingEntryFee, sideFeeBreakdown,
 } from '../position-engine/index';
 import type { InstrumentSpec, PositionRecord } from '../position-engine/index';
 import { findInstrument } from '../data/instruments';
@@ -11,6 +11,7 @@ import type { BadgeAnchor, Drawing } from '../drawings/model';
 import { loadPositionPortfolio, savePositionPortfolio } from '../storage/position-portfolio';
 import type { PositionPortfolioState, StorageLike, TradeJournalEntry } from '../storage/position-portfolio';
 import { reconcilePositionJournal } from '../storage/position-transactions';
+import type { PositionLineAction } from '../drawings/position-line-actions';
 
 const modalMarkup = `
 <dialog id="position-manager" class="position-manager" aria-labelledby="position-manager-title">
@@ -67,7 +68,8 @@ const modalMarkup = `
 </dialog>`;
 
 type ChartBridge = Pick<ReturnType<typeof mountChart>,
-  'setPositionLinePreferences' | 'setShowAverageEntryLine' | 'subscribePositionDrawings' | 'syncPositionProjection'>;
+  'setShowAverageEntryLine' | 'subscribePositionDrawings' | 'syncPositionProjection'
+  | 'subscribePositionLineActions'>;
 
 type Quote = { price: number; time: number };
 const memoryStorage = new Map<string, string>();
@@ -107,6 +109,8 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
   document.body.insertAdjacentHTML('beforeend', modalMarkup);
   const storage = (() => { try { return window.localStorage; } catch { return volatileStorage; } })();
   let state: PositionPortfolioState = loadPositionPortfolio(storage);
+  let portfolioRevision = 0;
+  const pendingOperations = new Set<string>();
   const prices = new Map<string, Quote>();
   let currentInstrument: Instrument | undefined;
   let currentQuote: Quote | undefined;
@@ -131,11 +135,34 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
     }
     next.storageWarning = false;
     state = next;
+    portfolioRevision++;
     if (storage === volatileStorage) announce('LocalStorage недоступен: изменения сохранены только до закрытия вкладки.', true);
     return true;
   }
   async function syncProjection(ticker: string): Promise<boolean> {
-    try { return await chart.syncPositionProjection(ticker, state.positions, state.journal); } catch { return false; }
+    try {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const revision = portfolioRevision;
+        const result = await chart.syncPositionProjection(ticker, state.positions, state.journal, revision);
+        if (revision === portfolioRevision) return result;
+      }
+      return false;
+    } catch { return false; }
+  }
+  function updateProjectionStatus(ticker: string, synced: boolean): void {
+    const positions = state.positions.map(position => position.ticker === ticker && position.drawingVisibility !== 'hidden'
+      ? { ...position, ...(synced ? { drawingId: position.drawingId ?? `financial-position:${position.id}` } : {}),
+        drawingSyncStatus: synced ? 'synced' as const : 'error' as const } : position);
+    const journal = state.journal.map(slice => slice.ticker === ticker
+      ? { ...slice, ...(synced ? { drawingId: slice.drawingId ?? `financial-slice:${slice.id}` } : {}),
+        drawingSyncStatus: synced ? 'synced' as const : 'error' as const } : slice);
+    if (positions.some((item, index) => item !== state.positions[index])
+      || journal.some((item, index) => item !== state.journal[index])) persist({ ...state, positions, journal });
+  }
+  async function withOperationLock(id: string, operation: () => Promise<void>): Promise<boolean> {
+    if (pendingOperations.has(id)) return false;
+    pendingOperations.add(id);
+    try { await operation(); return true; } finally { pendingOperations.delete(id); }
   }
   function setTab(tab: 'entry' | 'open' | 'journal'): void {
     activeTab = tab;
@@ -254,8 +281,13 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
     showPlan();
   }
   byId<HTMLButtonElement>('position-cancel-edit').onclick = resetEntryForm;
+  let entrySubmitting = false;
   byId<HTMLFormElement>('position-entry-form').addEventListener('submit', async event => {
     event.preventDefault();
+    if (entrySubmitting) return;
+    entrySubmitting = true;
+    const submitButton = byId<HTMLButtonElement>('position-submit');
+    submitButton.disabled = true;
     try {
       const qty = numberValue('position-qty');
       if (!qty || !Number.isSafeInteger(qty)) throw new RangeError('Количество должно быть целым положительным числом');
@@ -310,16 +342,18 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
           realizedPnL: updatedAggregate.netPnL, realizedFees: updatedAggregate.entryFeeSlice + updatedAggregate.exitFee,
           status: openLots > 0 ? 'open' : 'closed', stopLossPrice: stopLoss, takeProfitPrice: takeProfit,
           entryRiskRub: plan.riskRub, instrumentSnapshot: { kind: spec.kind, lotSize: spec.lotSize, tickSize: spec.tickSize,
-            tickValue: spec.tickValue, fee: { ...spec.fee } } };
+            tickValue: spec.tickValue, fee: { ...spec.fee } }, badgeAnchor: settings.badgeAnchor };
         const oldState = state;
         const next = { ...state, settings, positions: state.positions.map(position => position.id === updated.id ? updated : position), journal: updatedJournal };
         if (!persist(next)) { state = oldState; announce('Изменение не сохранено; проверьте доступность LocalStorage.', true); return; }
-        if (updated.drawingVisibility !== 'hidden' && !await syncProjection(updated.ticker)) {
+        const syncFailed = updated.drawingVisibility !== 'hidden' && !await syncProjection(updated.ticker);
+        if (updated.drawingVisibility !== 'hidden') updateProjectionStatus(updated.ticker, !syncFailed);
+        if (syncFailed) {
           persist({ ...state, positions: state.positions.map(item => item.id === updated.id ? { ...item, drawingSyncStatus: 'error' as const } : item),
             journal: state.journal.map(slice => slice.positionId === updated.id ? { ...slice, drawingSyncStatus: 'error' as const } : slice) });
-          announce('Финансовые изменения сохранены, но графическая проекция не записалась.', true);
         }
-        editingPositionId = undefined; resetEntryForm(); setTab('open'); announce('Позиция и связанные закрытия пересчитаны.'); return;
+        editingPositionId = undefined; resetEntryForm(); setTab('open');
+        announce(syncFailed ? 'Финансовые изменения сохранены; проекция ожидает синхронизации.' : 'Позиция и связанные закрытия пересчитаны.', syncFailed); return;
       }
       if (!currentInstrument) throw new Error('Тикер графика не выбран');
       const record = openPositionRecord({ id: crypto.randomUUID(), ticker: spec.ticker, direction, lots: qty, entryPrice,
@@ -330,7 +364,8 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
         initialExchangeEntryFee: plan.exchangeEntryFee };
       const wantsLine = byId<HTMLInputElement>('position-link-line').checked;
       if (wantsLine && !isBadgeAnchor(byId<HTMLSelectElement>('position-badge-anchor').value)) throw new RangeError('Некорректное положение бейджа');
-      const opened = { ...nextPosition, drawingVisibility: wantsLine ? 'visible' as const : 'hidden' as const,
+      const opened = { ...nextPosition, badgeAnchor: settings.badgeAnchor,
+        drawingVisibility: wantsLine ? 'visible' as const : 'hidden' as const,
         ...(wantsLine ? { drawingSyncStatus: 'pending' as const } : {}) };
       const next = { ...state, settings, positions: [...state.positions, opened] };
       if (!persist(next)) return;
@@ -338,63 +373,149 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
         try {
           const synced = await syncProjection(opened.ticker);
           if (!synced) throw new Error('IndexedDB save failed');
+          updateProjectionStatus(opened.ticker, true);
         } catch {
           persist({ ...state, positions: state.positions.map(item => item.id === opened.id
             ? { ...item, drawingSyncStatus: 'error' as const } : item) });
           announce('Позиция сохранена; линия не синхронизирована. Финансовые данные сохранены.', true);
         }
       }
-      resetEntryForm(); setTab('open'); announce('Независимая позиция сохранена.');
+      const failed = wantsLine && state.positions.find(item => item.id === opened.id)?.drawingSyncStatus === 'error';
+      resetEntryForm(); setTab('open'); announce(failed ? 'Позиция сохранена; линия ожидает синхронизации.' : 'Независимая позиция сохранена.', failed);
     } catch (error) { announce(error instanceof Error ? error.message : 'Проверьте поля сделки.', true); }
+    finally { entrySubmitting = false; submitButton.disabled = false; }
   });
 
   async function syncDrawingSnapshot(snapshot: { ticker: string; lines: Drawing[] }): Promise<void> {
     if (suppressDrawingSync) return;
+    const activeLines = new Map(snapshot.lines.flatMap(line => line.type === 'info-line'
+      && line.positionLink?.projectionOwner === 'portfolio' && line.positionLink.role === 'active'
+      ? [[line.positionLink.positionId, line] as const] : []));
+    let preferenceChanged = false;
+    const withPreferences = state.positions.map(position => {
+      const line = position.ticker === snapshot.ticker ? activeLines.get(position.id) : undefined;
+      if (!line?.positionLink) return position;
+      const next = { ...position, badgeAnchor: line.badgeAnchor ?? 'right', autoFollow: line.positionLink.autoFollow ?? false,
+        followOffsetBars: line.positionLink.followOffsetBars ?? 0 };
+      if (next.badgeAnchor === position.badgeAnchor && next.autoFollow === position.autoFollow
+        && next.followOffsetBars === position.followOffsetBars) return position;
+      preferenceChanged = true;
+      return next;
+    });
+    if (preferenceChanged && !persist({ ...state, positions: withPreferences })) return;
     const synced = await syncProjection(snapshot.ticker);
-    const positions = state.positions.map(position => {
-      if (position.ticker !== snapshot.ticker || position.drawingVisibility === 'hidden') return position;
-      return { ...position, ...(synced ? { drawingId: position.drawingId ?? `position:${position.id}` } : {}),
-        drawingSyncStatus: synced ? 'synced' as const : 'error' as const };
-    });
-    const journal = state.journal.map(slice => {
-      if (slice.ticker !== snapshot.ticker) return slice;
-      if (state.positions.some(position => position.id === slice.positionId && position.drawingVisibility === 'hidden')) return slice;
-      return { ...slice, ...(synced ? { drawingId: slice.drawingId ?? slice.id } : {}),
-        drawingSyncStatus: synced ? 'synced' as const : 'error' as const };
-    });
-    if (positions.every((item, index) => item === state.positions[index]) && journal.every((item, index) => item === state.journal[index])) return;
-    persist({ ...state, positions, journal });
+    updateProjectionStatus(snapshot.ticker, synced);
+  }
+  async function handlePositionLineAction(action: PositionLineAction): Promise<boolean> {
+    const lockId = action.kind === 'save' ? `position:${action.positionId}` : `position:${action.positionId}`;
+    return withOperationLock(lockId, async () => {
+      if (action.kind === 'hide') {
+        const current = state.positions.find(position => position.id === action.positionId && position.ticker === action.ticker);
+        if (!current) throw new Error('Связанная финансовая позиция не найдена');
+        if (!persist({ ...state, positions: state.positions.map(position => position.id === current.id
+          ? { ...position, drawingVisibility: 'hidden' as const, drawingSyncStatus: 'pending' as const } : position) })) return;
+        const synced = await syncProjection(current.ticker);
+        persist({ ...state, positions: state.positions.map(position => position.id === current.id
+          ? { ...position, drawingSyncStatus: synced ? 'synced' as const : 'error' as const } : position) });
+        if (!synced) throw new Error('Проекция линии не синхронизирована');
+        return;
+      }
+      if (action.kind === 'close') {
+        const position = state.positions.find(item => item.id === action.positionId && item.ticker === action.ticker);
+        if (!position) throw new Error('Связанная финансовая позиция не найдена');
+        if (!await performClose(position, action.closeLots, action.exitPrice, action.exitTime)) throw new Error('Закрытие не сохранено или линия ожидает синхронизации');
+        return;
+      }
+      if (!Number.isSafeInteger(action.lots) || action.lots <= 0 || !Number.isFinite(action.entryPrice) || action.entryPrice <= 0
+        || !Number.isFinite(action.openedAtTime) || action.openedAtTime < 0 || !Number.isSafeInteger(action.followOffsetBars)
+        || action.followOffsetBars < 0) throw new RangeError('Проверьте параметры позиции линии');
+      const existing = state.positions.find(item => item.id === action.positionId && item.ticker === action.ticker);
+      if (state.positions.some(item => item.id === action.positionId && item.ticker !== action.ticker)) throw new Error('ID позиции уже занят другим тикером');
+      const pv = pointValue(action.spec), fees = sideFeeBreakdown(action.lots, action.entryPrice, action.spec.fee, pv);
+      const slices = state.journal.filter(slice => slice.positionId === action.positionId);
+      const closedLots = aggregateClosedSlices(slices).closeLots;
+      if (closedLots > action.lots) throw new RangeError('Новый объём меньше уже закрытого количества');
+      const entrySnapshot = { kind: action.spec.kind, lotSize: action.spec.lotSize, tickSize: action.spec.tickSize,
+        tickValue: action.spec.tickValue, fee: { ...action.spec.fee } };
+      const journal = state.journal.map(slice => {
+        if (slice.positionId !== action.positionId) return slice;
+        const closingSnapshot = slice.closingInstrumentSnapshot ?? slice.instrumentSnapshot ?? entrySnapshot;
+        const recalculated = recalculateClosedSlice(slice, { closeLots: slice.closeLots, exitPrice: slice.exitPrice,
+          position: { avgEntryPrice: action.entryPrice, direction: action.direction },
+          entryFeeSlice: allocateEntryFee(fees.total, slice.closeLots, action.lots),
+          brokerEntryFeeSlice: allocateEntryFee(fees.brokerFee, slice.closeLots, action.lots),
+          exchangeEntryFeeSlice: allocateEntryFee(fees.exchangeFee, slice.closeLots, action.lots),
+          spec: { ticker: action.ticker, ...closingSnapshot } });
+        return { ...slice, direction: action.direction, entryPrice: action.entryPrice, instrumentSnapshot: entrySnapshot,
+          closingInstrumentSnapshot: slice.closingInstrumentSnapshot ?? closingSnapshot,
+          positionInitialLots: action.lots, positionInitialEntryFee: fees.total,
+          positionInitialBrokerEntryFee: fees.brokerFee, positionInitialExchangeEntryFee: fees.exchangeFee,
+          entryFeeSlice: recalculated.entryFeeSlice, brokerEntryFeeSlice: recalculated.brokerEntryFeeSlice,
+          exchangeEntryFeeSlice: recalculated.exchangeEntryFeeSlice, grossPnL: recalculated.grossPnL,
+          exitFee: recalculated.exitFee, netPnL: recalculated.netPnL,
+          brokerExitFee: recalculated.brokerExitFee, exchangeExitFee: recalculated.exchangeExitFee };
+      });
+      const aggregate = aggregateClosedSlices(journal.filter(slice => slice.positionId === action.positionId));
+      const updated = existing
+        ? { ...existing, direction: action.direction, initialLots: action.lots, openLots: action.lots - aggregate.closeLots,
+          avgEntryPrice: action.entryPrice, openedAtTime: action.openedAtTime, initialEntryFee: fees.total,
+          remainingEntryFee: remainingEntryFee(fees.total, aggregate.entryFeeSlice), initialBrokerEntryFee: fees.brokerFee,
+          remainingBrokerEntryFee: remainingEntryFee(fees.brokerFee, aggregate.brokerEntryFee ?? 0),
+          initialExchangeEntryFee: fees.exchangeFee,
+          remainingExchangeEntryFee: remainingEntryFee(fees.exchangeFee, aggregate.exchangeEntryFee ?? 0),
+          realizedPnL: aggregate.netPnL, realizedFees: aggregate.entryFeeSlice + aggregate.exitFee,
+          status: action.lots - aggregate.closeLots ? 'open' as const : 'closed' as const,
+          instrumentSnapshot: entrySnapshot, drawingId: action.drawingId, badgeAnchor: action.badgeAnchor,
+          autoFollow: action.autoFollow, followOffsetBars: action.followOffsetBars,
+          drawingVisibility: 'visible' as const, drawingSyncStatus: 'pending' as const }
+        : { ...openPositionRecord({ id: action.positionId, ticker: action.ticker, direction: action.direction,
+            lots: action.lots, entryPrice: action.entryPrice, entryFee: fees.total, brokerEntryFee: fees.brokerFee,
+            exchangeEntryFee: fees.exchangeFee, openedAtTime: action.openedAtTime, spec: action.spec,
+            autoFollow: action.autoFollow, followOffsetBars: action.followOffsetBars, drawingId: action.drawingId }),
+          badgeAnchor: action.badgeAnchor, drawingVisibility: 'visible' as const, drawingSyncStatus: 'pending' as const };
+      const settings = { ...state.settings, instrumentSpecs: { ...state.settings.instrumentSpecs, [action.ticker]: action.spec } };
+      if (!persist({ ...state, settings, positions: existing
+        ? state.positions.map(position => position.id === existing.id ? updated : position) : [...state.positions, updated], journal })) return;
+      const synced = await syncProjection(action.ticker);
+      updateProjectionStatus(action.ticker, synced);
+      if (!synced) throw new Error('Позиция сохранена, но линия не синхронизирована');
+    }).catch(error => { announce(error instanceof Error ? error.message : 'Не удалось синхронизировать позицию линии.', true); return false; });
   }
   chart.subscribePositionDrawings(syncDrawingSnapshot);
+  chart.subscribePositionLineActions(handlePositionLineAction);
 
-  function togglePositionSettings(position: PositionRecord, element: HTMLInputElement | HTMLSelectElement): void {
+  async function togglePositionSettings(position: PositionRecord, element: HTMLInputElement | HTMLSelectElement): Promise<void> {
     const existing = state.positions.find(item => item.id === position.id);
     if (!existing) return;
     const autoFollow = element.dataset.followOffset !== undefined ? existing.autoFollow ?? false
       : element instanceof HTMLInputElement ? element.checked : existing.autoFollow ?? false;
     const followOffsetBars = element.dataset.followOffset !== undefined ? Number(element.value) : existing.followOffsetBars ?? 0;
     const updated = { ...existing, autoFollow, followOffsetBars };
-    suppressDrawingSync = true;
-    try {
-      if (updated.drawingId) chart.setPositionLinePreferences(updated.ticker, updated.id, {
-        badgeAnchor: state.settings.badgeAnchor, autoFollow, followOffsetBars });
-    } catch (error) { announce(error instanceof Error ? error.message : 'Не удалось обновить линию.', true); return; }
-    finally { suppressDrawingSync = false; }
-    persist({ ...state, positions: state.positions.map(item => item.id === updated.id ? updated : item) });
+    if (!persist({ ...state, positions: state.positions.map(item => item.id === updated.id ? updated : item) })) return;
+    if (updated.drawingVisibility !== 'hidden' && !await syncProjection(updated.ticker)) {
+      persist({ ...state, positions: state.positions.map(item => item.id === updated.id
+        ? { ...item, drawingSyncStatus: 'error' as const } : item) });
+      announce('Параметры позиции сохранены; линия ожидает синхронизации.', true);
+    }
   }
 
   async function removePosition(position: PositionRecord): Promise<void> {
-    const slices = state.journal.filter(slice => slice.positionId === position.id);
-    let rollback = false;
-    if (slices.length) rollback = window.confirm(`У позиции ${position.ticker} есть ${slices.length} записей закрытия.\n\nОК — удалить их из журнала и отменить их влияние на депозит.\nОтмена — удалить позицию, оставить закрытия как историю.`);
-    const next = { ...state, positions: state.positions.filter(item => item.id !== position.id),
-      journal: rollback ? state.journal.filter(slice => slice.positionId !== position.id) : state.journal };
-    if (!persist(next)) return;
-    const synced = await syncProjection(position.ticker);
-    if (editingPositionId === position.id) resetEntryForm();
-    announce(synced ? (rollback ? 'Позиция и связанные финансовые закрытия удалены; депозит пересчитан из журнала.' : 'Позиция удалена; записи журнала сохранены как история.')
-      : 'Финансовое удаление сохранено, но проекция ожидает повторной синхронизации.', !synced);
-    render();
+    await withOperationLock(`position:${position.id}`, async () => {
+      const latest = state.positions.find(item => item.id === position.id);
+      if (!latest) throw new Error('Позиция уже удалена');
+      position = latest;
+      const slices = state.journal.filter(slice => slice.positionId === position.id);
+      let rollback = false;
+      if (slices.length) rollback = window.confirm(`У позиции ${position.ticker} есть ${slices.length} записей закрытия.\n\nОК — удалить их из журнала и отменить их влияние на депозит.\nОтмена — удалить позицию, оставить закрытия как историю.`);
+      const next = { ...state, positions: state.positions.filter(item => item.id !== position.id),
+        journal: rollback ? state.journal.filter(slice => slice.positionId !== position.id) : state.journal };
+      if (!persist(next)) return;
+      const synced = await syncProjection(position.ticker);
+      if (editingPositionId === position.id) resetEntryForm();
+      announce(synced ? (rollback ? 'Позиция и связанные финансовые закрытия удалены; депозит пересчитан из журнала.' : 'Позиция удалена; записи журнала сохранены как история.')
+        : 'Финансовое удаление сохранено, но проекция ожидает повторной синхронизации.', !synced);
+      render();
+    }).catch(error => announce(error instanceof Error ? error.message : 'Не удалось удалить позицию.', true));
   }
 
   function startEdit(position: PositionRecord): void {
@@ -412,7 +533,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
     byId<HTMLSelectElement>('position-risk-mode').value = state.settings.riskMode;
     byId<HTMLInputElement>('position-risk-value').value = String(state.settings.riskValue);
     byId<HTMLInputElement>('position-include-fees').checked = state.settings.includeCommissionInRisk;
-    byId<HTMLSelectElement>('position-badge-anchor').value = state.settings.badgeAnchor;
+    byId<HTMLSelectElement>('position-badge-anchor').value = position.badgeAnchor ?? state.settings.badgeAnchor;
     byId<HTMLInputElement>('position-auto-follow').checked = position.autoFollow ?? false;
     byId<HTMLInputElement>('position-follow-offset').value = String(position.followOffsetBars ?? 0);
     byId<HTMLInputElement>('position-link-line').checked = false;
@@ -424,30 +545,40 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
     announce('Исторические комиссии исполнения сохраняются из snapshots; изменённые входные параметры пересчитают связанные срезы.');
   }
 
-  async function performClose(position: PositionRecord, closeLots: number, exitPrice: number): Promise<void> {
+  async function performClose(position: PositionRecord, closeLots: number, exitPrice: number, exitTime = Date.now() / 1000): Promise<boolean> {
+    const latestPosition = state.positions.find(item => item.id === position.id);
+    if (!latestPosition || latestPosition.status === 'closed' || latestPosition.openLots <= 0) throw new Error('Позиция уже закрыта или удалена');
+    position = latestPosition;
     const spec = state.settings.instrumentSpecs[position.ticker] ?? specFromPosition(position);
     if (!spec) throw new Error('Не найдена спецификация для закрытия');
     const sliceId = crypto.randomUUID();
-    const result = applyPartialClose(position, closeLots, exitPrice, spec, Date.now() / 1000, sliceId);
+    const result = applyPartialClose(position, closeLots, exitPrice, spec, exitTime, sliceId);
     const nextSlice: TradeJournalEntry = { ...result.closedSlice,
       ...(position.drawingId ? { drawingSyncStatus: 'pending' as const } : {}) };
     const next = { ...state, positions: state.positions.map(item => item.id === position.id ? result.position : item),
       journal: [...state.journal, nextSlice] };
-    if (!persist(next)) return;
+    if (!persist(next)) return false;
+    let syncFailed = false;
     if (position.drawingVisibility !== 'hidden') {
       try {
         const synced = await syncProjection(position.ticker);
         if (!synced) throw new Error('IndexedDB save failed');
+        updateProjectionStatus(position.ticker, true);
       } catch {
+        syncFailed = true;
         persist({ ...state, journal: state.journal.map(slice => slice.id === sliceId
           ? { ...slice, drawingSyncStatus: 'error' as const } : slice) });
-        announce('Закрытие записано финансово; линия среза не синхронизирована.', true);
       }
     }
-    announce(`Закрыто ${closeLots} лот. Баланс пересчитан из журнала.`);
+    announce(syncFailed ? 'Закрытие записано финансово; линия среза ожидает синхронизации.'
+      : `Закрыто ${closeLots} лот. Баланс пересчитан из журнала.`, syncFailed);
+    return !syncFailed;
   }
 
   async function editJournalEntry(slice: TradeJournalEntry, closeLots: number, exitPrice: number): Promise<void> {
+    const latestSlice = state.journal.find(item => item.id === slice.id);
+    if (!latestSlice) throw new Error('Запись закрытия уже удалена');
+    slice = latestSlice;
     const position = state.positions.find(item => item.id === slice.positionId);
     const entryPrice = position?.avgEntryPrice ?? slice.entryPrice;
     const direction = position?.direction ?? slice.direction;
@@ -482,14 +613,17 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
     const openLots = initialLots - aggregate.closeLots;
     const updatedPosition: PositionRecord | undefined = position ? reconcilePositionJournal(position, journal) : undefined;
     if (!persist({ ...state, positions: updatedPosition ? state.positions.map(item => item.id === updatedPosition.id ? updatedPosition : item) : state.positions, journal })) return;
-    if (!await syncProjection(slice.ticker)) {
-      persist({ ...state, journal: state.journal.map(item => item.id === slice.id ? { ...item, drawingSyncStatus: 'error' as const } : item) });
-    }
+    const synced = await syncProjection(slice.ticker);
+    updateProjectionStatus(slice.ticker, synced);
     editingJournalId = undefined;
-    announce(`Закрытие пересчитано. Изменение баланса ${money(recalculated.deltaNetPnL)}.`);
+    announce(synced ? `Закрытие пересчитано. Изменение баланса ${money(recalculated.deltaNetPnL)}.`
+      : 'Закрытие пересчитано финансово; линия ожидает синхронизации.', !synced);
   }
 
   async function removeJournalEntry(slice: TradeJournalEntry): Promise<void> {
+    const latestSlice = state.journal.find(item => item.id === slice.id);
+    if (!latestSlice) throw new Error('Запись закрытия уже удалена');
+    slice = latestSlice;
     const position = state.positions.find(item => item.id === slice.positionId);
     const journal = state.journal.filter(item => item.id !== slice.id);
     let positions = state.positions;
@@ -497,11 +631,11 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       positions = state.positions.map(item => item.id === position.id ? reconcilePositionJournal(item, journal) : item);
     }
     if (!persist({ ...state, positions, journal })) return;
-    if (!await syncProjection(slice.ticker)) {
-      announce('Закрытие удалено финансово; удаление проекции ожидает повторной синхронизации.', true);
-    }
+    const synced = await syncProjection(slice.ticker);
+    updateProjectionStatus(slice.ticker, synced);
     editingJournalId = undefined;
-    announce(`Запись удалена. Её чистый результат ${money(slice.netPnL)} исключён из баланса.`);
+    announce(synced ? `Запись удалена. Её чистый результат ${money(slice.netPnL)} исключён из баланса.`
+      : 'Запись удалена финансово; проекция ожидает повторной синхронизации.', !synced);
     render();
   }
 
@@ -620,7 +754,12 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const closePrice = document.createElement('input'); closePrice.type = 'number'; closePrice.min = '0'; closePrice.step = 'any'; closePrice.required = true; closePrice.value = currentPrice ? String(currentPrice) : ''; closePrice.setAttribute('aria-label', 'Цена закрытия');
       const closeButton = document.createElement('button'); closeButton.type = 'submit'; closeButton.className = 'position-primary'; closeButton.textContent = 'Закрыть объём';
       closeForm.append(closeQty, closePrice, closeButton);
-      closeForm.onsubmit = async event => { event.preventDefault(); try { await performClose(position, closeQty.valueAsNumber, closePrice.valueAsNumber); render(); } catch (error) { announce(error instanceof Error ? error.message : 'Не удалось закрыть позицию.', true); } };
+      closeForm.onsubmit = async event => {
+        event.preventDefault(); closeButton.disabled = true;
+        try { await withOperationLock(`position:${position.id}`, async () => { await performClose(position, closeQty.valueAsNumber, closePrice.valueAsNumber); }); render(); }
+        catch (error) { announce(error instanceof Error ? error.message : 'Не удалось закрыть позицию.', true); }
+        finally { closeButton.disabled = false; }
+      };
       item.append(closeForm);
       }
       host.append(item);
@@ -652,14 +791,20 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       card.append(fees);
       const actions = document.createElement('div'); actions.className = 'position-controls';
       actions.append(button('Редактировать', () => { editingJournalId = editingJournalId === entry.id ? undefined : entry.id; renderJournal(); }),
-        button('Удалить', () => removeJournalEntry(entry), 'position-danger'));
+        button('Удалить', () => { void withOperationLock(`journal:${entry.id}`, () => removeJournalEntry(entry))
+          .catch(error => announce(error instanceof Error ? error.message : 'Не удалось удалить запись.', true)); }, 'position-danger'));
       card.append(actions);
       if (editingJournalId === entry.id) {
         const form = document.createElement('form'); form.className = 'position-close-form';
         const lots = document.createElement('input'); lots.type = 'number'; lots.min = '1'; lots.step = '1'; lots.value = String(entry.closeLots); lots.required = true; lots.setAttribute('aria-label', 'Количество закрытых лотов');
         const exit = document.createElement('input'); exit.type = 'number'; exit.min = '0'; exit.step = 'any'; exit.value = String(entry.exitPrice); exit.required = true; exit.setAttribute('aria-label', 'Цена выхода');
         const save = document.createElement('button'); save.type = 'submit'; save.className = 'position-primary'; save.textContent = 'Сохранить пересчёт';
-        form.append(lots, exit, save); form.onsubmit = async event => { event.preventDefault(); try { await editJournalEntry(entry, lots.valueAsNumber, exit.valueAsNumber); render(); } catch (error) { announce(error instanceof Error ? error.message : 'Не удалось пересчитать запись.', true); } };
+        form.append(lots, exit, save); form.onsubmit = async event => {
+          event.preventDefault(); if (editingJournalId !== entry.id) return; save.disabled = true;
+          try { await withOperationLock(`journal:${entry.id}`, () => editJournalEntry(entry, lots.valueAsNumber, exit.valueAsNumber)); render(); }
+          catch (error) { announce(error instanceof Error ? error.message : 'Не удалось пересчитать запись.', true); }
+          finally { save.disabled = false; }
+        };
         card.append(form);
       }
       host.append(card);

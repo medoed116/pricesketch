@@ -10,6 +10,7 @@ export function editingActions(
   replace: (line: Drawing) => void, commit: (lines: readonly Drawing[]) => void,
   add: (line: Drawing) => void, clear: () => void, project: () => Transform | undefined,
   openNote: (text: string, save: (text: string) => void) => void,
+  removePositionProjection?: (line: Drawing) => void,
 ) {
   return {
     appearance(value: Appearance) {
@@ -43,6 +44,10 @@ export function editingActions(
     remove() {
       const line = activeLine();
       if (!line || line.locked) return;
+      if (line.type === 'info-line' && line.positionLink?.projectionOwner === 'portfolio' && removePositionProjection) {
+        removePositionProjection(line);
+        return;
+      }
       clear();
       commit(lines().filter(value => value !== line));
     },

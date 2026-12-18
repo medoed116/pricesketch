@@ -18,21 +18,24 @@
   localStorage.setItem(positionStorageKeys.settings, JSON.stringify({ schemaVersion: 1, data: settings }));
   localStorage.setItem(positionStorageKeys.positions, JSON.stringify({ schemaVersion: 1, data: [position] }));
   localStorage.setItem(positionStorageKeys.journal, JSON.stringify({ schemaVersion: 1, data: [] }));
-  const chart = { subscribePositionDrawings() { return () => {}; }, syncPositionProjection: async () => true,
+  const chart = { subscribePositionDrawings() { return () => {}; }, subscribePositionLineActions() { return () => {}; }, syncPositionProjection: async () => true,
     setShowAverageEntryLine() {}, createPositionLine() {}, setPositionLinePreferences() {}, updatePositionLine() {},
     removePositionLines() {}, partialClosePositionOnLine() {}, updateClosedSliceOnLine() {}, removeClosedSliceLine() {} };
   const manager = installPositionManager(chart);
   manager.setMarket(instrument, { price: 100, time: 1 });
+  const pnlNode = () => document.querySelector('#position-account [data-metric="Плавающий чистый PnL"] strong');
   document.querySelector('#positions-open').click();
   document.querySelector('[data-position-tab="entry"]').click();
   const input = document.querySelector('#position-entry-price');
   input.value = '123.45'; input.focus();
+  const beforePnl = pnlNode()?.textContent?.trim();
   manager.setMarket(instrument, { price: 110, time: 2 });
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    const pnl = document.querySelector('#position-account').textContent;
-    const passed = innerWidth === 390 && input.value === '123.45' && document.activeElement === input && pnl.includes('10');
+    const pnl = pnlNode()?.textContent?.trim();
+    const passed = innerWidth === 390 && beforePnl === '0 ₽' && pnl === '10 ₽'
+      && input.value === '123.45' && document.activeElement === input;
     document.querySelector('#harness-result').textContent = passed ? 'PASS mobile quote refresh; input/focus retained; PnL updated' :
-      `FAIL width=${innerWidth}, input=${input.value}, focus=${document.activeElement === input}, pnl=${pnl}`;
+      `FAIL width=${innerWidth}, beforePnL=${beforePnl}, afterPnL=${pnl}, input=${input.value}, focus=${document.activeElement === input}`;
     document.body.dataset.test = passed ? 'pass' : 'fail';
   }));
 </script>

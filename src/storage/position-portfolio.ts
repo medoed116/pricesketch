@@ -74,6 +74,7 @@ function validPosition(value: unknown): value is PositionRecord {
     || !finite(value.realizedPnL) || !finite(value.realizedFees, 0) || !finite(value.openedAtTime, 0)
     || (value.status !== undefined && value.status !== 'open' && value.status !== 'closed')
     || (value.autoFollow !== undefined && typeof value.autoFollow !== 'boolean')
+    || (value.badgeAnchor !== undefined && !['left', 'center', 'right'].includes(String(value.badgeAnchor)))
     || (value.followOffsetBars !== undefined && (!integer(value.followOffsetBars) || value.followOffsetBars < 0))
     || (value.initialEntryFee !== undefined && !finite(value.initialEntryFee, 0))
     || (value.initialBrokerEntryFee !== undefined && !finite(value.initialBrokerEntryFee, 0))

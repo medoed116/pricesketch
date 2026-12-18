@@ -32,8 +32,8 @@ interface Actions {
   label(text: string): void;
   levels(values: number[]): void;
   badgeAnchor(value: BadgeAnchor): void;
-  positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }): void;
-  partialClose(closeLots: number, exitPrice: number): void;
+  positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }): Promise<boolean>;
+  partialClose(closeLots: number, exitPrice: number): Promise<boolean>;
   showAverageEntryLine(value: boolean): void;
 }
 
@@ -115,16 +115,16 @@ export function installDrawingTools(actions: Actions) {
   const levelsDefault = get('drawing-levels-default');
   const dataLineOptions = get<HTMLElement>('data-line-options');
   const badgeAnchor = get<HTMLSelectElement>('data-line-badge-anchor');
-  const positionDirection = get<HTMLSelectElement>('position-direction');
-  const positionLots = get<HTMLInputElement>('position-lots');
-  const positionEntryFee = get<HTMLInputElement>('position-entry-fee');
-  const positionPointValue = get<HTMLInputElement>('position-point-value');
-  const positionBrokerFee = get<HTMLInputElement>('position-broker-fee');
-  const positionExchangeFee = get<HTMLInputElement>('position-exchange-fee');
-  const positionAutoFollow = get<HTMLInputElement>('position-auto-follow');
-  const positionOffset = get<HTMLInputElement>('position-follow-offset');
-  const positionCloseLots = get<HTMLInputElement>('position-close-lots');
-  const positionExitPrice = get<HTMLInputElement>('position-exit-price');
+  const positionDirection = get<HTMLSelectElement>('drawing-position-direction');
+  const positionLots = get<HTMLInputElement>('drawing-position-lots');
+  const positionEntryFee = get<HTMLInputElement>('drawing-position-entry-fee');
+  const positionPointValue = get<HTMLInputElement>('drawing-position-point-value');
+  const positionBrokerFee = get<HTMLInputElement>('drawing-position-broker-fee');
+  const positionExchangeFee = get<HTMLInputElement>('drawing-position-exchange-fee');
+  const positionAutoFollow = get<HTMLInputElement>('drawing-position-auto-follow');
+  const positionOffset = get<HTMLInputElement>('drawing-position-follow-offset');
+  const positionCloseLots = get<HTMLInputElement>('drawing-position-close-lots');
+  const positionExitPrice = get<HTMLInputElement>('drawing-position-exit-price');
   const averageEntryLine = get<HTMLInputElement>('drawing-average-entry-line');
   let selectedDrawing: Drawing | undefined;
   const note = get<HTMLDialogElement>('drawing-note');
@@ -153,7 +153,7 @@ export function installDrawingTools(actions: Actions) {
   const waveLines = get<HTMLInputElement>('wave-lines');
   waveLines.addEventListener('change', () => actions.connectingLines(waveLines.checked));
   badgeAnchor.addEventListener('change', () => actions.badgeAnchor(badgeAnchor.value as BadgeAnchor));
-  activate(get('position-link-save'), () => {
+  activate(get('position-link-save'), async () => {
     const value = { direction: positionDirection.value as 'long' | 'short', lots: Number(positionLots.value),
       entryFeeAllocated: Number(positionEntryFee.value), pointValue: Number(positionPointValue.value),
       brokerPct: Number(positionBrokerFee.value), exchangeRubPerUnit: Number(positionExchangeFee.value),
@@ -165,18 +165,23 @@ export function installDrawingTools(actions: Actions) {
       settingsStatus.textContent = 'Проверьте объём, стоимость пункта, комиссии и смещение.';
       return;
     }
-    actions.positionLink(value);
-    settingsStatus.textContent = 'Связь с позицией применена';
+    const button = get<HTMLButtonElement>('position-link-save'); button.disabled = true;
+    try { const saved = await actions.positionLink(value); settingsStatus.textContent = saved ? 'Позиция сохранена и связана с линией' : 'Не удалось сохранить финансовую позицию'; }
+    finally { button.disabled = false; }
   });
-  activate(get('position-close-action'), () => {
+  activate(get('position-close-action'), async () => {
     const lots = Number(positionCloseLots.value), price = Number(positionExitPrice.value);
     if (!Number.isInteger(lots) || lots <= 0 || !Number.isFinite(price) || price < 0) {
       settingsStatus.textContent = 'Укажите целый объём и цену закрытия.';
       return;
     }
-    actions.partialClose(lots, price);
+    const button = get<HTMLButtonElement>('position-close-action'); button.disabled = true;
+    try { const saved = await actions.partialClose(lots, price); settingsStatus.textContent = saved ? 'Закрытие записано в журнал' : 'Не удалось сохранить финансовое закрытие'; }
+    finally { button.disabled = false; }
   });
-  activate(get('position-link-remove'), () => actions.positionLink());
+  activate(get('position-link-remove'), () => {
+    void actions.positionLink().then(saved => { settingsStatus.textContent = saved ? 'Связь обновлена' : 'Не удалось обновить финансовую связь'; });
+  });
   averageEntryLine.addEventListener('change', () => actions.showAverageEntryLine(averageEntryLine.checked));
   for (const id of ['edit-coordinates', 'place-coordinates']) {
     activate(get(id), () => actions.coordinates(coordinates));
