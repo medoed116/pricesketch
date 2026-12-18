@@ -35,6 +35,28 @@ describe('position drawing projection', () => {
     expect(next).toBe(document);
   });
 
+  test('explicitly promotes one legacy data line in place and leaves other legacy lines alone', () => {
+    const selected = linkedLine('drawing-to-link');
+    const unrelated = linkedLine('legacy-pr142');
+    const document = { ...emptyDocument, lines: [selected, unrelated] };
+    const desired = linkedLine('drawing-to-link', 'portfolio');
+    const next = reconcilePositionProjection(document, [desired], new Set([selected.id]));
+    expect(next.lines.map(line => line.id)).toEqual(['legacy-pr142', 'drawing-to-link']);
+    expect(next.lines.find(line => line.id === selected.id)?.positionLink?.projectionOwner).toBe('portfolio');
+    expect(new Set(next.lines.map(line => line.id)).size).toBe(next.lines.length);
+  });
+
+  test('rejects duplicate source IDs and collisions with unrelated drawings', () => {
+    const duplicate = linkedLine('same-id');
+    expect(() => reconcilePositionProjection({ ...emptyDocument, lines: [duplicate, { ...duplicate }] }, []))
+      .toThrow('duplicate ID');
+    const unrelated = createDrawing('trend-line', [{ time: 1, price: 90 }, { time: 2, price: 120 }]);
+    unrelated.id = 'collision';
+    const desired = linkedLine('collision', 'portfolio');
+    expect(() => reconcilePositionProjection({ ...emptyDocument, lines: [unrelated] }, [desired]))
+      .toThrow('unowned drawing');
+  });
+
   test('serial writes retain the newest document under delayed concurrent operations', async () => {
     const queue = createKeyedSerialQueue<string>();
     const writes: string[] = [];

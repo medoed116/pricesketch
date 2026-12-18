@@ -10,6 +10,7 @@ import { isAnnotation } from './model';
 import { fibonacciLevels, isFibonacci, parseLevels } from './fibonacci';
 import { drawingTools, parseMagnetMode } from './model';
 import type { BadgeAnchor, Drawing, DrawingTool, LineStyle, MagnetMode } from './model';
+import type { PositionLineActionResult } from './position-line-actions';
 
 interface Actions {
   coordinates(open: ReturnType<typeof coordinateEditor>): void;
@@ -32,8 +33,8 @@ interface Actions {
   label(text: string): void;
   levels(values: number[]): void;
   badgeAnchor(value: BadgeAnchor): void;
-  positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }): Promise<boolean>;
-  partialClose(closeLots: number, exitPrice: number): Promise<boolean>;
+  positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }): Promise<PositionLineActionResult>;
+  partialClose(closeLots: number, exitPrice: number): Promise<PositionLineActionResult>;
   showAverageEntryLine(value: boolean): void;
 }
 
@@ -126,6 +127,10 @@ export function installDrawingTools(actions: Actions) {
   const positionCloseLots = get<HTMLInputElement>('drawing-position-close-lots');
   const positionExitPrice = get<HTMLInputElement>('drawing-position-exit-price');
   const averageEntryLine = get<HTMLInputElement>('drawing-average-entry-line');
+  const lineActionMessage = (result: PositionLineActionResult, saved: string): string => result === 'saved' ? saved
+    : result === 'saved_pending_projection' ? 'Финансовая запись сохранена; визуальная линия ожидает синхронизации.'
+      : result === 'fee_mismatch' ? 'Комиссия остатка не совпадает с расчётом; проверьте объём и настройки комиссии.'
+        : 'Финансовую запись не удалось сохранить.';
   let selectedDrawing: Drawing | undefined;
   const note = get<HTMLDialogElement>('drawing-note');
   const form = get<HTMLFormElement>('drawing-note-form');
@@ -166,7 +171,7 @@ export function installDrawingTools(actions: Actions) {
       return;
     }
     const button = get<HTMLButtonElement>('position-link-save'); button.disabled = true;
-    try { const saved = await actions.positionLink(value); settingsStatus.textContent = saved ? 'Позиция сохранена и связана с линией' : 'Не удалось сохранить финансовую позицию'; }
+    try { settingsStatus.textContent = lineActionMessage(await actions.positionLink(value), 'Позиция сохранена и связана с линией'); }
     finally { button.disabled = false; }
   });
   activate(get('position-close-action'), async () => {
@@ -176,11 +181,11 @@ export function installDrawingTools(actions: Actions) {
       return;
     }
     const button = get<HTMLButtonElement>('position-close-action'); button.disabled = true;
-    try { const saved = await actions.partialClose(lots, price); settingsStatus.textContent = saved ? 'Закрытие записано в журнал' : 'Не удалось сохранить финансовое закрытие'; }
+    try { settingsStatus.textContent = lineActionMessage(await actions.partialClose(lots, price), 'Закрытие записано в журнал'); }
     finally { button.disabled = false; }
   });
   activate(get('position-link-remove'), () => {
-    void actions.positionLink().then(saved => { settingsStatus.textContent = saved ? 'Связь обновлена' : 'Не удалось обновить финансовую связь'; });
+    void actions.positionLink().then(result => { settingsStatus.textContent = lineActionMessage(result, 'Связь обновлена'); });
   });
   averageEntryLine.addEventListener('change', () => actions.showAverageEntryLine(averageEntryLine.checked));
   for (const id of ['edit-coordinates', 'place-coordinates']) {
@@ -304,7 +309,7 @@ export function installDrawingTools(actions: Actions) {
       const position = line.type === 'info-line' ? line.positionLink : undefined;
       badgeAnchor.value = line.type === 'info-line' ? line.badgeAnchor ?? 'right' : 'right';
       positionDirection.value = position?.direction ?? 'long';
-      positionLots.value = String(position?.lots ?? '');
+      positionLots.value = String(position?.initialLots ?? position?.lots ?? '');
       positionEntryFee.value = String(position?.entryFeeAllocated ?? 0);
       positionPointValue.value = String(position?.pointValue ?? '');
       positionBrokerFee.value = String(position?.feeConfig?.brokerPct ?? 0);

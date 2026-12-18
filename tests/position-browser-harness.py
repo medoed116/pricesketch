@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import time
 import urllib.request
@@ -193,6 +194,45 @@ def main() -> None:
               .filter(x=>x.positionId===id).length===2""", arg=position_id, timeout=15_000)
             result["checks"]["reclose_reopened_residual"] = True
 
+            page.locator('[data-position-tab="journal"]').click()
+            final_finance = page.evaluate("""() => ({
+              settings: JSON.parse(localStorage.getItem('pricesketch.position-calc.v1')).data,
+              positions: JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data,
+              journal: JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')).data
+            })""")
+            main_position = next(item for item in final_finance["positions"] if item["id"] == position_id)
+            main_slices = [item for item in final_finance["journal"] if item["positionId"] == position_id]
+            def side_fee(qty, price, fee, pv):
+                return qty * price * pv * fee["brokerPct"] / 100 + qty * fee["exchangeRubPerUnit"]
+            def point_value(snapshot):
+                return snapshot["lotSize"] if snapshot["kind"] == "stock" else snapshot["tickValue"] / snapshot["tickSize"]
+            expected_net = 0.0
+            pv = point_value(main_position["instrumentSnapshot"])
+            entry_snapshot = main_position["instrumentSnapshot"]
+            initial_entry_fee = side_fee(main_position["initialLots"], main_position["avgEntryPrice"], entry_snapshot["fee"], pv)
+            sign = 1 if main_position["direction"] == "long" else -1
+            for closed in main_slices:
+                closing = closed.get("closingInstrumentSnapshot") or entry_snapshot
+                close_pv = point_value(closing)
+                gross = (closed["exitPrice"] - closed["entryPrice"]) * sign * close_pv * closed["closeLots"]
+                entry_fee = initial_entry_fee * closed["closeLots"] / main_position["initialLots"]
+                exit_fee = side_fee(closed["closeLots"], closed["exitPrice"], closing["fee"], close_pv)
+                calculated_net = gross - entry_fee - exit_fee
+                assert abs(gross - closed["grossPnL"]) < 0.02
+                assert abs(entry_fee - closed["entryFeeSlice"]) < 0.02
+                assert abs(exit_fee - closed["exitFee"]) < 0.02
+                assert abs(calculated_net - closed["netPnL"]) < 0.02
+                expected_net += calculated_net
+            expected_cash = final_finance["settings"]["initialDeposit"] + expected_net
+            balance_node = page.locator('#journal-account [data-metric="Денежный баланс"] strong')
+            expect(balance_node).to_be_visible()
+            rendered_cash = float(re.sub(r"[^0-9,.-]", "", balance_node.text_content() or "0").replace(",", "."))
+            assert abs(rendered_cash - expected_cash) < 0.02, (rendered_cash, expected_cash)
+            assert abs(sum(item["netPnL"] for item in main_slices) - expected_net) < 0.02
+            result["balance_check"] = {"expected_from_entry_exit_math": round(expected_cash, 2),
+                "ui_cash_balance": rendered_cash, "journal_net_pnl": round(sum(item["netPnL"] for item in main_slices), 2)}
+            result["checks"]["independent_balance_ui_and_journal_match"] = True
+
             before_reload = page.evaluate(async_storage, "GLDRUBF")
             page.reload(wait_until="domcontentloaded")
             page.wait_for_function("document.querySelector('#current-ticker')?.textContent === 'GLDRUBF'", timeout=30_000)
@@ -208,6 +248,91 @@ def main() -> None:
             assert len(after_reload["undo"]) == len(before_reload["undo"])
             result["checks"]["restart_reprojects_without_duplicates_or_financial_mutation"] = True
             result["checks"]["projection_undo_stack_is_independent"] = "projection change leaves graph Undo/Redo history intact"
+
+            manual_line = next(line for line in after_reload["lines"] if line["type"] == "info-line"
+                and line["id"] != "legacy-pr142-linked" and not (line.get("positionLink") or {}).get("projectionOwner"))
+            manual_id = manual_line["id"]
+            page.locator("#drawing-toggle").click()
+            page.locator("#drawing-edit-mode").click()
+            chart_box = page.locator("#chart").bounding_box()
+            assert chart_box
+            page.mouse.click(chart_box["x"] + chart_box["width"] * 0.485,
+                             chart_box["y"] + chart_box["height"] * 0.425)
+            page.locator("#drawing-menu").click()
+            expect(page.locator("#data-line-options")).to_be_visible(timeout=10_000)
+            page.locator("#drawing-position-lots").fill("10")
+            page.locator("#drawing-position-entry-fee").fill("0")
+            page.locator("#drawing-position-point-value").fill("1")
+            page.locator("#drawing-position-broker-fee").fill("0")
+            page.locator("#drawing-position-exchange-fee").fill("0")
+            page.locator("#drawing-position-entry-fee").fill("1")
+            page.locator("#position-link-save").click()
+            page.wait_for_timeout(200)
+            expect(page.locator("#drawing-settings-status")).to_contain_text("Комиссия остатка")
+            rejected_manual_fee = page.evaluate("""(id) => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data
+              .some(position=>position.drawingId===id)""", manual_id)
+            assert not rejected_manual_fee, "a manual entry fee differing from kernel valuation must not be silently ignored"
+            page.locator("#drawing-position-entry-fee").fill("0")
+            page.locator("#position-link-save").click()
+            page.wait_for_function("""(id) => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data
+              .some(p=>p.drawingId===id && p.drawingSyncStatus==='synced')""", arg=manual_id, timeout=15_000)
+            linked_state = page.evaluate("""(id) => ({
+              position: JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(p=>p.drawingId===id),
+              lines: null
+            })""", manual_id)
+            linked_doc = page.evaluate(async_storage, "GLDRUBF")
+            linked_matches = [line for line in linked_doc["lines"] if line["id"] == manual_id]
+            assert linked_state["position"]["initialLots"] == 10 and linked_state["position"]["openLots"] == 10
+            assert len(linked_matches) == 1 and linked_matches[0]["positionLink"]["projectionOwner"] == "portfolio"
+            assert len({line["id"] for line in linked_doc["lines"]}) == len(linked_doc["lines"])
+            result["checks"]["manual_data_line_promoted_in_place_without_duplicate_id"] = True
+            result["checks"]["manual_entry_fee_mismatch_is_explicitly_rejected"] = True
+
+            page.locator("#drawing-position-direction").select_option("short")
+            page.locator("#position-link-save").click()
+            page.wait_for_function("""(id) => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data
+              .find(p=>p.drawingId===id)?.direction==='short'""", arg=manual_id, timeout=15_000)
+            edited_state = page.evaluate("""(id) => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(p=>p.drawingId===id)""", manual_id)
+            assert edited_state["initialLots"] == 10 and edited_state["openLots"] == 10
+            result["checks"]["existing_line_properties_edit_direction_and_initial_lots"] = True
+
+            page.evaluate("""() => {
+              window.__originalPositionPut = IDBObjectStore.prototype.put;
+              IDBObjectStore.prototype.put = function () { throw new DOMException('Harness IndexedDB write refusal', 'UnknownError'); };
+            }""")
+            page.locator("#drawing-position-close-lots").fill("4")
+            page.locator("#drawing-position-exit-price").fill(str(edited_state["avgEntryPrice"] + 10))
+            page.locator("#position-close-action").click()
+            page.wait_for_function("""(id) => JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')||'{}').data
+              .filter(item=>item.positionId===id).length===1""", arg=edited_state["id"], timeout=15_000)
+            failed_sync_state = page.evaluate("""(id) => ({
+              position: JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(p=>p.id===id),
+              journal: JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')).data.filter(item=>item.positionId===id)
+            })""", edited_state["id"])
+            assert failed_sync_state["position"]["openLots"] == 6
+            assert failed_sync_state["position"]["drawingSyncStatus"] == "error"
+            assert len(failed_sync_state["journal"]) == 1
+            page.locator("#drawing-position-close-lots").fill("1")
+            page.locator("#position-close-action").click()
+            page.wait_for_timeout(300)
+            still_one = page.evaluate("""(id) => JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')).data
+              .filter(item=>item.positionId===id).length""", edited_state["id"])
+            assert still_one == 1, "a pending projection must not repeat a committed close"
+            result["checks"]["idb_failure_commits_finance_once_and_blocks_retry_close"] = True
+
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_function("document.querySelector('#current-ticker')?.textContent === 'GLDRUBF'", timeout=30_000)
+            page.wait_for_function("""async (id) => {
+              const positions=JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data||[];
+              if (positions.find(p=>p.id===id)?.drawingSyncStatus!=='synced') return false;
+              const req=indexedDB.open('replicatw.drawings',1);
+              const doc=await new Promise(resolve=>{req.onsuccess=()=>{const g=req.result.transaction('by-ticker').objectStore('by-ticker').get('GLDRUBF');g.onsuccess=()=>resolve(g.result)}});
+              return doc?.lines?.filter(line=>line.id===positions.find(p=>p.id===id)?.drawingId).length===1;
+            }""", arg=edited_state["id"], timeout=20_000)
+            recovered_doc = page.evaluate(async_storage, "GLDRUBF")
+            assert len({line["id"] for line in recovered_doc["lines"]}) == len(recovered_doc["lines"])
+            assert len([line for line in recovered_doc["lines"] if line["id"] == manual_id]) == 1
+            result["checks"]["indexeddb_recovery_after_restart_is_idempotent"] = True
             browser.close()
     finally:
         server.terminate()

@@ -15,7 +15,7 @@ import { isAnnotation, createDrawing, editDocument, emptyDocument, stepHistory }
 import { reconcilePositionProjection } from './position-projection';
 import { createKeyedSerialQueue } from './sync-queue';
 import { createPositionLineActionBus } from './position-line-actions';
-import type { PositionLineAction } from './position-line-actions';
+import type { PositionLineAction, PositionLineActionResult } from './position-line-actions';
 import type { BadgeAnchor, Drawing, DrawingDocument, DrawingPoint, DrawingTool, PositionLink } from './model';
 import { createDrawingPrimitive } from './primitive';
 import { editingActions } from './editing-actions';
@@ -146,12 +146,12 @@ export function mountDrawingEngine(
       const line = activeLine();
       if (line?.type === 'info-line' && !line.locked && line.badgeAnchor !== value) replace({ ...line, badgeAnchor: value });
     },
-    async positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }): Promise<boolean> {
+    async positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }): Promise<PositionLineActionResult> {
       const line = activeLine();
       const state = workspace;
-      if (!state?.ready || line?.type !== 'info-line' || line.locked) return false;
+      if (!state?.ready || line?.type !== 'info-line' || line.locked) return 'not_saved';
       if (!value) {
-        if (!line.positionLink) return false;
+        if (!line.positionLink) return 'not_saved';
         if (line.positionLink.projectionOwner === 'portfolio') {
           return positionLineActions.dispatch({ kind: 'hide', ticker: state.ticker, drawingId: line.id,
             positionId: line.positionLink.positionId });
@@ -160,10 +160,10 @@ export function mountDrawingEngine(
         const lines = state.document.lines.map(item => item.type === 'info-line' && item.positionLink?.positionId === positionId
           ? { ...item, positionLink: undefined } : item);
         commit(lines);
-        return true;
+        return 'saved';
       }
       const instrument = instruments.find(item => item.ticker === state.ticker);
-      if (!instrument) return false;
+      if (!instrument) return 'not_saved';
       const kind = instrument?.type === 'share' ? 'stock' : 'futures';
       const tickSize = instrument.tickSize ?? 1;
       const spec = instrumentSpecFromPointValue({ ticker: state.ticker, kind, pointValue: value.pointValue,
@@ -176,12 +176,13 @@ export function mountDrawingEngine(
         followOffsetBars: value.followOffsetBars, badgeAnchor: line.badgeAnchor ?? 'right', spec };
       return positionLineActions.dispatch(action);
     },
-    async partialClose(closeLots: number, exitPrice: number): Promise<boolean> {
+    async partialClose(closeLots: number, exitPrice: number): Promise<PositionLineActionResult> {
       const line = activeLine(), state = workspace;
       if (!state?.ready || line?.type !== 'info-line' || line.positionLink?.role !== 'active'
-        || line.positionLink.projectionOwner !== 'portfolio') return false;
+        || line.positionLink.projectionOwner !== 'portfolio') return 'not_saved';
       return positionLineActions.dispatch({ kind: 'close', ticker: state.ticker, drawingId: line.id,
-        positionId: line.positionLink.positionId, closeLots, exitPrice, exitTime: Math.floor(Date.now() / 1000) });
+        positionId: line.positionLink.positionId, expectedOpenLots: line.positionLink.lots,
+        closeLots, exitPrice, exitTime: Math.floor(Date.now() / 1000) });
     },
     showAverageEntryLine(value: boolean) {
       showAverageEntryLine = value;
@@ -441,7 +442,7 @@ export function mountDrawingEngine(
       state.portfolioRevision = portfolioRevision;
       return documentWrites.run(state.ticker, async () => {
         if (portfolioRevision < state.portfolioRevision) return true;
-        const source = state.document, desired = new Map<string, Drawing>();
+        const source = state.document, desired = new Map<string, Drawing>(), promoteLineIds = new Set<string>();
         const tickerBars = workspace === state ? projection.transform()?.bars : undefined;
         const matchesActive = (line: Drawing, position: PositionRecord) => line.type === 'info-line'
           && line.positionLink?.role === 'active' && line.positionLink.positionId === position.id;
@@ -456,6 +457,8 @@ export function mountDrawingEngine(
         for (const position of positions.filter(item => item.ticker === ticker && item.drawingVisibility !== 'hidden'
           && item.status !== 'closed' && item.openLots > 0 && item.instrumentSnapshot)) {
           const old = findActive(position), id = uniqueId(old?.id ?? `financial-position:${position.id}`, old);
+          if (old?.type === 'info-line' && old.positionLink?.projectionOwner !== 'portfolio'
+            && (position.drawingId === old.id || old.id === `position:${position.id}`)) promoteLineIds.add(old.id);
           const spec = { ticker, ...position.instrumentSnapshot! };
           const line = old?.type === 'info-line' ? old : createDrawing('info-line', [
             { time: position.openedAtTime, price: position.avgEntryPrice },
@@ -480,9 +483,11 @@ export function mountDrawingEngine(
           const matchesSlice = (line: Drawing) => line.type === 'info-line' && line.positionLink?.role === 'closed_slice'
             && line.positionLink.positionId === slice.positionId;
           const referenced = slice.drawingId ? source.lines.find(line => line.id === slice.drawingId && matchesSlice(line)) : undefined;
-          const old = referenced ?? source.lines.find(line => line.type === 'info-line'
-            && line.positionLink?.projectionOwner === 'portfolio'
-            && (line.id === `financial-slice:${slice.id}` || line.id === `slice:${slice.id}`) && matchesSlice(line));
+          const old = referenced ?? source.lines.find(line => matchesSlice(line)
+            && (line.id === `slice:${slice.id}` || (line.type === 'info-line' && line.positionLink?.projectionOwner === 'portfolio'
+              && line.id === `financial-slice:${slice.id}`)));
+          if (old?.type === 'info-line' && old.positionLink?.projectionOwner !== 'portfolio'
+            && (slice.drawingId === old.id || old.id === `slice:${slice.id}`)) promoteLineIds.add(old.id);
           const id = uniqueId(old?.id ?? `financial-slice:${slice.id}`, old), entrySnapshot = slice.instrumentSnapshot;
           if (!entrySnapshot || slice.entryPrice === undefined) return false;
           const base = old?.type === 'info-line' ? old : createDrawing('info-line', [
@@ -504,7 +509,7 @@ export function mountDrawingEngine(
             closingInstrumentSnapshot: slice.closingInstrumentSnapshot, brokerExitFee: slice.brokerExitFee,
             exchangeExitFee: slice.exchangeExitFee } });
         }
-        const next = reconcilePositionProjection(source, [...desired.values()]);
+        const next = reconcilePositionProjection(source, [...desired.values()], promoteLineIds);
         if (next === source && !state.savePending && !state.saveFailed) return true;
         if (next !== source) { state.document = next; state.revision++; }
         const revision = state.revision;
