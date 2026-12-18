@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
   applyPartialClose, calculateAccountSummary, calculateEntryPlan, calculateWeightedAveragePosition,
-  evaluateOpenPosition, recalculateClosedSlice, revertClosedSlicesFromBalance,
+  evaluateOpenPosition, recalculateClosedSlice, revertClosedSlicesFromBalance, evaluatePositionValuation, pointValue, openPositionRecord,
+  roundExecutableBreakEvenPrice,
   type InstrumentSpec, type PositionRecord,
 } from '../src/trading-intelligence/position-calculator';
 
@@ -60,6 +61,8 @@ describe('position calculator', () => {
       const atBreakEven = evaluateOpenPosition(open, evaluated.positionBreakEvenPrice!, future);
       expect(atBreakEven.netUnrealizedPnL).toBeCloseTo(0, 8);
     }
+    expect(roundExecutableBreakEvenPrice(101.1, 0.5, 'long')).toBe(101.5);
+    expect(roundExecutableBreakEvenPrice(101.1, 0.5, 'short')).toBe(101);
   });
 
   test('переоценивает изменённую запись закрытия и отменяет удалённую из баланса', () => {
@@ -85,5 +88,60 @@ describe('position calculator', () => {
     expect(plan.estimatedRoundFee).toBeGreaterThan(plan.entryFee);
     expect(plan.rewardRub).toBeDefined();
     expect(plan.rrNet).toBeGreaterThan(0);
+  });
+
+  test('PnL percentage always uses entry notional; margin unknown stays explicit and known GO caps separately', () => {
+    const evaluated = evaluateOpenPosition(position('pct', 2, 10000, 0), 11000, future);
+    const direct = evaluatePositionValuation({ lots: 2, entryPrice: 10000, currentPrice: 11000, direction: 'long',
+      pointValue: 1, entryFee: 0, fee: future.fee, tickSize: future.tickSize });
+    expect(evaluated.netUnrealizedPct).toBe(direct.netPct);
+    const input = { deposit: 1000, riskMode: 'amount' as const, riskValue: 100, direction: 'long' as const,
+      entryPrice: 10000, stopLoss: 9900, spec: future, includeCommissionInRisk: false };
+    const unknown = calculateEntryPlan(input);
+    expect(unknown.marginUnknown).toBe(true);
+    expect(unknown.requiredMargin).toBeNull();
+    expect(unknown.maxLotsByMargin).toBeNull();
+    const known = calculateEntryPlan({ ...input, spec: { ...future, goPerUnit: 350 } });
+    expect(known.marginUnknown).toBe(false);
+    expect(known.requiredMargin).toBe(known.recommendedLots * 350);
+    expect(known.maxLotsByMargin).toBe(2);
+  });
+
+  test('explicit close timestamp and ID make results deterministic; snapshot protects historical tick and fees', () => {
+    const openSpec = { ...future, fee: { brokerPct: 0.1, exchangeRubPerUnit: 1 } };
+    const opened = openPositionRecord({ id: 'snapshot', ticker: 'GLDRUBF', direction: 'long', lots: 2,
+      entryPrice: 10000, entryFee: 0, openedAtTime: 1, spec: openSpec });
+    const changedReference = { ...future, tickSize: 0.5, tickValue: 3, fee: { brokerPct: 1, exchangeRubPerUnit: 9 } };
+    const first = applyPartialClose(opened, 1, 10100, changedReference, 42, 'deterministic-slice');
+    const second = applyPartialClose(opened, 1, 10100, changedReference, 42, 'deterministic-slice');
+    expect(first).toEqual(second);
+    expect(first.closedSlice.exitFee).toBeCloseTo(615, 8);
+    expect(first.closedSlice.instrumentSnapshot?.tickSize).toBe(1);
+    expect(first.closedSlice.instrumentSnapshot?.tickValue).toBe(1);
+    expect(first.closedSlice.closingInstrumentSnapshot?.tickSize).toBe(0.5);
+    expect(first.closedSlice.closingInstrumentSnapshot?.tickValue).toBe(3);
+    const recalculated = recalculateClosedSlice(first.closedSlice, { closeLots: 1, exitPrice: 10100,
+      position: opened, entryFeeSlice: 0, spec: future });
+    expect(recalculated.exitFee).toBe(first.closedSlice.exitFee);
+    expect(recalculated.netPnL).toBe(first.closedSlice.netPnL);
+    const live = evaluateOpenPosition(opened, 10100, changedReference);
+    expect(live.entryNotional).toBe(20000);
+    expect(live.currentNotional).toBe(121200);
+    expect(live.netUnrealizedPct).toBeCloseTo((1200 - live.estExitFee) / 20000 * 100, 8);
+  });
+
+  test('strict validation refuses invalid lots, prices, tick specs and non-finite fees', () => {
+    expect(() => pointValue({ ...future, tickSize: 0 })).toThrow();
+    expect(() => evaluatePositionValuation({ lots: 0, entryPrice: 10, currentPrice: 11, direction: 'long', pointValue: 1,
+      entryFee: 0, fee: future.fee, tickSize: 1 })).toThrow();
+    expect(() => applyPartialClose(position('bad', 1, 100, 0), 1, Number.NaN, future, 1, 'bad-slice')).toThrow();
+  });
+
+  test('weighted group averages by lots times point value when instrument values differ', () => {
+    const mixed = [
+      { ...position('pv1', 1, 100, 0), instrumentSnapshot: { kind: 'futures' as const, lotSize: 1, tickSize: 1, tickValue: 1, fee: { brokerPct: 0, exchangeRubPerUnit: 0 } } },
+      { ...position('pv2', 1, 200, 0), instrumentSnapshot: { kind: 'futures' as const, lotSize: 1, tickSize: 1, tickValue: 3, fee: { brokerPct: 0, exchangeRubPerUnit: 0 } } },
+    ];
+    expect(calculateWeightedAveragePosition(mixed, future, 150)?.weightedEntryPrice).toBe(175);
   });
 });

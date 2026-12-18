@@ -2,7 +2,7 @@ import type { Pixel } from './geometry';
 import type { DrawingPoint } from './model';
 import type { Overlay } from './measurements';
 import type { Transform } from './shapes';
-import { sideFee } from '../position-engine/index';
+import { calculateNotional, calculatePnlPercent, evaluatePositionValuation } from '../position-engine/index';
 
 const signed = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
 const money = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
@@ -42,27 +42,25 @@ export function infoLine(points: readonly DrawingPoint[], pixels: Pixel[], trans
     const anchor = drawing?.badgeAnchor ?? 'right';
     const tint = drawing?.style?.color ?? '#f8bc62';
     if (link.role === 'closed_slice') {
-      const basis = link.entryPrice * link.lots * (link.pointValue ?? transform.pointValue ?? 0);
+      const basisPv = link.pointValue ?? transform.pointValue;
+      const basis = basisPv && basisPv > 0 ? calculateNotional(link.lots, link.entryPrice, basisPv) : 0;
       const closedNet = link.netPnL ?? 0;
-      const ratio = basis ? closedNet / basis * 100 : NaN;
+      const ratio = calculatePnlPercent(closedNet, basis);
       labels.push(
         { point: { x: b.x, y: b.y - 8 }, text: `${quantity.format(link.lots)} контр./лот закр.`, anchor, color: '#edf2fa', background: '#151e2b' },
-        { point: { x: b.x, y: b.y + 7 }, text: `${signed.format(link.netPnL ?? 0)} ₽ · ${Number.isFinite(ratio) ? signed.format(ratio) + ' %' : '—'}`, anchor, color: tint, background: '#151e2b' },
+        { point: { x: b.x, y: b.y + 7 }, text: `${signed.format(link.netPnL ?? 0)} ₽ · ${ratio === null ? '—' : signed.format(ratio) + ' %'}`, anchor, color: tint, background: '#151e2b' },
       );
     } else {
-      const pv = link.pointValue ?? transform.pointValue;
+      const pv = transform.pointValue ?? link.pointValue;
       if (pv && pv > 0 && link.lots > 0) {
-        const currentNotional = link.lots * end.price * pv;
-        const sign = link.direction === 'long' ? 1 : -1;
-        const grossPnL = (end.price - link.entryPrice) * sign * pv * link.lots;
         const fee = link.feeConfig ?? { brokerPct: 0, exchangeRubPerUnit: 0 };
-        const exitFee = sideFee(link.lots, end.price, fee, pv);
-        const netPnL = grossPnL - link.entryFeeAllocated - exitFee;
-        const initialNotional = Math.abs(link.lots * link.entryPrice * pv);
-        const ratio = initialNotional ? netPnL / initialNotional * 100 : NaN;
+        const valuation = evaluatePositionValuation({ lots: link.lots, entryPrice: link.entryPrice, currentPrice: end.price,
+          direction: link.direction, pointValue: pv, entryPointValue: link.pointValue ?? pv,
+          entryFee: link.entryFeeAllocated, fee,
+          tickSize: link.tickSize ?? transform.tickSize ?? 1 });
         labels.push(
-          { point: { x: b.x, y: b.y - 23 }, text: `${quantity.format(link.lots)} контр./лот × ${money.format(currentNotional)} ₽`, anchor, color: '#edf2fa', background: '#151e2b' },
-          { point: { x: b.x, y: b.y - 8 }, text: `${signed.format(netPnL)} ₽ · ${Number.isFinite(ratio) ? signed.format(ratio) + ' %' : '—'}`, anchor, color: tint, background: '#151e2b' },
+          { point: { x: b.x, y: b.y - 23 }, text: `${quantity.format(link.lots)} контр./лот × ${money.format(valuation.currentNotional)} ₽`, anchor, color: '#edf2fa', background: '#151e2b' },
+          { point: { x: b.x, y: b.y - 8 }, text: `${signed.format(valuation.netPnL)} ₽ · ${signed.format(valuation.netPct)} %`, anchor, color: tint, background: '#151e2b' },
         );
       }
     }

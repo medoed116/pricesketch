@@ -14,6 +14,7 @@ export interface PositionLink {
   lots: number;
   entryPrice: number;
   entryFeeAllocated: number;
+  realizedPnL?: number;
   exitPrice?: number;
   exitFee?: number;
   grossPnL?: number;
@@ -23,6 +24,16 @@ export interface PositionLink {
   /** Расширенные поля позволяют корректно оценивать динамический бейдж и срез сделки. */
   pointValue?: number;
   feeConfig?: { brokerPct: number; exchangeRubPerUnit: number };
+  /** Снапшот справочных параметров, действовавших при открытии позиции. */
+  instrumentKind?: 'stock' | 'futures';
+  lotSize?: number;
+  tickSize?: number;
+  tickValue?: number;
+  /** Снимок спецификации и комиссии на момент исполнения конкретного среза. */
+  closingInstrumentSnapshot?: {
+    kind: 'stock' | 'futures'; lotSize: number; tickSize: number; tickValue: number;
+    fee: { brokerPct: number; exchangeRubPerUnit: number };
+  };
 }
 
 export type MagnetMode = 'off' | 'weak' | 'strong';
@@ -157,11 +168,32 @@ function normalisePositionLink(value: unknown): PositionLink | undefined {
       result[key] = field;
     }
   }
+  if (value.realizedPnL !== undefined) {
+    if (typeof value.realizedPnL !== 'number' || !Number.isFinite(value.realizedPnL)) return undefined;
+    result.realizedPnL = value.realizedPnL;
+  }
   result.autoFollow = value.autoFollow === true;
   result.followOffsetBars = Number.isSafeInteger(value.followOffsetBars) && (value.followOffsetBars as number) >= 0 ? value.followOffsetBars as number : 0;
   if (value.pointValue !== undefined) {
     if (typeof value.pointValue !== 'number' || !Number.isFinite(value.pointValue) || value.pointValue <= 0) return undefined;
     result.pointValue = value.pointValue;
+  }
+  for (const key of ['lotSize', 'tickSize', 'tickValue'] as const) {
+    if (value[key] !== undefined) {
+      if (typeof value[key] !== 'number' || !Number.isFinite(value[key]) || value[key] <= 0) return undefined;
+      result[key] = value[key] as number;
+    }
+  }
+  if (value.instrumentKind !== undefined) {
+    if (value.instrumentKind !== 'stock' && value.instrumentKind !== 'futures') return undefined;
+    result.instrumentKind = value.instrumentKind;
+  }
+  const snapshotKeys = [value.instrumentKind, value.lotSize, value.tickSize, value.tickValue];
+  if (snapshotKeys.some(field => field !== undefined)) {
+    if (value.instrumentKind === undefined || result.lotSize === undefined || result.tickSize === undefined || result.tickValue === undefined) return undefined;
+    const snapPointValue = result.instrumentKind === 'stock' ? result.lotSize : result.tickValue / result.tickSize;
+    if (result.pointValue !== undefined && Math.abs(result.pointValue - snapPointValue) > Math.max(1, snapPointValue) * 1e-9) return undefined;
+    result.pointValue = snapPointValue;
   }
   if (result.role === 'closed_slice' && (result.lots <= 0 || result.exitPrice === undefined || result.exitFee === undefined
     || result.grossPnL === undefined || result.netPnL === undefined)) return undefined;
@@ -170,6 +202,20 @@ function normalisePositionLink(value: unknown): PositionLink | undefined {
     if (!object(fee) || typeof fee.brokerPct !== 'number' || !Number.isFinite(fee.brokerPct) || fee.brokerPct < 0 || fee.brokerPct >= 100
       || typeof fee.exchangeRubPerUnit !== 'number' || !Number.isFinite(fee.exchangeRubPerUnit) || fee.exchangeRubPerUnit < 0) return undefined;
     result.feeConfig = { brokerPct: fee.brokerPct, exchangeRubPerUnit: fee.exchangeRubPerUnit };
+  }
+  if (value.closingInstrumentSnapshot !== undefined) {
+    const snapshot = value.closingInstrumentSnapshot;
+    if (!object(snapshot) || (snapshot.kind !== 'stock' && snapshot.kind !== 'futures')
+      || !Number.isFinite(snapshot.lotSize) || (snapshot.lotSize as number) <= 0
+      || !Number.isFinite(snapshot.tickSize) || (snapshot.tickSize as number) <= 0
+      || !Number.isFinite(snapshot.tickValue) || (snapshot.tickValue as number) <= 0
+      || !object(snapshot.fee) || typeof snapshot.fee.brokerPct !== 'number' || !Number.isFinite(snapshot.fee.brokerPct)
+      || snapshot.fee.brokerPct < 0 || snapshot.fee.brokerPct >= 100
+      || typeof snapshot.fee.exchangeRubPerUnit !== 'number' || !Number.isFinite(snapshot.fee.exchangeRubPerUnit)
+      || snapshot.fee.exchangeRubPerUnit < 0) return undefined;
+    result.closingInstrumentSnapshot = { kind: snapshot.kind, lotSize: snapshot.lotSize as number,
+      tickSize: snapshot.tickSize as number, tickValue: snapshot.tickValue as number,
+      fee: { brokerPct: snapshot.fee.brokerPct, exchangeRubPerUnit: snapshot.fee.exchangeRubPerUnit } };
   }
   if (result.role === 'closed_slice') result.autoFollow = false;
   return result;

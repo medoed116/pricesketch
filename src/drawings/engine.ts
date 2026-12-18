@@ -17,8 +17,9 @@ import { createDrawingPrimitive } from './primitive';
 import { editingActions } from './editing-actions';
 import { steps, validAnchors } from './placement';
 import { installDrawingTools } from './tools';
-import { averageEntrySummaries, followPositionLine, partialClosePositionOnLine as closeOnLine, removeClosedSliceLine as removeSliceOnLine, updateClosedSliceOnLine as updateSliceOnLine } from './position-links';
+import { averageEntrySummaries, followPositionLine, partialClosePositionOnLine as closeOnLine, removeClosedSliceFinancial as removeSliceFinancialOnLine, removeClosedSliceLine as removeSliceOnLine, removeClosedSliceVisualOnly as removeSliceVisualOnly, updateClosedSliceOnLine as updateSliceOnLine } from './position-links';
 import type { PartialClosePositionOnLineInput, PositionLineMutation, UpdateClosedSliceOnLineInput } from './position-links';
+import { instrumentSpecFromPointValue } from '../position-engine/index';
 import type { InstrumentSpec } from '../position-engine/index';
 type Ticker = Instrument['ticker'];
 
@@ -88,7 +89,7 @@ export function mountDrawingEngine(
     const source = workspace?.document.lines ?? [];
     const transform = projection.transform();
     const averageEntries = showAverageEntryLine && !isHidden('positions') && transform
-      ? averageEntrySummaries(source, transform.bars.at(-1)?.close ?? 0, transform.pointValue) : [];
+      ? averageEntrySummaries(source, transform.bars.at(-1)?.close ?? 0, transform.pointValue, transform.tickSize) : [];
     if (!draft) return { lines, selected, anchors, alertStatus: alerts.status, averageEntries };
     return { lines: [...lines.filter(line => line.id !== draft?.id), draft], selected, anchors, alertStatus: alerts.status, averageEntries };
   });
@@ -138,11 +139,18 @@ export function mountDrawingEngine(
         if (lines) commit(lines);
         return;
       }
+      const instrument = instruments.find(item => item.ticker === workspace?.ticker);
+      const kind = instrument?.type === 'share' ? 'stock' : 'futures';
+      const tickSize = instrument?.tickSize ?? 1;
+      const snapshot = instrumentSpecFromPointValue({ ticker: workspace?.ticker ?? '', kind, pointValue: value.pointValue,
+        tickSize, lotSize: instrument?.type === 'share' ? value.pointValue : instrument?.lotSize ?? 1,
+        fee: { brokerPct: value.brokerPct, exchangeRubPerUnit: value.exchangeRubPerUnit } });
       const link: PositionLink = {
         positionId: line.positionLink?.role === 'active' ? line.positionLink.positionId : crypto.randomUUID(),
         role: 'active', direction: value.direction, lots: value.lots, entryPrice: line.points[0]!.price,
         entryFeeAllocated: value.entryFeeAllocated, pointValue: value.pointValue,
         feeConfig: { brokerPct: value.brokerPct, exchangeRubPerUnit: value.exchangeRubPerUnit },
+        instrumentKind: snapshot.kind, lotSize: snapshot.lotSize, tickSize: snapshot.tickSize, tickValue: snapshot.tickValue,
         autoFollow: value.autoFollow, followOffsetBars: value.followOffsetBars,
       };
       replace({ ...line, positionLink: link });
@@ -285,14 +293,15 @@ export function mountDrawingEngine(
   function closeSelectedPosition(closeLots: number, exitPrice: number): void {
     const line = activeLine(), state = workspace, transform = projection.transform();
     if (!state?.ready || line?.type !== 'info-line' || line.positionLink?.role !== 'active' || !transform) return;
-    const link = line.positionLink, point = link.pointValue ?? transform.pointValue;
+    const link = line.positionLink, point = transform.pointValue ?? link.pointValue;
     if (!point) return;
     const instrument = instruments.find(item => item.ticker === state.ticker);
     const stock = instrument?.type === 'share';
-    const spec: InstrumentSpec = {
-      ticker: state.ticker, kind: stock ? 'stock' : 'futures', lotSize: stock ? point : instrument?.lotSize ?? 1,
-      tickSize: 1, tickValue: point, fee: link.feeConfig ?? { brokerPct: 0, exchangeRubPerUnit: 0 },
-    };
+    const spec: InstrumentSpec = instrumentSpecFromPointValue({ ticker: state.ticker,
+      kind: link.instrumentKind ?? (stock ? 'stock' : 'futures'), pointValue: point,
+      lotSize: stock ? instrument?.lotSize ?? link.lotSize ?? point : instrument?.lotSize ?? link.lotSize ?? 1,
+      tickSize: transform.tickSize ?? link.tickSize ?? 1,
+      fee: link.feeConfig ?? { brokerPct: 0, exchangeRubPerUnit: 0 } });
     const result = closeOnLine({ document: state.document, drawingId: line.id, closeLots,
       exitPrice, exitTime: Math.floor(Date.now() / 1000), spec });
     selected = line.id;
@@ -358,8 +367,14 @@ export function mountDrawingEngine(
     updateClosedSliceOnLine(input: Omit<UpdateClosedSliceOnLineInput, 'document'>) {
       return mutatePositionDocument(() => updateSliceOnLine({ ...input, document: workspace!.document }));
     },
-    removeClosedSliceLine(sliceDrawingId: string, restoreToActive = false) {
-      return mutatePositionDocument(() => removeSliceOnLine(workspace!.document, sliceDrawingId, restoreToActive));
+    removeClosedSliceLine(sliceDrawingId: string, cashBalance?: number) {
+      return mutatePositionDocument(() => removeSliceOnLine(workspace!.document, sliceDrawingId, cashBalance));
+    },
+    removeClosedSliceFinancial(sliceDrawingId: string, cashBalance?: number) {
+      return mutatePositionDocument(() => removeSliceFinancialOnLine(workspace!.document, sliceDrawingId, cashBalance));
+    },
+    removeClosedSliceVisualOnly(sliceDrawingId: string) {
+      return mutatePositionDocument(() => removeSliceVisualOnly(workspace!.document, sliceDrawingId));
     },
   };
 }
