@@ -106,8 +106,8 @@ function specFromPosition(position: PositionRecord): InstrumentSpec | undefined 
   return position.instrumentSnapshot ? { ticker: position.ticker, ...position.instrumentSnapshot } : undefined;
 }
 export function installPositionManager(chart: ChartBridge): {
-  setMarket(instrument: Instrument, quote: Quote, lastMinute?: number, marketClosed?: boolean): void;
-  setPortfolioMarket(instrument: Instrument, quote: Quote, lastMinute?: number, marketClosed?: boolean): void;
+  setMarket(instrument: Instrument, quote: Quote): void;
+  setPortfolioMarket(instrument: Instrument, quote: Quote, lastMinute?: number, marketClosed?: boolean, snapshotTime?: number): void;
   clearPortfolioMarket(ticker: string): void;
   openTickers(): Instrument[];
   subscribeOpenTickers(listener: () => void): () => void;
@@ -123,6 +123,7 @@ export function installPositionManager(chart: ChartBridge): {
   const tickerListeners = new Set<() => void>();
   const pendingOperations = new Set<string>();
   const prices = new Map<string, Quote>();
+  const quoteSnapshotTimes = new Map<string, number>();
   const quoteFreshness = new Map<string, 'fresh' | 'stale'>();
   let currentInstrument: Instrument | undefined;
   let currentQuote: Quote | undefined;
@@ -1022,12 +1023,10 @@ export function installPositionManager(chart: ChartBridge): {
   chart.setShowAverageEntryLine(state.settings.showAverageEntryLine);
   render();
   return {
-    setMarket(instrument, quote, lastMinute, marketClosed = false) {
+    setMarket(instrument, quote) {
       const tickerChanged = currentInstrument?.ticker !== instrument.ticker;
-      const prior = prices.get(instrument.ticker);
-      if (!Number.isFinite(quote.price) || quote.price <= 0 || !Number.isFinite(quote.time) || (prior && quote.time < prior.time)) return;
-      currentInstrument = instrument; currentQuote = quote; prices.set(instrument.ticker, quote);
-      quoteFreshness.set(instrument.ticker, !marketClosed && (lastMinute === undefined || Date.now() / 1000 - lastMinute > 20 * 60) ? 'stale' : 'fresh');
+      if (!Number.isFinite(quote.price) || quote.price <= 0 || !Number.isFinite(quote.time)) return;
+      currentInstrument = instrument; currentQuote = quote;
       if (!editingPositionId && tickerChanged) entryPriceEdited = false;
       if (!editingPositionId && tickerChanged) {
         fillSpec(instrument);
@@ -1041,16 +1040,21 @@ export function installPositionManager(chart: ChartBridge): {
       tickerListeners.add(listener);
       return () => tickerListeners.delete(listener);
     },
-    setPortfolioMarket(instrument, quote, lastMinute, marketClosed = false) {
+    setPortfolioMarket(instrument, quote, lastMinute, marketClosed = false, snapshotTime = quote.time) {
       const prior = prices.get(instrument.ticker);
-      if (!Number.isFinite(quote.price) || quote.price <= 0 || !Number.isFinite(quote.time) || (prior && prior.time > quote.time)) return;
+      const priorSnapshot = quoteSnapshotTimes.get(instrument.ticker) ?? -Infinity;
+      if (!Number.isFinite(quote.price) || quote.price <= 0 || !Number.isFinite(quote.time) || !Number.isFinite(snapshotTime)
+        || (prior && prior.time > quote.time) || snapshotTime < priorSnapshot) return;
       prices.set(instrument.ticker, quote);
+      quoteSnapshotTimes.set(instrument.ticker, snapshotTime);
       const stale = lastMinute === undefined || Date.now() / 1000 - lastMinute > 20 * 60;
       quoteFreshness.set(instrument.ticker, !marketClosed && stale ? 'stale' : 'fresh');
       refreshLiveValues();
     },
     clearPortfolioMarket(ticker) {
-      if (!portfolioInstruments().some(instrument => instrument.ticker === ticker)) prices.delete(ticker);
+      if (!portfolioInstruments().some(instrument => instrument.ticker === ticker)) {
+        prices.delete(ticker); quoteSnapshotTimes.delete(ticker); quoteFreshness.delete(ticker);
+      }
       refreshLiveValues();
     },
   };

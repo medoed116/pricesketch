@@ -75,10 +75,6 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
       controller.abort(); portfolioControllers.delete(ticker); portfolioRequests.delete(ticker);
     }
     await Promise.all(snapshot.map(async instrument => {
-      if (requested?.instrument.ticker === instrument.ticker && requested.history) {
-        const last = requested.history.candles.at(-1);
-        if (last) { positionManager.setPortfolioMarket(instrument, { price: last.close, time: last.time }, requested.history.lastMinute, Boolean(moexClosure(requested.history.updatedAt, requested.history.closed))); return; }
-      }
       let job = portfolioRequests.get(instrument.ticker);
       if (!job) {
         const requestController = new AbortController();
@@ -90,13 +86,13 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
           const cached = await readHistory(cacheKey, version);
           const cachedCandle = cached?.candles.at(-1);
           if (cached && cachedCandle && !requestController.signal.aborted)
-            positionManager.setPortfolioMarket(instrument, { price: cachedCandle.close, time: cachedCandle.time }, cached.lastMinute, Boolean(moexClosure(cached.updatedAt, cached.closed)));
+            positionManager.setPortfolioMarket(instrument, { price: cachedCandle.close, time: cachedCandle.time }, cached.lastMinute, Boolean(moexClosure(cached.updatedAt, cached.closed)), Date.parse(cached.updatedAt) / 1000);
           try {
             const page = await loadMarketPage(instrument, '1m', 'tail', requestController.signal, 'no-cache', version);
             const candle = page.candles.at(-1);
             if (!candle || requestController.signal.aborted) return;
             if (positionManager.openTickers().some(active => active.ticker === instrument.ticker)) {
-              positionManager.setPortfolioMarket(instrument, { price: candle.close, time: candle.time }, page.lastMinute, Boolean(moexClosure(page.updatedAt, page.closed)));
+              positionManager.setPortfolioMarket(instrument, { price: candle.close, time: candle.time }, page.lastMinute, Boolean(moexClosure(page.updatedAt, page.closed)), Date.parse(page.updatedAt) / 1000);
             }
           } catch (error) {
             if (!requestController.signal.aborted && !cachedCandle) throw error;
@@ -142,7 +138,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
     hunter(selection.instrument,selection.frame,history);
     chart.setTapeMarket(selection.instrument.ticker, selection.frame, history.updatedAt);
     const last = history.candles.at(-1)!;
-    positionManager.setMarket(selection.instrument, { price: last.close, time: last.time }, history.lastMinute, Boolean(moexClosure(history.updatedAt, history.closed)));
+    positionManager.setMarket(selection.instrument, { price: last.close, time: last.time });
     const selected = selection.selectedCandle === undefined ? undefined : history.candles.find(candle => candle.time === selection.selectedCandle);
     selection.selectedCandle = selected?.time;
     legend.showQuote(last, history.candles.at(-2), selection.frame);

@@ -3,6 +3,7 @@ import { createDrawing, emptyDocument, stepHistory, normaliseDrawingExtras } fro
 import type { Drawing } from '../src/drawings/model';
 import { averageEntrySummaries, followPositionLine, partialClosePositionOnLine, removeClosedSliceFinancial, removeClosedSliceLine, removeClosedSliceVisualOnly, updateClosedSliceOnLine } from '../src/drawings/position-links';
 import { infoLine } from '../src/drawings/info-line';
+import { paintOverlay } from '../src/drawings/measurements';
 import type { Transform } from '../src/drawings/shapes';
 import type { InstrumentSpec } from '../src/position-engine';
 
@@ -178,6 +179,75 @@ describe('position links and data-line badges', () => {
     const reversed = infoLine(line.points, [{ x: 220, y: 150 }, { x: 20, y: 100 }], transform,
       { ...line, badgeVertical: 'on', badgeHorizontal: 'center' });
     expect(Math.abs(reversed.labels[0]!.angle!)).toBeLessThanOrEqual(Math.PI / 2);
+  });
+
+  test('financial badge gap is clipped to short, vertical, reversed and partially visible segments', () => {
+    const base = activeLine('clip-cases', 3, 10000, 0);
+    const line = { ...base, positionLink: { ...base.positionLink!, projectionOwner: 'portfolio' as const,
+      feeConfig: { brokerPct: 0, exchangeRubPerUnit: 0 } } };
+    const transform = { size: { width: 100, height: 80 }, tickSize: 1, pointValue: 1,
+      formatPriceLabel: (value: number) => String(value), candleSpan: () => ({ count: 2, estimated: false }) } as unknown as Transform;
+    const cases = [
+      [{ x: 30, y: 20 }, { x: 42, y: 20 }],
+      [{ x: 40, y: 15 }, { x: 40, y: 60 }],
+      [{ x: 42, y: 20 }, { x: 30, y: 20 }],
+      [{ x: -30, y: 40 }, { x: 30, y: 40 }],
+    ] as const;
+    for (const horizontal of ['left', 'center', 'right'] as const) for (const [a, b] of cases) {
+      const overlay = infoLine(line.points, [a, b], transform,
+        { ...line, badgeVertical: 'on', badgeHorizontal: horizontal });
+      expect(overlay.gaps).toHaveLength(1);
+      const calls: unknown[][] = [];
+      const context = {
+        save: () => calls.push(['save']), restore: () => calls.push(['restore']), beginPath: () => calls.push(['beginPath']),
+        moveTo: (x: number, y: number) => calls.push(['moveTo', x, y]), lineTo: (x: number, y: number) => calls.push(['lineTo', x, y]),
+        stroke: () => calls.push(['stroke']), fill: () => calls.push(['fill']), fillRect: (...args: number[]) => calls.push(['fillRect', ...args]),
+        measureText: (text: string) => ({ width: text.length * 6.2 }), translate: (x: number, y: number) => calls.push(['translate', x, y]),
+        rotate: (angle: number) => calls.push(['rotate', angle]), fillText: (text: string, x: number, y: number) => calls.push(['fillText', text, x, y]),
+      } as unknown as CanvasRenderingContext2D;
+      paintOverlay(context, overlay, transform.size);
+      const lineTos = calls.filter(call => call[0] === 'lineTo');
+      expect(lineTos.length).toBe(2);
+      for (const call of lineTos) {
+        const x = call[1] as number, y = call[2] as number;
+        const length = Math.hypot(b.x - a.x, b.y - a.y);
+        const distance = length ? ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / length : 0;
+        expect(distance).toBeGreaterThanOrEqual(0);
+        expect(distance).toBeLessThanOrEqual(length);
+      }
+      const labelCall = calls.find(call => call[0] === 'translate');
+      expect(labelCall).toEqual(['translate', overlay.gaps![0]!.center.x, overlay.gaps![0]!.center.y]);
+    }
+  });
+
+  test('screen horizontal anchors are stable when point order reverses; ordinary line labels keep legacy paint calls', () => {
+    const base = activeLine('anchor-cases', 3, 10000, 0);
+    const line = { ...base, positionLink: { ...base.positionLink!, feeConfig: { brokerPct: 0, exchangeRubPerUnit: 0 } } };
+    const transform = { size: { width: 200, height: 100 }, tickSize: 1, pointValue: 1,
+      formatPriceLabel: (value: number) => String(value), candleSpan: () => ({ count: 2, estimated: false }) } as unknown as Transform;
+    for (const horizontal of ['left', 'center', 'right'] as const) {
+      const settings = { ...line, badgeVertical: 'on' as const, badgeHorizontal: horizontal };
+      const forward = infoLine(line.points, [{ x: 10, y: 20 }, { x: 190, y: 60 }], transform, settings);
+      const reverse = infoLine(line.points, [{ x: 190, y: 60 }, { x: 10, y: 20 }], transform, settings);
+      expect(reverse.labels[0]!.point).toEqual(forward.labels[0]!.point);
+      expect(reverse.gaps![0]!.center).toEqual(forward.gaps![0]!.center);
+    }
+    const verticalA = infoLine(line.points, [{ x: 80, y: 80 }, { x: 80, y: 10 }], transform,
+      { ...line, badgeVertical: 'on', badgeHorizontal: 'left' });
+    const verticalB = infoLine(line.points, [{ x: 80, y: 10 }, { x: 80, y: 80 }], transform,
+      { ...line, badgeVertical: 'on', badgeHorizontal: 'left' });
+    expect(verticalB.labels[0]!.point).toEqual(verticalA.labels[0]!.point);
+    expect(verticalB.labels[0]!.angle).toBe(Math.PI / 2);
+    const ordinary = infoLine(line.points, [{ x: 10, y: 20 }, { x: 190, y: 60 }], transform);
+    const calls: unknown[][] = [];
+    const context = { save: () => calls.push(['save']), restore: () => calls.push(['restore']), beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
+      measureText: (text: string) => ({ width: text.length * 6 }), fillRect: (...args: number[]) => calls.push(['fillRect', ...args]),
+      fillText: (...args: unknown[]) => calls.push(['fillText', ...args]), translate: () => calls.push(['translate']), rotate: () => calls.push(['rotate']),
+    } as unknown as CanvasRenderingContext2D;
+    paintOverlay(context, ordinary, transform.size);
+    expect(calls.some(call => call[0] === 'translate' || call[0] === 'rotate')).toBe(false);
+    expect(calls.some(call => call[0] === 'fillRect' && call[4] === 14)).toBe(true);
+    expect(calls.find(call => call[0] === 'fillText')?.at(2)).toBeGreaterThan(0);
   });
 
   test('large closed-slice batch aggregates once per position id', () => {

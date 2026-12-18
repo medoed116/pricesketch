@@ -77,16 +77,20 @@ def main() -> None:
             context = browser.new_context(viewport={"width": 390, "height": 844})
             context.add_init_script(seed_script)
             page = context.new_page()
-            page.route("**/data/market/GLDRUBF/1h/0.json", lambda route: route.fulfill(
-                status=200, content_type="application/json", body=json.dumps(market_page)))
-            def portfolio_quote(route):
-                ticker = route.request.url.split("/data/market/")[1].split("/")[0]
-                quote_requests.append(ticker)
-                quote_candle = {**candles[-1], "close": 1003.0 + len(ticker), "time": int(time.time() // 60 * 60)}
-                response = {"dataVersion": 3, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                    "pages": 1, "lastMinute": quote_candle["time"], "minuteGridVersion": 2, "candles": [quote_candle]}
+            def market_history(route):
+                frame = route.request.url.split("/data/market/")[1].split("/")[1]
+                response = {**market_page, **({"minuteGridVersion": 2} if frame in {"5m", "15m", "30m"} else {})}
                 route.fulfill(status=200, content_type="application/json", body=json.dumps(response))
-            page.route("**/data/market/*/1m/tail.json", portfolio_quote)
+            page.route("**/data/market/*/*/0.json", market_history)
+            def portfolio_quote(route):
+                parts = route.request.url.split("/data/market/")[1].split("/")
+                ticker, frame = parts[0], parts[1]
+                quote_requests.append({"ticker":ticker,"frame":frame})
+                quote_candle = {**candles[-1], "close": 1003.0 + len(ticker) + (0 if frame == '1m' else 50), "time": int(time.time() // 60 * 60)}
+                response = {"dataVersion": 3, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                    "pages": 1, "lastMinute": quote_candle["time"], **({"minuteGridVersion": 2} if frame in {"5m", "15m", "30m"} else {}), "candles": [quote_candle]}
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(response))
+            page.route("**/data/market/*/*/tail.json", portfolio_quote)
             page.goto(BASE, wait_until="domcontentloaded", timeout=30_000)
             page.wait_for_function("document.querySelector('#current-ticker')?.textContent === 'GLDRUBF'", timeout=30_000)
             page.wait_for_function("document.querySelector('#market-price')?.textContent !== '—'", timeout=30_000)
@@ -168,11 +172,11 @@ def main() -> None:
             expect(page.locator('#open-position-list article[data-position-id="fixture-deleted-002"]')).to_contain_text("Дата/время входа требуют уточнения")
             page.wait_for_function("""() => document.querySelector('#positions-open')?.textContent !== '—'""")
             page.wait_for_timeout(1000)
-            assert 'CNYRUBF' in quote_requests, quote_requests
+            portfolio_requests = {item["ticker"] for item in quote_requests if item["frame"] == "1m"}
+            assert portfolio_requests >= {'GLDRUBF', 'CNYRUBF'}, quote_requests
             page.locator('#positions-open').click()
-            result["portfolio_quote_requests"] = sorted(set(quote_requests))
-            result["checks"]["non_chart_open_tickers_receive_deduplicated_tail_quotes"] = True
-            result["checks"]["chart_ticker_uses_active_history_for_portfolio_mark"] = True
+            result["portfolio_quote_requests"] = sorted(portfolio_requests)
+            result["checks"]["all_open_tickers_use_minute_quotes"] = True
             result["checks"]["local_json_import_preview_controller_and_indexeddb_projection"] = True
             with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8", delete=False) as fixture:
                 json.dump(import_file, fixture)
@@ -187,6 +191,13 @@ def main() -> None:
               .filter(position=>position.id==='fixture-import-001').length===1""", timeout=15000)
             assert page.evaluate("() => JSON.parse(localStorage.getItem('pricesketch.position-calc.v1')).data.initialDeposit") == 100000
             result["checks"]["repeat_import_skips_ids_without_replacing_deposit"] = True
+            initial_return = page.locator('#positions-open').text_content()
+            page.locator('#timeframe-button').click()
+            page.locator('#timeframes [data-frame="5m"]').click()
+            page.wait_for_function("document.querySelector('#current-timeframe')?.textContent === '5m'", timeout=15000)
+            page.wait_for_function("document.querySelector('#positions-open')?.textContent !== '—'", timeout=15000)
+            assert page.locator('#positions-open').text_content() == initial_return
+            result["checks"]["portfolio_return_stays_stable_across_chart_timeframes"] = True
             page.locator("#positions-open").click()
             deleted_card = page.locator('#open-position-list article[data-position-id="fixture-deleted-002"]')
             deleted_card.get_by_role("button", name="Удалить позицию").click()
