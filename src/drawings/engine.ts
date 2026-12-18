@@ -3,7 +3,7 @@ import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
 import { instruments } from '../data/instruments';
 import type { Instrument, Timeframe } from '../data/instruments';
-import { readDrawings, readMagnetMode, saveDrawings, saveMagnetMode } from '../storage/drawings';
+import { readDrawings, readMagnetMode, readShowAverageEntryLine, saveDrawings, saveMagnetMode, saveShowAverageEntryLine } from '../storage/drawings';
 import { installAlertEditor } from './alert-editor';
 import { supportsAlert } from './alert-rules';
 import { installDrawingAlerts } from './alerts';
@@ -12,11 +12,15 @@ import { mountHandleCrosshair } from './handle-crosshair';
 import { isHidden, onLayerChange } from './visibility';
 import { installDrawingInput } from './input';
 import { isAnnotation, createDrawing, editDocument, emptyDocument, stepHistory } from './model';
-import type { Drawing, DrawingDocument, DrawingPoint, DrawingTool } from './model';
+import type { BadgeAnchor, Drawing, DrawingDocument, DrawingPoint, DrawingTool, PositionLink } from './model';
 import { createDrawingPrimitive } from './primitive';
 import { editingActions } from './editing-actions';
 import { steps, validAnchors } from './placement';
 import { installDrawingTools } from './tools';
+import { averageEntrySummaries, followPositionLine, partialClosePositionOnLine as closeOnLine, removeClosedSliceFinancial as removeSliceFinancialOnLine, removeClosedSliceLine as removeSliceOnLine, removeClosedSliceVisualOnly as removeSliceVisualOnly, updateClosedSliceOnLine as updateSliceOnLine } from './position-links';
+import type { PartialClosePositionOnLineInput, PositionLineMutation, UpdateClosedSliceOnLineInput } from './position-links';
+import { instrumentSpecFromPointValue } from '../position-engine/index';
+import type { InstrumentSpec } from '../position-engine/index';
 type Ticker = Instrument['ticker'];
 
 interface Workspace {
@@ -40,6 +44,7 @@ export function mountDrawingEngine(
   let enabled = false;
   let editingOnly = false;
   let magnet = readMagnetMode();
+  let showAverageEntryLine = readShowAverageEntryLine();
   const alerts = installDrawingAlerts(render);
   const alertStart = (ticker = workspace?.ticker) => ({ since: Math.ceil(Date.now() / 60_000) * 60,
     afterMinute: alerts.latestMinute(ticker) ?? null, frame: currentFrame });
@@ -72,13 +77,21 @@ export function mountDrawingEngine(
     sound: alerts.unlockSound,
     feed: alerts.feed,
   });
-  const visibleLines = () => (workspace?.document.lines ?? []).filter(line =>
-    !isHidden(line.type === 'long-position' || line.type === 'short-position' ? 'positions' : 'drawings')
-    && (line.id === selected || !line.appearance?.frames || (currentFrame && line.appearance.frames.includes(currentFrame))));
+  const visibleLines = () => {
+    const transform = projection.transform();
+    return (workspace?.document.lines ?? []).map(line => transform && currentFrame
+      ? followPositionLine(line, transform.bars, currentFrame) : line).filter(line =>
+      !isHidden(line.type === 'long-position' || line.type === 'short-position' ? 'positions' : 'drawings')
+      && (line.id === selected || !line.appearance?.frames || (currentFrame && line.appearance.frames.includes(currentFrame))));
+  };
   const drawing = createDrawingPrimitive(projection, () => {
     const lines = visibleLines();
-    if (!draft) return { lines, selected, anchors, alertStatus: alerts.status };
-    return { lines: [...lines.filter(line => line.id !== draft?.id), draft], selected, anchors, alertStatus: alerts.status };
+    const source = workspace?.document.lines ?? [];
+    const transform = projection.transform();
+    const averageEntries = showAverageEntryLine && !isHidden('positions') && transform
+      ? averageEntrySummaries(source, transform.bars.at(-1)?.close ?? 0, transform.pointValue, transform.tickSize) : [];
+    if (!draft) return { lines, selected, anchors, alertStatus: alerts.status, averageEntries };
+    return { lines: [...lines.filter(line => line.id !== draft?.id), draft], selected, anchors, alertStatus: alerts.status, averageEntries };
   });
   series.attachPrimitive(drawing.primitive);
   const { show: showHandleCrosshair, volumeGuide } = mountHandleCrosshair(chart, series, projection);
@@ -111,6 +124,43 @@ export function mountDrawingEngine(
     },
     ...editingActions(activeLine, () => workspace?.document.lines ?? [], replace, commit, add,
       () => { selected = undefined; }, projection.transform, (text, save) => tools.note(text, save)),
+    badgeAnchor(value: BadgeAnchor) {
+      const line = activeLine();
+      if (line?.type === 'info-line' && !line.locked && line.badgeAnchor !== value) replace({ ...line, badgeAnchor: value });
+    },
+    positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }) {
+      const line = activeLine();
+      if (line?.type !== 'info-line' || line.locked) return;
+      if (!value) {
+        if (!line.positionLink) return;
+        const positionId = line.positionLink?.positionId;
+        const lines = workspace?.document.lines.map(item => item.type === 'info-line' && item.positionLink?.positionId === positionId
+          ? { ...item, positionLink: undefined } : item);
+        if (lines) commit(lines);
+        return;
+      }
+      const instrument = instruments.find(item => item.ticker === workspace?.ticker);
+      const kind = instrument?.type === 'share' ? 'stock' : 'futures';
+      const tickSize = instrument?.tickSize ?? 1;
+      const snapshot = instrumentSpecFromPointValue({ ticker: workspace?.ticker ?? '', kind, pointValue: value.pointValue,
+        tickSize, lotSize: instrument?.type === 'share' ? value.pointValue : instrument?.lotSize ?? 1,
+        fee: { brokerPct: value.brokerPct, exchangeRubPerUnit: value.exchangeRubPerUnit } });
+      const link: PositionLink = {
+        positionId: line.positionLink?.role === 'active' ? line.positionLink.positionId : crypto.randomUUID(),
+        role: 'active', direction: value.direction, lots: value.lots, entryPrice: line.points[0]!.price,
+        entryFeeAllocated: value.entryFeeAllocated, pointValue: value.pointValue,
+        feeConfig: { brokerPct: value.brokerPct, exchangeRubPerUnit: value.exchangeRubPerUnit },
+        instrumentKind: snapshot.kind, lotSize: snapshot.lotSize, tickSize: snapshot.tickSize, tickValue: snapshot.tickValue,
+        autoFollow: value.autoFollow, followOffsetBars: value.followOffsetBars,
+      };
+      replace({ ...line, positionLink: link });
+    },
+    partialClose(closeLots: number, exitPrice: number) { closeSelectedPosition(closeLots, exitPrice); },
+    showAverageEntryLine(value: boolean) {
+      showAverageEntryLine = value;
+      saveShowAverageEntryLine(value);
+      render();
+    },
     extension(extendStart, extendEnd) {
       const line = activeLine();
       if (line?.type === 'trend-line' && !line.locked) finish({ ...line, points: [...line.points], extendStart, extendEnd });
@@ -175,22 +225,28 @@ export function mountDrawingEngine(
     },
     finish,
   });
-  function finish(line: Drawing) {
+  function finish(line: Drawing, handle?: number) {
     const original = workspace?.document.lines.find(value => value.id === line.id);
     if (!original) add(line);
-    else if (original !== line) replace(line.alert && original.points !== line.points
-      ? { ...line, alert: { ...line.alert, ...alertStart(),
-        activation: alerts.status(original) === 'Включено' ? crypto.randomUUID() : line.alert.activation } } : line);
+    else if (original !== line) {
+      const updated = handle === 1 && line.type === 'info-line' && line.positionLink?.role === 'active'
+        ? { ...line, positionLink: { ...line.positionLink, autoFollow: false } } : line;
+      replace(updated.alert && original.points !== updated.points
+        ? { ...updated, alert: { ...updated.alert, ...alertStart(),
+          activation: alerts.status(original) === 'Включено' ? crypto.randomUUID() : updated.alert.activation } } : updated);
+    }
   }
   function render(): void {
     const line = activeLine();
+    const transform = projection.transform();
+    const displayedLine = line && transform && currentFrame ? followPositionLine(line, transform.bars, currentFrame) : line;
     let hint = editingOnly ? 'Коснитесь рисунка для редактирования' : steps[tool][tool === 'path' ? 0 : anchors.length];
     if (line) hint = line.locked ? 'Рисунок заблокирован' : 'Перетащите рисунок';
     if (magnet !== 'off') hint += magnet === 'strong' ? ' · Сильный магнит' : ' · Слабый магнит';
     if (workspace?.saveFailed) hint = 'Рисунок в памяти. Сохранение недоступно.';
     tools.render({
-      placing, anchorCount: anchors.length, available: !!workspace?.ready, saveFailed: workspace?.saveFailed, enabled, selected: line, hint, tool, magnet,
-      undo: !!workspace?.document.undo.length, redo: !!workspace?.document.redo.length,
+      placing, anchorCount: anchors.length, available: !!workspace?.ready, saveFailed: workspace?.saveFailed, enabled, selected: displayedLine, hint, tool, magnet,
+      undo: !!workspace?.document.undo.length, redo: !!workspace?.document.redo.length, showAverageEntryLine,
     });
     alertEditor.render(!!workspace?.ready, workspace?.ticker, line);
     drawing.redraw();
@@ -233,6 +289,29 @@ export function mountDrawingEngine(
   }
   function replace(line: Drawing): void {
     if (workspace && !workspace.document.lines.includes(line)) commit(workspace.document.lines.map(value => value.id === line.id ? line : value));
+  }
+  function closeSelectedPosition(closeLots: number, exitPrice: number): void {
+    const line = activeLine(), state = workspace, transform = projection.transform();
+    if (!state?.ready || line?.type !== 'info-line' || line.positionLink?.role !== 'active' || !transform) return;
+    const link = line.positionLink, point = transform.pointValue ?? link.pointValue;
+    if (!point) return;
+    const instrument = instruments.find(item => item.ticker === state.ticker);
+    const stock = instrument?.type === 'share';
+    const spec: InstrumentSpec = instrumentSpecFromPointValue({ ticker: state.ticker,
+      kind: link.instrumentKind ?? (stock ? 'stock' : 'futures'), pointValue: point,
+      lotSize: stock ? instrument?.lotSize ?? link.lotSize ?? point : instrument?.lotSize ?? link.lotSize ?? 1,
+      tickSize: transform.tickSize ?? link.tickSize ?? 1,
+      fee: link.feeConfig ?? { brokerPct: 0, exchangeRubPerUnit: 0 } });
+    const result = closeOnLine({ document: state.document, drawingId: line.id, closeLots,
+      exitPrice, exitTime: Math.floor(Date.now() / 1000), spec });
+    selected = line.id;
+    save(result.document, state);
+  }
+  function mutatePositionDocument<T extends PositionLineMutation>(mutate: () => T): T {
+    if (!workspace?.ready) throw new Error('Документ рисунков ещё не загружен');
+    const state = workspace, result = mutate();
+    save(result.document, state);
+    return result;
   }
   function history(direction: 'undo' | 'redo'): void {
     if (!workspace?.ready) return;
@@ -281,6 +360,21 @@ export function mountDrawingEngine(
     updateData(data: readonly MoexCandle[]): void {
       projection.setData(data);
       drawing.redraw();
+    },
+    partialClosePositionOnLine(input: Omit<PartialClosePositionOnLineInput, 'document'>) {
+      return mutatePositionDocument(() => closeOnLine({ ...input, document: workspace!.document }));
+    },
+    updateClosedSliceOnLine(input: Omit<UpdateClosedSliceOnLineInput, 'document'>) {
+      return mutatePositionDocument(() => updateSliceOnLine({ ...input, document: workspace!.document }));
+    },
+    removeClosedSliceLine(sliceDrawingId: string, cashBalance?: number) {
+      return mutatePositionDocument(() => removeSliceOnLine(workspace!.document, sliceDrawingId, cashBalance));
+    },
+    removeClosedSliceFinancial(sliceDrawingId: string, cashBalance?: number) {
+      return mutatePositionDocument(() => removeSliceFinancialOnLine(workspace!.document, sliceDrawingId, cashBalance));
+    },
+    removeClosedSliceVisualOnly(sliceDrawingId: string) {
+      return mutatePositionDocument(() => removeSliceVisualOnly(workspace!.document, sliceDrawingId));
     },
   };
 }

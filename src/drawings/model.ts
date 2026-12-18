@@ -6,6 +6,36 @@ export interface DrawingPoint {
   price: number;
 }
 
+export type BadgeAnchor = 'left' | 'center' | 'right';
+export interface PositionLink {
+  positionId: string;
+  role: 'active' | 'closed_slice';
+  direction: 'long' | 'short';
+  lots: number;
+  entryPrice: number;
+  entryFeeAllocated: number;
+  realizedPnL?: number;
+  exitPrice?: number;
+  exitFee?: number;
+  grossPnL?: number;
+  netPnL?: number;
+  autoFollow?: boolean;
+  followOffsetBars?: number;
+  /** Расширенные поля позволяют корректно оценивать динамический бейдж и срез сделки. */
+  pointValue?: number;
+  feeConfig?: { brokerPct: number; exchangeRubPerUnit: number };
+  /** Снапшот справочных параметров, действовавших при открытии позиции. */
+  instrumentKind?: 'stock' | 'futures';
+  lotSize?: number;
+  tickSize?: number;
+  tickValue?: number;
+  /** Снимок спецификации и комиссии на момент исполнения конкретного среза. */
+  closingInstrumentSnapshot?: {
+    kind: 'stock' | 'futures'; lotSize: number; tickSize: number; tickValue: number;
+    fee: { brokerPct: number; exchangeRubPerUnit: number };
+  };
+}
+
 export type MagnetMode = 'off' | 'weak' | 'strong';
 
 export function parseMagnetMode(value: string | null): MagnetMode {
@@ -68,14 +98,21 @@ interface DrawingObject {
   levels?: readonly number[];
 }
 
+export interface InfoLineDrawing extends DrawingObject {
+  type: 'info-line';
+  badgeAnchor?: BadgeAnchor;
+  positionLink?: PositionLink;
+}
+
 export type Annotation = 'text-note' | 'text' | 'price-note' | 'comment';
 export function isAnnotation(tool: DrawingTool): tool is Annotation {
   return tool === 'text-note' || tool === 'text' || tool === 'price-note' || tool === 'comment';
 }
 
-export type Drawing = DrawingObject & (
-  { type: Exclude<DrawingTool, Annotation> } | { type: Annotation; text: string }
-);
+type NonAnnotationTool = Exclude<DrawingTool, Annotation>;
+type DrawingOf<T extends NonAnnotationTool> = T extends 'info-line' ? InfoLineDrawing : DrawingObject & { type: T };
+export type Drawing = { [T in NonAnnotationTool]: DrawingOf<T> }[NonAnnotationTool]
+  | (DrawingObject & { type: Annotation; text: string });
 
 export interface DrawingDocument {
   lines: readonly Drawing[];
@@ -86,11 +123,15 @@ export interface DrawingDocument {
 export const defaultStyle: LineStyle = { color: '#f8bc62', width: 1, dash: 'solid' };
 export const emptyDocument: DrawingDocument = { lines: [], undo: [], redo: [] };
 
+export function createDrawing(type: 'info-line', points: readonly DrawingPoint[]): InfoLineDrawing;
 export function createDrawing(type: Exclude<DrawingTool, Annotation>, points: readonly DrawingPoint[]): Drawing;
+export function createDrawing(type: Exclude<DrawingTool, Annotation | 'info-line'>, points: readonly DrawingPoint[]): Drawing;
 export function createDrawing(type: Annotation, points: readonly DrawingPoint[], text: string): Drawing;
 export function createDrawing(type: DrawingTool, points: readonly DrawingPoint[], text = ''): Drawing {
   const base = { id: crypto.randomUUID(), points, style: defaultStyle, locked: false };
-  return isAnnotation(type) ? { ...base, type, text } : { ...base, type };
+  if (isAnnotation(type)) return { ...base, type, text };
+  if (type === 'info-line') return { ...base, type, badgeAnchor: 'right' };
+  return { ...base, type };
 }
 
 export function editDocument(document: DrawingDocument, lines: readonly Drawing[]): DrawingDocument {
@@ -103,4 +144,98 @@ export function stepHistory(document: DrawingDocument, direction: 'undo' | 'redo
   return direction === 'undo'
     ? { lines, undo: document.undo.slice(0, -1), redo: [...document.redo, document.lines] }
     : { lines, undo: [...document.undo, document.lines], redo: document.redo.slice(0, -1) };
+}
+
+function object(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalisePositionLink(value: unknown): PositionLink | undefined {
+  if (!object(value) || typeof value.positionId !== 'string' || !value.positionId
+    || (value.role !== 'active' && value.role !== 'closed_slice')
+    || (value.direction !== 'long' && value.direction !== 'short')
+    || typeof value.lots !== 'number' || !Number.isSafeInteger(value.lots) || value.lots < 0
+    || typeof value.entryPrice !== 'number' || !Number.isFinite(value.entryPrice) || value.entryPrice < 0
+    || typeof value.entryFeeAllocated !== 'number' || !Number.isFinite(value.entryFeeAllocated) || value.entryFeeAllocated < 0) return undefined;
+  const result: PositionLink = {
+    positionId: value.positionId, role: value.role, direction: value.direction, lots: value.lots,
+    entryPrice: value.entryPrice, entryFeeAllocated: value.entryFeeAllocated,
+  };
+  for (const key of ['exitPrice', 'exitFee', 'grossPnL', 'netPnL'] as const) {
+    const field = value[key];
+    if (field !== undefined) {
+      if (typeof field !== 'number' || !Number.isFinite(field) || (key === 'exitPrice' || key === 'exitFee') && field < 0) return undefined;
+      result[key] = field;
+    }
+  }
+  if (value.realizedPnL !== undefined) {
+    if (typeof value.realizedPnL !== 'number' || !Number.isFinite(value.realizedPnL)) return undefined;
+    result.realizedPnL = value.realizedPnL;
+  }
+  result.autoFollow = value.autoFollow === true;
+  result.followOffsetBars = Number.isSafeInteger(value.followOffsetBars) && (value.followOffsetBars as number) >= 0 ? value.followOffsetBars as number : 0;
+  if (value.pointValue !== undefined) {
+    if (typeof value.pointValue !== 'number' || !Number.isFinite(value.pointValue) || value.pointValue <= 0) return undefined;
+    result.pointValue = value.pointValue;
+  }
+  for (const key of ['lotSize', 'tickSize', 'tickValue'] as const) {
+    if (value[key] !== undefined) {
+      if (typeof value[key] !== 'number' || !Number.isFinite(value[key]) || value[key] <= 0) return undefined;
+      result[key] = value[key] as number;
+    }
+  }
+  if (value.instrumentKind !== undefined) {
+    if (value.instrumentKind !== 'stock' && value.instrumentKind !== 'futures') return undefined;
+    result.instrumentKind = value.instrumentKind;
+  }
+  const snapshotKeys = [value.instrumentKind, value.lotSize, value.tickSize, value.tickValue];
+  if (snapshotKeys.some(field => field !== undefined)) {
+    if (value.instrumentKind === undefined || result.lotSize === undefined || result.tickSize === undefined || result.tickValue === undefined) return undefined;
+    const snapPointValue = result.instrumentKind === 'stock' ? result.lotSize : result.tickValue / result.tickSize;
+    if (result.pointValue !== undefined && Math.abs(result.pointValue - snapPointValue) > Math.max(1, snapPointValue) * 1e-9) return undefined;
+    result.pointValue = snapPointValue;
+  }
+  if (result.role === 'closed_slice' && (result.lots <= 0 || result.exitPrice === undefined || result.exitFee === undefined
+    || result.grossPnL === undefined || result.netPnL === undefined)) return undefined;
+  if (value.feeConfig !== undefined) {
+    const fee = value.feeConfig;
+    if (!object(fee) || typeof fee.brokerPct !== 'number' || !Number.isFinite(fee.brokerPct) || fee.brokerPct < 0 || fee.brokerPct >= 100
+      || typeof fee.exchangeRubPerUnit !== 'number' || !Number.isFinite(fee.exchangeRubPerUnit) || fee.exchangeRubPerUnit < 0) return undefined;
+    result.feeConfig = { brokerPct: fee.brokerPct, exchangeRubPerUnit: fee.exchangeRubPerUnit };
+  }
+  if (value.closingInstrumentSnapshot !== undefined) {
+    const snapshot = value.closingInstrumentSnapshot;
+    if (!object(snapshot) || (snapshot.kind !== 'stock' && snapshot.kind !== 'futures')
+      || !Number.isFinite(snapshot.lotSize) || (snapshot.lotSize as number) <= 0
+      || !Number.isFinite(snapshot.tickSize) || (snapshot.tickSize as number) <= 0
+      || !Number.isFinite(snapshot.tickValue) || (snapshot.tickValue as number) <= 0
+      || !object(snapshot.fee) || typeof snapshot.fee.brokerPct !== 'number' || !Number.isFinite(snapshot.fee.brokerPct)
+      || snapshot.fee.brokerPct < 0 || snapshot.fee.brokerPct >= 100
+      || typeof snapshot.fee.exchangeRubPerUnit !== 'number' || !Number.isFinite(snapshot.fee.exchangeRubPerUnit)
+      || snapshot.fee.exchangeRubPerUnit < 0) return undefined;
+    result.closingInstrumentSnapshot = { kind: snapshot.kind, lotSize: snapshot.lotSize as number,
+      tickSize: snapshot.tickSize as number, tickValue: snapshot.tickValue as number,
+      fee: { brokerPct: snapshot.fee.brokerPct, exchangeRubPerUnit: snapshot.fee.exchangeRubPerUnit } };
+  }
+  if (result.role === 'closed_slice') result.autoFollow = false;
+  return result;
+}
+
+/** Старые/импортированные линии получают безопасный якорь и только валидную связь позиции. */
+export function normaliseDrawingExtras(drawing: Drawing): Drawing {
+  if (drawing.type !== 'info-line') return drawing;
+  const source = drawing as Drawing & { badgeAnchor?: unknown; positionLink?: unknown };
+  return {
+    ...drawing,
+    badgeAnchor: source.badgeAnchor === 'left' || source.badgeAnchor === 'center' || source.badgeAnchor === 'right' ? source.badgeAnchor : 'right',
+    positionLink: normalisePositionLink(source.positionLink),
+  };
+}
+
+export function normaliseDrawingDocument(document: DrawingDocument): DrawingDocument {
+  return {
+    lines: document.lines.map(normaliseDrawingExtras),
+    undo: document.undo.map(lines => lines.map(normaliseDrawingExtras)),
+    redo: document.redo.map(lines => lines.map(normaliseDrawingExtras)),
+  };
 }

@@ -4,6 +4,7 @@ import { isWave, paintWaveLabels } from './elliott';
 import type { Drawing, DrawingPoint } from './model';
 import { paintOverlay } from './measurements';
 import { notePadding, projectShape, shapeHandles } from './shapes';
+import type { AverageEntrySummary } from './position-links';
 
 function handle(context: CanvasRenderingContext2D, point: Pixel, color: string): void {
   context.beginPath();
@@ -20,6 +21,7 @@ interface DrawingScene {
   selected?: string;
   anchors: readonly DrawingPoint[];
   alertStatus?: (line: Drawing) => string;
+  averageEntries?: readonly AverageEntrySummary[];
 }
 
 export function createDrawingPrimitive(projection: ReturnType<typeof createProjection>, scene: () => DrawingScene) {
@@ -29,7 +31,7 @@ export function createDrawingPrimitive(projection: ReturnType<typeof createProje
     draw(target) {
       const transform = projection.transform();
       if (!transform) return;
-      const { lines, selected, anchors, alertStatus } = scene();
+      const { lines, selected, anchors, alertStatus, averageEntries = [] } = scene();
       const selectedLine = lines.find(line => line.id === selected);
       target.useMediaCoordinateSpace(({ context }) => {
         context.lineCap = 'round';
@@ -133,6 +135,28 @@ export function createDrawingPrimitive(projection: ReturnType<typeof createProje
           context.stroke();
         }
         for (const marker of markers) handle(context, marker, '#60dfbf');
+        for (const average of averageEntries) {
+          const y = transform.priceY(average.averageEntryPrice);
+          if (y === null || y < 0 || y > transform.size.height) continue;
+          const color = average.direction === 'long' ? '#38c9a5' : '#ed7183';
+          context.save();
+          context.setLineDash([6, 4]);
+          context.strokeStyle = color;
+          context.lineWidth = 1.5;
+          context.beginPath(); context.moveTo(0, y); context.lineTo(transform.size.width, y); context.stroke();
+          context.setLineDash([]);
+          const pnl = `${average.netPnL > 0 ? '+' : ''}${average.netPnL.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ₽ (${average.netPct > 0 ? '+' : ''}${average.netPct.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} %)`;
+          const be = average.breakEvenPrice === null ? 'Б/У —' : `Б/У ${transform.formatPriceLabel(average.breakEvenPrice)}`;
+          const text = `${average.direction === 'long' ? 'Long' : 'Short'} · ср. ${transform.formatPriceLabel(average.averageEntryPrice)} · ${average.lots} лот · ${average.currentNotional.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ₽ · ${pnl} · ${be}`;
+          context.font = '11px system-ui, sans-serif';
+          const width = Math.min(transform.size.width, context.measureText(text).width + 10);
+          const x = Math.max(0, transform.size.width - width - 4);
+          const labelY = Math.max(8, Math.min(transform.size.height - 8, y - 13));
+          context.fillStyle = '#151e2bee'; context.fillRect(x, labelY - 8, width, 16);
+          context.fillStyle = color; context.textBaseline = 'middle';
+          context.fillText(text, x + 5, labelY, Math.max(1, width - 10));
+          context.restore();
+        }
       });
     },
   };
@@ -145,13 +169,21 @@ export function createDrawingPrimitive(projection: ReturnType<typeof createProje
     priceAxisViews() {
       const transform = projection.transform();
       if (!transform) return [];
-      return scene().lines.filter(line => line.appearance?.prices).flatMap(line =>
+      const drawings = scene().lines.filter(line => line.appearance?.prices).flatMap(line =>
         [...new Set(line.points.map(point => point.price))].flatMap(price => {
           const y = transform.priceY(price);
           if (y === null || y < 0 || y >= transform.size.height) return [];
           return [{ coordinate: () => y, text: () => transform.formatPriceLabel(price),
             textColor: () => '#101014', backColor: () => line.style.color }];
         }));
+      const averageEntries = scene().averageEntries ?? [];
+      return [...drawings, ...averageEntries.flatMap(average => {
+        const y = transform.priceY(average.averageEntryPrice);
+        if (y === null || y < 0 || y >= transform.size.height) return [];
+        const color = average.direction === 'long' ? '#38c9a5' : '#ed7183';
+        return [{ coordinate: () => y, text: () => transform.formatPriceLabel(average.averageEntryPrice),
+          textColor: () => '#101014', backColor: () => color }];
+      })];
     },
   };
 

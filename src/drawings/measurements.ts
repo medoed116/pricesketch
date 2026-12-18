@@ -7,6 +7,9 @@ interface Label {
   point: Pixel;
   text: string;
   position?: 'above' | 'below';
+  anchor?: 'left' | 'center' | 'right';
+  color?: string;
+  background?: string;
 }
 
 export interface Overlay {
@@ -103,23 +106,24 @@ export function paintOverlay(context: CanvasRenderingContext2D, overlay: Overlay
   }
   context.font = '11px system-ui, sans-serif';
   context.textBaseline = 'middle';
-  function label(text: string, x: number, y: number, center = false): void {
+  function label(text: string, x: number, y: number, anchor: Label['anchor'] = 'left', color = '#edf2fa', background = '#151e2b'): void {
     const width = Math.min(size.width, context.measureText(text).width + 8);
-    const left = Math.max(0, Math.min(size.width - width, center ? x - width / 2 : x + 2));
+    const raw = anchor === 'center' ? x - width / 2 : anchor === 'left' ? x - width : x;
+    const left = Math.max(0, Math.min(size.width - width, raw));
     if (!transparentLabels) {
-      context.fillStyle = '#151e2b';
+      context.fillStyle = background;
       context.fillRect(left, y - 7, width, 14);
     }
-    context.fillStyle = '#edf2fa';
+    context.fillStyle = color;
     context.fillText(text, left + 4, y, Math.max(1, width - 8));
   }
-  for (const { point, text, position } of overlay.labels) {
+  for (const { point, text, position, anchor, color, background } of overlay.labels) {
     if (!position || point.x < 0 || point.x > size.width || point.y < 0 || point.y > size.height) continue;
     let y = point.y + (position === 'above' ? -19 : 19);
     if (y < 8 || y > size.height - 8) y = 2 * point.y - y;
-    label(text, point.x, Math.max(8, Math.min(size.height - 8, y)), true);
+    label(text, point.x, Math.max(8, Math.min(size.height - 8, y)), anchor ?? 'center', color, background);
   }
-  const labels = overlay.labels.filter(({ point, position }) => !position && point.y >= 0 && point.y <= size.height)
+  const labels = overlay.labels.filter(({ point, position }) => !position && !anchorFor(point, overlay.labels) && point.y >= 0 && point.y <= size.height)
     .sort((a, b) => a.point.y - b.point.y);
   let previousY = -8;
   for (let i = 0; i < labels.length; i++) {
@@ -128,7 +132,15 @@ export function paintOverlay(context: CanvasRenderingContext2D, overlay: Overlay
     const y = Math.max(previousY + 15, Math.min(size.height - 8 - remaining, point.y - 8));
     if (y > size.height - 7) break;
     previousY = y;
-    label(text, point.x, y);
+    label(text, point.x, y, 'right');
+  }
+  for (const { point, text, anchor, color, background } of overlay.labels) {
+    if (!anchor || point.y < 0 || point.y > size.height || point.x < 0 || point.x > size.width) continue;
+    label(text, point.x, Math.max(8, Math.min(size.height - 8, point.y)), anchor, color, background);
   }
   context.restore();
+}
+
+function anchorFor(point: Pixel, labels: Label[]): boolean {
+  return labels.some(label => label.point === point && label.anchor !== undefined);
 }

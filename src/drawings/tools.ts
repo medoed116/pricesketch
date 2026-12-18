@@ -9,7 +9,7 @@ import { isWave } from './elliott';
 import { isAnnotation } from './model';
 import { fibonacciLevels, isFibonacci, parseLevels } from './fibonacci';
 import { drawingTools, parseMagnetMode } from './model';
-import type { Drawing, DrawingTool, LineStyle, MagnetMode } from './model';
+import type { BadgeAnchor, Drawing, DrawingTool, LineStyle, MagnetMode } from './model';
 
 interface Actions {
   coordinates(open: ReturnType<typeof coordinateEditor>): void;
@@ -31,6 +31,10 @@ interface Actions {
   editNote(): void;
   label(text: string): void;
   levels(values: number[]): void;
+  badgeAnchor(value: BadgeAnchor): void;
+  positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }): void;
+  partialClose(closeLots: number, exitPrice: number): void;
+  showAverageEntryLine(value: boolean): void;
 }
 
 interface ToolState {
@@ -45,6 +49,7 @@ interface ToolState {
   selected?: Drawing;
   tool: DrawingTool;
   hint: string;
+  showAverageEntryLine: boolean;
 }
 
 function activate(button: HTMLButtonElement, action: () => void): void {
@@ -108,6 +113,19 @@ export function installDrawingTools(actions: Actions) {
   const levelsError = get<HTMLElement>('drawing-levels-error');
   const levelsSave = get('drawing-levels-save');
   const levelsDefault = get('drawing-levels-default');
+  const dataLineOptions = get<HTMLElement>('data-line-options');
+  const badgeAnchor = get<HTMLSelectElement>('data-line-badge-anchor');
+  const positionDirection = get<HTMLSelectElement>('position-direction');
+  const positionLots = get<HTMLInputElement>('position-lots');
+  const positionEntryFee = get<HTMLInputElement>('position-entry-fee');
+  const positionPointValue = get<HTMLInputElement>('position-point-value');
+  const positionBrokerFee = get<HTMLInputElement>('position-broker-fee');
+  const positionExchangeFee = get<HTMLInputElement>('position-exchange-fee');
+  const positionAutoFollow = get<HTMLInputElement>('position-auto-follow');
+  const positionOffset = get<HTMLInputElement>('position-follow-offset');
+  const positionCloseLots = get<HTMLInputElement>('position-close-lots');
+  const positionExitPrice = get<HTMLInputElement>('position-exit-price');
+  const averageEntryLine = get<HTMLInputElement>('drawing-average-entry-line');
   let selectedDrawing: Drawing | undefined;
   const note = get<HTMLDialogElement>('drawing-note');
   const form = get<HTMLFormElement>('drawing-note-form');
@@ -134,6 +152,32 @@ export function installDrawingTools(actions: Actions) {
   activate(get('degree-field'), () => degreeDialog.showModal());
   const waveLines = get<HTMLInputElement>('wave-lines');
   waveLines.addEventListener('change', () => actions.connectingLines(waveLines.checked));
+  badgeAnchor.addEventListener('change', () => actions.badgeAnchor(badgeAnchor.value as BadgeAnchor));
+  activate(get('position-link-save'), () => {
+    const value = { direction: positionDirection.value as 'long' | 'short', lots: Number(positionLots.value),
+      entryFeeAllocated: Number(positionEntryFee.value), pointValue: Number(positionPointValue.value),
+      brokerPct: Number(positionBrokerFee.value), exchangeRubPerUnit: Number(positionExchangeFee.value),
+      autoFollow: positionAutoFollow.checked, followOffsetBars: Number(positionOffset.value) };
+    if (!Number.isInteger(value.lots) || value.lots < 0 || !Number.isFinite(value.entryFeeAllocated) || value.entryFeeAllocated < 0
+      || !Number.isFinite(value.pointValue) || value.pointValue <= 0 || !Number.isFinite(value.brokerPct) || value.brokerPct < 0 || value.brokerPct >= 100
+      || !Number.isFinite(value.exchangeRubPerUnit) || value.exchangeRubPerUnit < 0
+      || !Number.isSafeInteger(value.followOffsetBars) || value.followOffsetBars < 0) {
+      settingsStatus.textContent = 'Проверьте объём, стоимость пункта, комиссии и смещение.';
+      return;
+    }
+    actions.positionLink(value);
+    settingsStatus.textContent = 'Связь с позицией применена';
+  });
+  activate(get('position-close-action'), () => {
+    const lots = Number(positionCloseLots.value), price = Number(positionExitPrice.value);
+    if (!Number.isInteger(lots) || lots <= 0 || !Number.isFinite(price) || price < 0) {
+      settingsStatus.textContent = 'Укажите целый объём и цену закрытия.';
+      return;
+    }
+    actions.partialClose(lots, price);
+  });
+  activate(get('position-link-remove'), () => actions.positionLink());
+  averageEntryLine.addEventListener('change', () => actions.showAverageEntryLine(averageEntryLine.checked));
   for (const id of ['edit-coordinates', 'place-coordinates']) {
     activate(get(id), () => actions.coordinates(coordinates));
   }
@@ -221,6 +265,7 @@ export function installDrawingTools(actions: Actions) {
       toolButton.toggleAttribute('data-active', state.enabled);
       toolButton.title = state.enabled ? drawingTools[state.tool] : 'Инструменты рисования';
       for (const option of magnetOptions) option.checked = option.value === state.magnet;
+      averageEntryLine.checked = state.showAverageEntryLine;
       hud.hidden = !state.enabled;
       hint.textContent = state.hint;
       markTool(state.tool);
@@ -250,6 +295,27 @@ export function installDrawingTools(actions: Actions) {
       showAppearance(line);
       if (state.saveFailed) settingsStatus.textContent = 'Изменения применены, но не сохранены в браузере';
       fibonacci.hidden = !isFibonacci(line);
+      dataLineOptions.hidden = line.type !== 'info-line';
+      const position = line.type === 'info-line' ? line.positionLink : undefined;
+      badgeAnchor.value = line.type === 'info-line' ? line.badgeAnchor ?? 'right' : 'right';
+      positionDirection.value = position?.direction ?? 'long';
+      positionLots.value = String(position?.lots ?? '');
+      positionEntryFee.value = String(position?.entryFeeAllocated ?? 0);
+      positionPointValue.value = String(position?.pointValue ?? '');
+      positionBrokerFee.value = String(position?.feeConfig?.brokerPct ?? 0);
+      positionExchangeFee.value = String(position?.feeConfig?.exchangeRubPerUnit ?? 0);
+      positionAutoFollow.checked = !!position?.autoFollow;
+      positionOffset.value = String(position?.followOffsetBars ?? 0);
+      positionCloseLots.max = String(position?.lots ?? 0);
+      positionCloseLots.value = position?.lots ? String(Math.min(1, position.lots)) : '';
+      positionExitPrice.value = String(line.type === 'info-line' ? line.points[1]?.price ?? '' : '');
+      positionCloseLots.closest('label')!.hidden = positionExitPrice.closest('label')!.hidden = !position || position.role !== 'active';
+      get('position-close-action').hidden = !position || position.role !== 'active';
+      get('position-link-remove').hidden = !position || position.role !== 'active';
+      badgeAnchor.disabled = line.type !== 'info-line' || line.locked;
+      positionDirection.disabled = positionLots.disabled = positionEntryFee.disabled = positionPointValue.disabled =
+        positionBrokerFee.disabled = positionExchangeFee.disabled = positionAutoFollow.disabled = positionOffset.disabled = line.locked || (position?.role === 'closed_slice');
+      get('position-link-save').hidden = line.type !== 'info-line' || position?.role === 'closed_slice';
       label.disabled = labelSave.disabled = levels.disabled = levelsSave.disabled = levelsDefault.disabled = line.locked;
       lock.textContent = line.locked ? 'Снять блок' : 'Блок';
       lock.title = line.locked ? 'Разблокировать' : 'Заблокировать';

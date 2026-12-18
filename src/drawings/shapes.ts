@@ -93,7 +93,7 @@ export function projectShape(drawing: Drawing, transform: Transform): Shape | un
     case 'horizontal-ray':
       return { ...base, path: [start, { x: Math.max(width, start.x), y: start.y }] };
     case 'info-line':
-      return { ...base, path: [], overlay: infoLine(drawing.points, points, transform) };
+      return { ...base, path: [], overlay: infoLine(drawing.points, points, transform, drawing) };
     case 'pitchfork':
       return { ...base, path: [], overlay: pitchfork(points, transform.size) };
     case 'range-volume':
