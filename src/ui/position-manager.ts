@@ -233,7 +233,8 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const limit = manual && portfolio.freeFunds !== null
         && manualLots! > (calculateMarginRequirement(0, currentSpec(), portfolio.freeFunds).maxLotsByMargin ?? Number.MAX_SAFE_INTEGER)
         ? ' ВНИМАНИЕ: ручной объём превышает доступное ГО.' : '';
-      output.textContent = `По риску: ${plan.recommendedLots} · риск ручного объёма: ${manual ? `${money(manual.riskRub)} (${percent(manual.riskPct)})` : 'укажите целое qty'} · round fee ${money(plan.estimatedRoundFee)}. ${margin}${limit}`;
+      const riskWarning = manual && manual.riskRub > plan.riskRub + 1e-8 ? ' ВНИМАНИЕ: риск ручного объёма выше расчётного объёма по риску.' : '';
+      output.textContent = `По риску: ${plan.recommendedLots} · риск ручного объёма: ${manual ? `${money(manual.riskRub)} (${percent(manual.riskPct)})` : 'укажите целое qty'} · round fee ${money(plan.estimatedRoundFee)}. ${margin}${limit}${riskWarning}`;
     } catch (error) { output.textContent = error instanceof Error ? error.message : 'Проверьте параметры сделки.'; }
   }
   for (const id of ['position-entry-price', 'position-stop-loss', 'position-take-profit', 'position-risk-value', 'position-tick-size',
@@ -305,7 +306,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
             position: { avgEntryPrice: entryPrice, direction },
             entryFeeSlice: allocateEntryFee(plan.entryFee, slice.closeLots, qty), brokerEntryFeeSlice, exchangeEntryFeeSlice,
             spec: { ticker: slice.ticker, ...executionSnapshot } });
-          return { ...slice, entryPrice, positionInitialLots: qty, positionInitialEntryFee: plan.entryFee,
+          return { ...slice, direction, entryPrice, positionInitialLots: qty, positionInitialEntryFee: plan.entryFee,
             positionInitialBrokerEntryFee: totalBrokerEntry, positionInitialExchangeEntryFee: totalExchangeEntry,
             entryFeeSlice: recalculated.entryFeeSlice, exitFee: recalculated.exitFee,
             grossPnL: recalculated.grossPnL, netPnL: recalculated.netPnL,
