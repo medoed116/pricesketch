@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { TickMarkType } from 'lightweight-charts';
-import { displayFormatters, displayTimezones, readDisplayTimezone, displayTimezoneKey } from '../src/chart/display-time';
+import { displayDateTimeLocal, displayDateTimeToUnix, displayFormatters, displayTimezones, readDisplayTimezone, displayTimezoneKey } from '../src/chart/display-time';
 import { anchoredLabel } from '../src/chart/label-anchor';
 
 test('фиксированные UTC и IANA различаются при DST, исходное время не меняется', () => {
@@ -21,6 +21,16 @@ test('настройка, гражданская дата и выбор по у�
  expect(readDisplayTimezone({getItem:()=>'{bad'})).toBe('fixed:3');
  expect(displayFormatters('fixed:-5').crosshair({year:2025,month:1,day:1})).toContain('01.01.2025');
  expect(()=>displayFormatters('fixed:6')).toThrow();
+});
+
+test('поля даты используют пояс графика, хранят UTC и явно обрабатывают DST', () => {
+ const instant=Date.parse('2025-07-15T12:30:45Z')/1000;
+ expect(displayDateTimeLocal(instant,true,'fixed:3')).toBe('2025-07-15T15:30:45');
+ expect(displayDateTimeToUnix('2025-07-15T15:30:45','fixed:3')).toBe(instant);
+ expect(displayDateTimeLocal(instant,true,'iana:America/New_York')).toBe('2025-07-15T08:30:45');
+ expect(displayDateTimeToUnix('2025-07-15T08:30:45','iana:America/New_York')).toBe(instant);
+ expect(displayDateTimeToUnix('2025-11-02T01:30:00','iana:America/New_York')).toBe(Date.parse('2025-11-02T05:30:00Z')/1000);
+ expect(()=>displayDateTimeToUnix('2025-03-09T02:30:00','iana:America/New_York')).toThrow(/не существует/);
 });
 
 test('подпись следует координате объекта и исчезает за экраном', () => {

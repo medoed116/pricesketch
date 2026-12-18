@@ -134,8 +134,10 @@ export function installDrawingTools(actions: Actions) {
   let selectedDrawing: Drawing | undefined;
   let positionDraftFor: string | undefined;
   let positionDraftDirty = false;
+  const positionDraftIdentity = (line: Drawing) => line.type === 'info-line' && line.positionLink?.projectionOwner === 'portfolio'
+    ? `position:${line.positionLink.positionId}` : `drawing:${line.id}`;
   const positionDraftFields = [positionDirection, positionLots, positionEntryFee, positionPointValue,
-    positionBrokerFee, positionExchangeFee, positionAutoFollow, positionOffset];
+    positionBrokerFee, positionExchangeFee, positionAutoFollow, positionOffset, positionCloseLots, positionExitPrice];
   for (const field of positionDraftFields) field.addEventListener(field instanceof HTMLInputElement && field.type === 'checkbox' ? 'change' : 'input', () => {
     positionDraftDirty = true;
   });
@@ -181,7 +183,10 @@ export function installDrawingTools(actions: Actions) {
     try {
       const result = await actions.positionLink(value);
       settingsStatus.textContent = lineActionMessage(result, 'Позиция сохранена и связана с линией');
-      if (result === 'saved' || result === 'saved_pending_projection') positionDraftDirty = false;
+      if (result === 'saved') {
+        positionDraftDirty = false; positionDraftFor = undefined;
+        if (selectedDrawing) renderPositionFields(selectedDrawing);
+      }
     }
     finally { button.disabled = false; }
   });
@@ -192,7 +197,14 @@ export function installDrawingTools(actions: Actions) {
       return;
     }
     const button = get<HTMLButtonElement>('position-close-action'); button.disabled = true;
-    try { settingsStatus.textContent = lineActionMessage(await actions.partialClose(lots, price), 'Закрытие записано в журнал'); }
+    try {
+      const result = await actions.partialClose(lots, price);
+      settingsStatus.textContent = lineActionMessage(result, 'Закрытие записано в журнал');
+      if (result === 'saved') {
+        positionDraftDirty = false; positionDraftFor = undefined;
+        if (selectedDrawing) renderPositionFields(selectedDrawing);
+      }
+    }
     finally { button.disabled = false; }
   });
   activate(get('position-link-remove'), () => {
@@ -209,9 +221,11 @@ export function installDrawingTools(actions: Actions) {
   }
 
   function renderPositionFields(line: Drawing): void {
+    if (dialog.open && positionDraftDirty) return;
     const position = line.type === 'info-line' ? line.positionLink : undefined;
-    if (positionDraftFor !== line.id || !positionDraftDirty) {
-      positionDraftFor = line.id;
+    const identity = positionDraftIdentity(line);
+    if (positionDraftFor !== identity || !positionDraftDirty) {
+      positionDraftFor = identity;
       positionDirection.value = position?.direction ?? 'long';
       positionLots.value = String(position?.initialLots ?? position?.lots ?? '');
       positionEntryFee.value = String(position?.entryFeeAllocated ?? 0);
@@ -237,7 +251,16 @@ export function installDrawingTools(actions: Actions) {
   }
   activate(undo, actions.undo);
   activate(redo, actions.redo);
-  activate(menu, () => { if (!dialog.open) { settingsStatus.textContent = ''; dialog.showModal(); } });
+  activate(menu, () => {
+    if (dialog.open || !selectedDrawing) return;
+    if (positionDraftFor !== positionDraftIdentity(selectedDrawing)) {
+      positionDraftDirty = false;
+      positionDraftFor = undefined;
+      renderPositionFields(selectedDrawing);
+    }
+    settingsStatus.textContent = '';
+    dialog.showModal();
+  });
   activate(toolButton, () => {
     if (!picker.open) picker.showModal();
     picker.querySelector('#drawing-groups [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -304,6 +327,7 @@ export function installDrawingTools(actions: Actions) {
       onNoteSave = undefined;
       if (note.open) note.close();
     },
+    positionStatus(message: string): void { settingsStatus.textContent = message; },
     render(state: ToolState): void {
       toolButton.disabled = !state.available;
       toolButton.toggleAttribute('data-active', state.enabled);
@@ -324,8 +348,8 @@ export function installDrawingTools(actions: Actions) {
       lineActions.hidden = !state.enabled || !line;
       if (!state.available && picker.open) picker.close();
       if (!state.enabled || !line) {
-        if (dialog.open) dialog.close();
-        selectedDrawing = undefined;
+        if (dialog.open && !positionDraftDirty) dialog.close();
+        if (!positionDraftDirty) selectedDrawing = undefined;
         return;
       }
       if (selectedDrawing?.id !== line.id || selectedDrawing.label !== line.label) {
@@ -340,7 +364,8 @@ export function installDrawingTools(actions: Actions) {
       if (state.saveFailed) settingsStatus.textContent = 'Изменения применены, но не сохранены в браузере';
       fibonacci.hidden = !isFibonacci(line);
       dataLineOptions.hidden = line.type !== 'info-line';
-      badgeAnchor.value = line.type === 'info-line' ? line.badgeAnchor ?? 'right' : 'right';
+      if (!(dialog.open && positionDraftDirty)
+        && (positionDraftFor !== positionDraftIdentity(line) || !positionDraftDirty)) badgeAnchor.value = line.type === 'info-line' ? line.badgeAnchor ?? 'right' : 'right';
       renderPositionFields(line);
       const position = line.type === 'info-line' ? line.positionLink : undefined;
       positionCloseLots.closest('label')!.hidden = positionExitPrice.closest('label')!.hidden = !position || position.role !== 'active';

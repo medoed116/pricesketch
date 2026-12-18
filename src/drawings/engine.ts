@@ -16,6 +16,7 @@ import { reconcilePositionProjection } from './position-projection';
 import { createKeyedSerialQueue } from './sync-queue';
 import { createPositionLineActionBus } from './position-line-actions';
 import type { PositionLineAction, PositionLineActionResult } from './position-line-actions';
+import type { CoordinateApplyResult } from './coordinates';
 import type { BadgeAnchor, Drawing, DrawingDocument, DrawingPoint, DrawingTool, PositionLink } from './model';
 import { createDrawingPrimitive } from './primitive';
 import { editingActions } from './editing-actions';
@@ -200,8 +201,11 @@ export function mountDrawingEngine(
       const line = activeLine(), origin = workspace, kind = line?.type ?? tool;
       const transform = projection.transform();
       if (!origin?.ready || !transform || line?.locked || kind === 'brush') return;
-      open(kind, line?.points ?? defaultCoordinates(kind, transform.bars).map((p, i) => anchors[i] ?? p), points => {
+      open(kind, line?.points ?? defaultCoordinates(kind, transform.bars).map((p, i) => anchors[i] ?? p), async points => {
         if (workspace !== origin || activeLine() !== line || !validAnchors(kind, points, transform)) return false;
+        if (line?.type === 'info-line' && line.positionLink?.projectionOwner === 'portfolio'
+          && (points[0]!.time !== line.points[0]!.time || points[0]!.price !== line.points[0]!.price))
+          return savePortfolioEntry({ ...line, points });
         if (line) finish({ ...line, points });
         else if (!isAnnotation(kind)) {
           add(createDrawing(kind, points));
@@ -260,20 +264,10 @@ export function mountDrawingEngine(
       if (original.type === 'info-line' && line.type === 'info-line'
         && original.positionLink?.projectionOwner === 'portfolio'
         && (original.points[0]!.time !== line.points[0]!.time || original.points[0]!.price !== line.points[0]!.price)) {
-        const state = workspace!, link = original.positionLink!, transform = projection.transform();
-        if (!transform) return;
-        replace({ ...line, points: [original.points[0]!, line.points[1]!] });
-        const instrument = instruments.find(item => item.ticker === state.ticker);
-        const spec = instrumentSpecFromPointValue({ ticker: state.ticker,
-          kind: link.instrumentKind ?? (instrument?.type === 'share' ? 'stock' : 'futures'),
-          pointValue: link.pointValue ?? transform.pointValue ?? 1, lotSize: link.lotSize ?? instrument?.lotSize ?? 1,
-          tickSize: link.tickSize ?? transform.tickSize ?? 1,
-          fee: link.feeConfig ?? { brokerPct: 0, exchangeRubPerUnit: 0 } });
-        void positionLineActions.dispatch({ kind: 'save', ticker: state.ticker, drawingId: line.id,
-          positionId: link.positionId, direction: link.direction, lots: link.initialLots ?? link.lots,
-          entryPrice: line.points[0]!.price, openedAtTime: line.points[0]!.time,
-          entryFeeAllocated: link.entryFeeAllocated, autoFollow: link.autoFollow ?? false,
-          followOffsetBars: link.followOffsetBars ?? 0, badgeAnchor: line.badgeAnchor ?? 'right', spec, coordinateEdit: true });
+        void savePortfolioEntry(line).then(result => {
+          if (result === true) tools.positionStatus('Вход позиции и координаты сохранены.');
+          else tools.positionStatus(result && typeof result === 'object' ? result.message : 'Изменение входа отклонено; координаты не изменены.');
+        });
         return;
       }
       const updated = handle === 1 && line.type === 'info-line' && line.positionLink?.role === 'active'
@@ -282,6 +276,42 @@ export function mountDrawingEngine(
         ? { ...updated, alert: { ...updated.alert, ...alertStart(),
           activation: alerts.status(original) === 'Включено' ? crypto.randomUUID() : updated.alert.activation } } : updated);
     }
+  }
+  async function savePortfolioEntry(line: Extract<Drawing, { type: 'info-line' }>): Promise<CoordinateApplyResult> {
+    const state = workspace, original = state?.document.lines.find(value => value.id === line.id);
+    const link = original?.type === 'info-line' ? original.positionLink : undefined;
+    const transform = projection.transform();
+    if (!state?.ready || !transform || original?.type !== 'info-line' || !link || link.projectionOwner !== 'portfolio')
+      return { ok: false, message: 'Связанная позиция недоступна; координаты не изменены.' };
+    const instrument = instruments.find(item => item.ticker === state.ticker);
+    const spec = instrumentSpecFromPointValue({ ticker: state.ticker,
+      kind: link.instrumentKind ?? (instrument?.type === 'share' ? 'stock' : 'futures'),
+      pointValue: link.pointValue ?? transform.pointValue ?? 1, lotSize: link.lotSize ?? instrument?.lotSize ?? 1,
+      tickSize: link.tickSize ?? transform.tickSize ?? 1,
+      fee: link.feeConfig ?? { brokerPct: 0, exchangeRubPerUnit: 0 } });
+    const result = await positionLineActions.dispatch({ kind: 'save', ticker: state.ticker, drawingId: line.id,
+      positionId: link.positionId, direction: link.direction, lots: link.initialLots ?? link.lots,
+      entryPrice: line.points[0]!.price, openedAtTime: line.points[0]!.time,
+      entryFeeAllocated: link.entryFeeAllocated, autoFollow: link.autoFollow ?? false,
+      followOffsetBars: link.followOffsetBars ?? 0, badgeAnchor: line.badgeAnchor ?? 'right', spec, coordinateEdit: true });
+    if (result !== 'saved') return { ok: false, message: result === 'fee_mismatch'
+      ? 'Комиссия входа не совпадает; координаты не изменены.'
+      : 'Финансовое изменение не сохранено; координаты не изменены.' };
+    const current = activeLine();
+    if (current?.type !== 'info-line' || current.id !== line.id || current.positionLink?.positionId !== link.positionId)
+      return { ok: false, message: 'Позиция изменилась во время сохранения. Обновите линию.' };
+    if (current.points[1]!.time !== line.points[1]!.time || current.points[1]!.price !== line.points[1]!.price) {
+      const persisted = await replace({ ...current, points: [current.points[0]!, line.points[1]!] });
+      if (!persisted) {
+        await positionLineActions.dispatch({ kind: 'save', ticker: state.ticker, drawingId: line.id,
+          positionId: link.positionId, direction: link.direction, lots: link.initialLots ?? link.lots,
+          entryPrice: original.points[0]!.price, openedAtTime: original.points[0]!.time,
+          entryFeeAllocated: link.entryFeeAllocated, autoFollow: link.autoFollow ?? false,
+          followOffsetBars: link.followOffsetBars ?? 0, badgeAnchor: original.badgeAnchor ?? 'right', spec, coordinateEdit: true });
+        return { ok: false, message: 'Не удалось сохранить вторую точку; изменение входа отменено.' };
+      }
+    }
+    return true;
   }
   function render(): void {
     const line = activeLine();
@@ -313,15 +343,15 @@ export function mountDrawingEngine(
     setDrawingMode(enabled);
     render();
   }
-  function save(value: DrawingDocument, state = workspace): void {
-    if (!state) return;
+  function save(value: DrawingDocument, state = workspace): Promise<boolean> {
+    if (!state) return Promise.resolve(false);
     state.document = value;
     state.revision++;
     state.savePending = true;
     publishPositionDrawings(state);
     alerts.update(state.ticker, value.lines);
     render();
-    void documentWrites.run(state.ticker, async () => {
+    return documentWrites.run(state.ticker, async () => {
       const document = state.document, revision = state.revision;
       const saved = await saveDrawings(state.ticker, document);
       if (state.revision === revision) {
@@ -339,8 +369,9 @@ export function mountDrawingEngine(
     const snapshot = { ticker: state.ticker, lines: state.document.lines.filter(line => line.type === 'info-line' && line.positionLink) };
     listener(snapshot);
   }
-  function commit(lines: readonly Drawing[]): void {
-    if (workspace?.ready) save(editDocument(workspace.document, lines));
+  function commit(lines: readonly Drawing[]): Promise<boolean> {
+    if (workspace?.ready) return save(editDocument(workspace.document, lines));
+    return Promise.resolve(false);
   }
   function add(line: Drawing): void {
     if (!workspace?.ready) return;
@@ -349,8 +380,9 @@ export function mountDrawingEngine(
     selected = line.id;
     commit([...workspace.document.lines, line]);
   }
-  function replace(line: Drawing): void {
-    if (workspace && !workspace.document.lines.includes(line)) commit(workspace.document.lines.map(value => value.id === line.id ? line : value));
+  function replace(line: Drawing): Promise<boolean> {
+    if (workspace && !workspace.document.lines.includes(line)) return commit(workspace.document.lines.map(value => value.id === line.id ? line : value));
+    return Promise.resolve(false);
   }
   function closeSelectedPosition(closeLots: number, exitPrice: number): void {
     const line = activeLine(), state = workspace, transform = projection.transform();

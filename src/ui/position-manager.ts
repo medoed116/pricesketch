@@ -12,6 +12,7 @@ import { loadPositionPortfolio, savePositionPortfolio } from '../storage/positio
 import type { PositionPortfolioState, StorageLike, TradeJournalEntry } from '../storage/position-portfolio';
 import { reconcilePositionJournal } from '../storage/position-transactions';
 import type { PositionLineAction, PositionLineActionResult } from '../drawings/position-line-actions';
+import { displayDateTimeLocal, displayDateTimeToUnix, displayTimezoneTag, onDisplayTimezoneChange } from '../chart/display-time';
 
 const modalMarkup = `
 <dialog id="position-manager" class="position-manager" aria-labelledby="position-manager-title">
@@ -29,7 +30,7 @@ const modalMarkup = `
           <label>Тикер <output id="position-ticker">—</output></label>
           <label>Направление<select id="position-direction"><option value="long">Long</option><option value="short">Short</option></select></label>
           <label>Цена входа<input id="position-entry-price" type="number" min="0" step="any" inputmode="decimal" required></label>
-          <label>Дата и время входа<input id="position-opened-at" type="datetime-local" required></label>
+          <label>Дата и время входа <small id="position-timezone"></small><input id="position-opened-at" type="datetime-local" step="1" required></label>
           <label>Stop Loss<input id="position-stop-loss" type="number" min="0" step="any" inputmode="decimal" required></label>
           <label>Take Profit<input id="position-take-profit" type="number" min="0" step="any" inputmode="decimal"></label>
           <label>Количество контрактов / лотов<input id="position-qty" type="number" min="1" step="1" inputmode="numeric" required></label>
@@ -123,10 +124,11 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
   const dialog = byId<HTMLDialogElement>('position-manager');
   const status = byId<HTMLElement>('position-status');
   const openedAtInput = byId<HTMLInputElement>('position-opened-at');
-  const localDateTimeValue = (seconds: number) => {
-    const value = new Date(seconds * 1000);
-    return new Date(value.getTime() - value.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  };
+  const openedAtTimezone = byId<HTMLElement>('position-timezone');
+  const updateOpenedAtTimezone = () => { openedAtTimezone.textContent = `(${displayTimezoneTag()})`; };
+  onDisplayTimezoneChange(updateOpenedAtTimezone);
+  updateOpenedAtTimezone();
+  const localDateTimeValue = (seconds: number) => displayDateTimeLocal(seconds, true);
   openedAtInput.value = localDateTimeValue(Date.now() / 1000);
   const panel = (tab: string) => document.querySelector<HTMLElement>(`[data-position-panel="${tab}"]`)!;
 
@@ -301,7 +303,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const qty = numberValue('position-qty');
       if (!qty || !Number.isSafeInteger(qty)) throw new RangeError('Количество должно быть целым положительным числом');
       const { spec, entryPrice, stopLoss, takeProfit } = calculatePlan(qty);
-      const openedAtTime = new Date(openedAtInput.value).getTime() / 1000;
+      const openedAtTime = displayDateTimeToUnix(openedAtInput.value);
       if (!Number.isFinite(openedAtTime) || openedAtTime < 0) throw new RangeError('Укажите дату и время входа');
       const direction = byId<HTMLSelectElement>('position-direction').value as 'long' | 'short';
       const plan = calculateEntryPlan({ deposit: depositBalance(), riskMode: byId<HTMLSelectElement>('position-risk-mode').value as 'percent' | 'amount',
@@ -456,6 +458,12 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       if (state.positions.some(item => item.id === action.positionId && item.ticker !== action.ticker)) throw new Error('ID позиции уже занят другим тикером');
       const pv = pointValue(action.spec), fees = sideFeeBreakdown(action.lots, action.entryPrice, action.spec.fee, pv);
       const slices = state.journal.filter(slice => slice.positionId === action.positionId);
+      if (action.coordinateEdit && slices.some(slice => action.openedAtTime > slice.closedAtTime)) {
+        throw new RangeError('Время входа не может быть позже уже зарегистрированного закрытия.');
+      }
+      const priorPosition = existing;
+      const priorSlices = slices;
+      const priorInstrumentSpec = state.settings.instrumentSpecs[action.ticker];
       const closedLots = aggregateClosedSlices(slices).closeLots;
       if (closedLots > action.lots) throw new RangeError('Новый объём меньше уже закрытого количества');
       const entrySnapshot = { kind: action.spec.kind, lotSize: action.spec.lotSize, tickSize: action.spec.tickSize,
@@ -484,6 +492,12 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       if (!action.coordinateEdit && Math.abs(action.entryFeeAllocated - expectedRemainingEntryFee) > feeTolerance) {
         throw new RangeError(`Комиссия входа для остатка (${action.entryFeeAllocated.toFixed(2)} ₽) не совпадает с расчётом (${expectedRemainingEntryFee.toFixed(2)} ₽). Проверьте количество и комиссии.`);
       }
+      const riskPlan = existing?.stopLossPrice !== undefined
+        ? calculateEntryPlan({ deposit: depositBalance(), riskMode: state.settings.riskMode, riskValue: state.settings.riskValue,
+            direction: action.direction, entryPrice: action.entryPrice, stopLoss: existing.stopLossPrice,
+            ...(existing.takeProfitPrice === undefined ? {} : { takeProfit: existing.takeProfitPrice }), spec: action.spec,
+            includeCommissionInRisk: state.settings.includeCommissionInRisk, manualLots: action.lots })
+        : undefined;
       const updated = existing
         ? { ...existing, direction: action.direction, initialLots: action.lots, openLots: action.lots - aggregate.closeLots,
           avgEntryPrice: action.entryPrice, openedAtTime: action.openedAtTime, initialEntryFee: fees.total,
@@ -492,6 +506,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
           initialExchangeEntryFee: fees.exchangeFee,
           remainingExchangeEntryFee: remainingEntryFee(fees.exchangeFee, aggregate.exchangeEntryFee ?? 0),
           realizedPnL: aggregate.netPnL, realizedFees: aggregate.entryFeeSlice + aggregate.exitFee,
+          entryRiskRub: riskPlan?.riskRub,
           status: action.lots - aggregate.closeLots ? 'open' as const : 'closed' as const,
           instrumentSnapshot: entrySnapshot, drawingId: action.drawingId, badgeAnchor: action.badgeAnchor,
           autoFollow: action.autoFollow, followOffsetBars: action.followOffsetBars,
@@ -507,6 +522,20 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const synced = await syncProjection(action.ticker);
       const statusSaved = updateProjectionStatus(action.ticker, synced);
       if (!synced || !statusSaved) {
+        if (action.coordinateEdit && priorPosition) {
+          const restoredPositions = state.positions.map(item => item.id === priorPosition.id ? priorPosition : item);
+          const restoredJournal = [...state.journal.filter(item => item.positionId !== action.positionId), ...priorSlices];
+          const instrumentSpecs = { ...state.settings.instrumentSpecs };
+          if (priorInstrumentSpec) instrumentSpecs[action.ticker] = priorInstrumentSpec;
+          else delete instrumentSpecs[action.ticker];
+          const restored = persist({ ...state, settings: { ...state.settings, instrumentSpecs },
+            positions: restoredPositions, journal: restoredJournal });
+          const restoredProjection = restored && await syncProjection(action.ticker);
+          if (restoredProjection) updateProjectionStatus(action.ticker, true);
+          announce(restoredProjection ? 'Финансовое или графическое сохранение не завершено; исходные координаты восстановлены.'
+            : 'Изменение входа отменено финансово; проекция требует восстановления.', true);
+          return 'not_saved';
+        }
         announce('Позиция сохранена финансово; линия ожидает синхронизации.', true);
         return 'saved_pending_projection';
       }

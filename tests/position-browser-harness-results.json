@@ -13,9 +13,14 @@
     "independent_balance_ui_and_journal_match": true,
     "restart_reprojects_without_duplicates_or_financial_mutation": true,
     "projection_undo_stack_is_independent": "projection change leaves graph Undo/Redo history intact",
+    "ordinary_line_all_editor_drafts_survive_delayed_market_render": true,
     "manual_data_line_promoted_in_place_without_duplicate_id": true,
     "manual_entry_fee_mismatch_is_explicitly_rejected": true,
+    "dragging_first_point_updates_finance_and_indexeddb": true,
     "existing_line_properties_edit_direction_and_initial_lots": true,
+    "close_field_draft_survives_market_update_and_refreshes_residual": true,
+    "first_coordinate_edit_updates_finance_close_fees_and_pnl": true,
+    "late_entry_change_is_refused_without_partial_coordinate_write": true,
     "idb_failure_commits_finance_once_and_blocks_retry_close": true,
     "indexeddb_recovery_after_restart_is_idempotent": true
   },
@@ -23,5 +28,28 @@
     "expected_from_entry_exit_math": 100087.99,
     "ui_cash_balance": 100087.99,
     "journal_net_pnl": 87.99
+  },
+  "drag_edit": {
+    "before": {
+      "time": 1797464111,
+      "price": 1008.8912721785213
+    },
+    "after": {
+      "time": 1797473587,
+      "price": 1009.0952051719663
+    }
+  },
+  "coordinate_edit": {
+    "before": {
+      "time": 1797473587,
+      "price": 1009.0952051719663
+    },
+    "after": {
+      "time": 1797466387,
+      "price": 1014.1
+    },
+    "close_entry_time": 1797466387,
+    "close_entry_price": 1014.1,
+    "close_net_pnl": -9.99041034393258
   }
 }
