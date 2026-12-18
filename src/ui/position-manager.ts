@@ -12,6 +12,7 @@ import { loadPositionPortfolio, savePositionPortfolio } from '../storage/positio
 import type { PositionPortfolioState, StorageLike, TradeJournalEntry } from '../storage/position-portfolio';
 import { reconcilePositionJournal } from '../storage/position-transactions';
 import type { PositionLineAction, PositionLineActionResult } from '../drawings/position-line-actions';
+import { displayDateTimeLocal, displayDateTimeToUnix, displayTimezoneTag, onDisplayTimezoneChange } from '../chart/display-time';
 
 const modalMarkup = `
 <dialog id="position-manager" class="position-manager" aria-labelledby="position-manager-title">
@@ -29,6 +30,7 @@ const modalMarkup = `
           <label>Тикер <output id="position-ticker">—</output></label>
           <label>Направление<select id="position-direction"><option value="long">Long</option><option value="short">Short</option></select></label>
           <label>Цена входа<input id="position-entry-price" type="number" min="0" step="any" inputmode="decimal" required></label>
+          <label>Дата и время входа <small id="position-timezone"></small><input id="position-opened-at" type="datetime-local" step="1" required></label>
           <label>Stop Loss<input id="position-stop-loss" type="number" min="0" step="any" inputmode="decimal" required></label>
           <label>Take Profit<input id="position-take-profit" type="number" min="0" step="any" inputmode="decimal"></label>
           <label>Количество контрактов / лотов<input id="position-qty" type="number" min="1" step="1" inputmode="numeric" required></label>
@@ -121,6 +123,13 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
   let editingJournalId: string | undefined;
   const dialog = byId<HTMLDialogElement>('position-manager');
   const status = byId<HTMLElement>('position-status');
+  const openedAtInput = byId<HTMLInputElement>('position-opened-at');
+  const openedAtTimezone = byId<HTMLElement>('position-timezone');
+  const updateOpenedAtTimezone = () => { openedAtTimezone.textContent = `(${displayTimezoneTag()})`; };
+  onDisplayTimezoneChange(updateOpenedAtTimezone);
+  updateOpenedAtTimezone();
+  const localDateTimeValue = (seconds: number) => displayDateTimeLocal(seconds, true);
+  openedAtInput.value = localDateTimeValue(Date.now() / 1000);
   const panel = (tab: string) => document.querySelector<HTMLElement>(`[data-position-panel="${tab}"]`)!;
 
   function announce(message: string, error = false): void {
@@ -279,6 +288,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       byId<HTMLSelectElement>('position-direction').value = 'long';
       byId<HTMLInputElement>('position-entry-price').value = currentQuote ? String(currentQuote.price) : '';
     }
+    openedAtInput.value = localDateTimeValue(Date.now() / 1000);
     showPlan();
   }
   byId<HTMLButtonElement>('position-cancel-edit').onclick = resetEntryForm;
@@ -293,6 +303,8 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const qty = numberValue('position-qty');
       if (!qty || !Number.isSafeInteger(qty)) throw new RangeError('Количество должно быть целым положительным числом');
       const { spec, entryPrice, stopLoss, takeProfit } = calculatePlan(qty);
+      const openedAtTime = displayDateTimeToUnix(openedAtInput.value);
+      if (!Number.isFinite(openedAtTime) || openedAtTime < 0) throw new RangeError('Укажите дату и время входа');
       const direction = byId<HTMLSelectElement>('position-direction').value as 'long' | 'short';
       const plan = calculateEntryPlan({ deposit: depositBalance(), riskMode: byId<HTMLSelectElement>('position-risk-mode').value as 'percent' | 'amount',
         riskValue: numberValue('position-risk-value') ?? 0, direction, entryPrice, stopLoss, ...(takeProfit ? { takeProfit } : {}), spec,
@@ -323,7 +335,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
             position: { avgEntryPrice: entryPrice, direction },
             entryFeeSlice: allocateEntryFee(plan.entryFee, slice.closeLots, qty), brokerEntryFeeSlice, exchangeEntryFeeSlice,
             spec: { ticker: slice.ticker, ...executionSnapshot } });
-          return { ...slice, direction, entryPrice, instrumentSnapshot: { kind: spec.kind, lotSize: spec.lotSize,
+          return { ...slice, direction, entryPrice, positionOpenedAtTime: openedAtTime, instrumentSnapshot: { kind: spec.kind, lotSize: spec.lotSize,
             tickSize: spec.tickSize, tickValue: spec.tickValue, fee: { ...spec.fee } },
             closingInstrumentSnapshot: recalculated.closingInstrumentSnapshot,
             positionInitialLots: qty, positionInitialEntryFee: plan.entryFee,
@@ -335,7 +347,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
         });
         const updatedAggregate = aggregateClosedSlices(updatedJournal.filter(slice => slice.positionId === existing.id));
         const openLots = qty - updatedAggregate.closeLots;
-        const updated: PositionRecord = { ...existing, direction, initialLots: qty, openLots, avgEntryPrice: entryPrice,
+        const updated: PositionRecord = { ...existing, direction, initialLots: qty, openLots, avgEntryPrice: entryPrice, openedAtTime,
           initialEntryFee: plan.entryFee, initialBrokerEntryFee: plan.brokerEntryFee, initialExchangeEntryFee: plan.exchangeEntryFee,
           remainingEntryFee: remainingEntryFee(plan.entryFee, updatedAggregate.entryFeeSlice),
           remainingBrokerEntryFee: remainingEntryFee(plan.brokerEntryFee, updatedAggregate.brokerEntryFee ?? plan.brokerEntryFee),
@@ -358,7 +370,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       }
       if (!currentInstrument) throw new Error('Тикер графика не выбран');
       const record = openPositionRecord({ id: crypto.randomUUID(), ticker: spec.ticker, direction, lots: qty, entryPrice,
-        entryFee: plan.entryFee, openedAtTime: Date.now() / 1000, spec, autoFollow, followOffsetBars,
+        entryFee: plan.entryFee, openedAtTime, spec, autoFollow, followOffsetBars,
         stopLossPrice: stopLoss, takeProfitPrice: takeProfit, entryRiskRub: plan.riskRub,
         brokerEntryFee: plan.brokerEntryFee, exchangeEntryFee: plan.exchangeEntryFee });
       const nextPosition: PositionRecord = { ...record, initialEntryFee: plan.entryFee, initialBrokerEntryFee: plan.brokerEntryFee,
@@ -446,6 +458,12 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       if (state.positions.some(item => item.id === action.positionId && item.ticker !== action.ticker)) throw new Error('ID позиции уже занят другим тикером');
       const pv = pointValue(action.spec), fees = sideFeeBreakdown(action.lots, action.entryPrice, action.spec.fee, pv);
       const slices = state.journal.filter(slice => slice.positionId === action.positionId);
+      if (action.coordinateEdit && slices.some(slice => action.openedAtTime > slice.closedAtTime)) {
+        throw new RangeError('Время входа не может быть позже уже зарегистрированного закрытия.');
+      }
+      const priorPosition = existing;
+      const priorSlices = slices;
+      const priorInstrumentSpec = state.settings.instrumentSpecs[action.ticker];
       const closedLots = aggregateClosedSlices(slices).closeLots;
       if (closedLots > action.lots) throw new RangeError('Новый объём меньше уже закрытого количества');
       const entrySnapshot = { kind: action.spec.kind, lotSize: action.spec.lotSize, tickSize: action.spec.tickSize,
@@ -459,7 +477,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
           brokerEntryFeeSlice: allocateEntryFee(fees.brokerFee, slice.closeLots, action.lots),
           exchangeEntryFeeSlice: allocateEntryFee(fees.exchangeFee, slice.closeLots, action.lots),
           spec: { ticker: action.ticker, ...closingSnapshot } });
-        return { ...slice, direction: action.direction, entryPrice: action.entryPrice, instrumentSnapshot: entrySnapshot,
+        return { ...slice, direction: action.direction, entryPrice: action.entryPrice, positionOpenedAtTime: action.openedAtTime, instrumentSnapshot: entrySnapshot,
           closingInstrumentSnapshot: slice.closingInstrumentSnapshot ?? closingSnapshot,
           positionInitialLots: action.lots, positionInitialEntryFee: fees.total,
           positionInitialBrokerEntryFee: fees.brokerFee, positionInitialExchangeEntryFee: fees.exchangeFee,
@@ -471,9 +489,15 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const aggregate = aggregateClosedSlices(journal.filter(slice => slice.positionId === action.positionId));
       const expectedRemainingEntryFee = remainingEntryFee(fees.total, aggregate.entryFeeSlice);
       const feeTolerance = Math.max(1e-8, Math.abs(expectedRemainingEntryFee) * 1e-10);
-      if (Math.abs(action.entryFeeAllocated - expectedRemainingEntryFee) > feeTolerance) {
+      if (!action.coordinateEdit && Math.abs(action.entryFeeAllocated - expectedRemainingEntryFee) > feeTolerance) {
         throw new RangeError(`Комиссия входа для остатка (${action.entryFeeAllocated.toFixed(2)} ₽) не совпадает с расчётом (${expectedRemainingEntryFee.toFixed(2)} ₽). Проверьте количество и комиссии.`);
       }
+      const riskPlan = existing?.stopLossPrice !== undefined
+        ? calculateEntryPlan({ deposit: depositBalance(), riskMode: state.settings.riskMode, riskValue: state.settings.riskValue,
+            direction: action.direction, entryPrice: action.entryPrice, stopLoss: existing.stopLossPrice,
+            ...(existing.takeProfitPrice === undefined ? {} : { takeProfit: existing.takeProfitPrice }), spec: action.spec,
+            includeCommissionInRisk: state.settings.includeCommissionInRisk, manualLots: action.lots })
+        : undefined;
       const updated = existing
         ? { ...existing, direction: action.direction, initialLots: action.lots, openLots: action.lots - aggregate.closeLots,
           avgEntryPrice: action.entryPrice, openedAtTime: action.openedAtTime, initialEntryFee: fees.total,
@@ -482,6 +506,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
           initialExchangeEntryFee: fees.exchangeFee,
           remainingExchangeEntryFee: remainingEntryFee(fees.exchangeFee, aggregate.exchangeEntryFee ?? 0),
           realizedPnL: aggregate.netPnL, realizedFees: aggregate.entryFeeSlice + aggregate.exitFee,
+          entryRiskRub: riskPlan?.riskRub,
           status: action.lots - aggregate.closeLots ? 'open' as const : 'closed' as const,
           instrumentSnapshot: entrySnapshot, drawingId: action.drawingId, badgeAnchor: action.badgeAnchor,
           autoFollow: action.autoFollow, followOffsetBars: action.followOffsetBars,
@@ -497,6 +522,20 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const synced = await syncProjection(action.ticker);
       const statusSaved = updateProjectionStatus(action.ticker, synced);
       if (!synced || !statusSaved) {
+        if (action.coordinateEdit && priorPosition) {
+          const restoredPositions = state.positions.map(item => item.id === priorPosition.id ? priorPosition : item);
+          const restoredJournal = [...state.journal.filter(item => item.positionId !== action.positionId), ...priorSlices];
+          const instrumentSpecs = { ...state.settings.instrumentSpecs };
+          if (priorInstrumentSpec) instrumentSpecs[action.ticker] = priorInstrumentSpec;
+          else delete instrumentSpecs[action.ticker];
+          const restored = persist({ ...state, settings: { ...state.settings, instrumentSpecs },
+            positions: restoredPositions, journal: restoredJournal });
+          const restoredProjection = restored && await syncProjection(action.ticker);
+          if (restoredProjection) updateProjectionStatus(action.ticker, true);
+          announce(restoredProjection ? 'Финансовое или графическое сохранение не завершено; исходные координаты восстановлены.'
+            : 'Изменение входа отменено финансово; проекция требует восстановления.', true);
+          return 'not_saved';
+        }
         announce('Позиция сохранена финансово; линия ожидает синхронизации.', true);
         return 'saved_pending_projection';
       }
@@ -553,6 +592,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
     fillSpec(instrument, specFromPosition(position));
     byId<HTMLSelectElement>('position-direction').value = position.direction;
     byId<HTMLInputElement>('position-entry-price').value = String(position.avgEntryPrice);
+    openedAtInput.value = localDateTimeValue(position.openedAtTime);
     byId<HTMLInputElement>('position-stop-loss').value = position.stopLossPrice === undefined ? '' : String(position.stopLossPrice);
     byId<HTMLInputElement>('position-take-profit').value = position.takeProfitPrice === undefined ? '' : String(position.takeProfitPrice);
     byId<HTMLInputElement>('position-qty').value = String(position.initialLots);

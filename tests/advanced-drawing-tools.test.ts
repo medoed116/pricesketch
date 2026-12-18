@@ -25,10 +25,10 @@ projection.setTicker('IRUS.P');
 const transform = projection.transform()!;
 const point = (index: number, price: number) => ({ time: bars[index].time, price });
 
-test('Линия с данными показывает шаг цены, свечи без выходных, календарную длительность и угол', () => {
+test('Линия с данными показывает изменение цены без блока свечей, длительности и угла', () => {
   const drawing = createDrawing('info-line', [point(0, 80), point(2, 90)]);
   const shape = projectShape(drawing, transform)!;
-  expect(shape.overlay?.labels.map(label => label.text)).toEqual(['Δ +10 · +12,5 % · +20 тиков', '2 свеч. · 3 д · +11,31°']);
+  expect(shape.overlay?.labels.map(label => label.text)).toEqual(['Δ +10 · +12,5 % · +20 тиков']);
   const target = pickShape([drawing], drawing.id, shape.anchors[1], transform)!;
   const moved = translateDrawing(target, transform, 25, -5);
   expect(moved.points).toEqual([point(0, 80), point(3, 95)]);

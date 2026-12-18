@@ -1,5 +1,6 @@
 import { TickMarkType } from 'lightweight-charts';
 import type { Time } from 'lightweight-charts';
+import { ZonedClock } from '../trading-intelligence/time/zoned-clock';
 export const displayTimezoneKey='pricesketch.chart.display-timezone.v1';
 const cities=['Богота','Ла-Пас','Буэнос-Айрес','Фернанду-ди-Норонья','Прая','Рейкьявик','Лагос','Йоханнесбург','Москва','Дубай','Ташкент'];
 const offsetName=(n:number)=>'UTC'+(n===0?'':n>0?'+'+n:'−'+Math.abs(n));
@@ -32,5 +33,26 @@ const listeners=new Set<()=>void>();
 export const displayTimezone=()=>selected;
 export const displayTimezoneTag=()=>formatter.tag;
 export const formatDisplayTime=(seconds:number)=>formatter.stamp(seconds);
+export function displayDateTimeLocal(seconds:number,secondsVisible=true,timezoneId=selected):string{
+ const zone=displayTimezones.find(item=>item.id===validDisplayTimezone(timezoneId))!;
+ const instant=new Date(seconds*1000),date=zone.dynamic?instant:new Date(instant.getTime()+zone.offset*3600000);
+ const parts=new Intl.DateTimeFormat('en-CA-u-ca-gregory-nu-latn',{timeZone:zone.dynamic?zone.zone:'UTC',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',...(secondsVisible?{second:'2-digit'}:{}),hourCycle:'h23'}).formatToParts(date);
+ const value=(kind:string)=>parts.find(part=>part.type===kind)?.value??'';
+ return `${value('year')}-${value('month')}-${value('day')}T${value('hour')}:${value('minute')}${secondsVisible?':'+value('second'):''}`;
+}
+export function displayDateTimeToUnix(value:string,timezoneId=selected):number{
+ const match=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+ if(!match)throw new RangeError('Укажите дату и время в часовом поясе графика');
+ const [,year,month,day,hour,minute,second='00']=match;
+ const parts=[year,month,day,hour,minute,second].map(Number),[y,mo,d,h,mi,s]=parts;
+ const naive=Date.UTC(y,mo-1,d,h,mi,s)/1000;
+ const check=new Date(naive*1000);
+ if(!Number.isFinite(naive)||check.getUTCFullYear()!==y||check.getUTCMonth()+1!==mo||check.getUTCDate()!==d||h>23||mi>59||s>59)throw new RangeError('Некорректная дата и время');
+ const zone=displayTimezones.find(item=>item.id===validDisplayTimezone(timezoneId))!;
+ if(!zone.dynamic)return naive-zone.offset*3600;
+ const candidates=new ZonedClock(zone.zone).inspectBoundary(`${year}-${month}-${day}`,`${hour}:${minute}`).valid;
+ if(!candidates.length)throw new RangeError(`Это местное время не существует в часовом поясе ${zone.zone}`);
+ return candidates[0]!+s;
+}
 export function onDisplayTimezoneChange(listener:()=>void){listeners.add(listener);return ()=>listeners.delete(listener);}
 export function setDisplayTimezone(id:string){validDisplayTimezone(id);if(id===selected)return;const next=displayFormatters(id);localStorage.setItem(displayTimezoneKey,JSON.stringify({version:1,id}));selected=id;formatter=next;for(const listener of listeners)listener();}

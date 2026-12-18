@@ -95,6 +95,8 @@ def main() -> None:
             page.locator("#position-stop-loss").fill("990")
             page.locator("#position-take-profit").fill("1020")
             page.locator("#position-qty").fill("10")
+            requested_open_time = int(time.time()) - 3600
+            page.locator("#position-opened-at").fill(page.evaluate("time => new Date((time+3*3600)*1000).toISOString().slice(0,16)", requested_open_time))
             page.locator("#position-broker-pct").fill("0.01")
             page.locator("#position-exchange-fee").fill("2")
             page.locator("#position-submit").click()
@@ -102,6 +104,9 @@ def main() -> None:
             expect(card).to_be_visible(timeout=15_000)
             position_id = card.get_attribute("data-position-id")
             assert position_id
+            opened_record = page.evaluate("id => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data.find(p=>p.id===id)", position_id)
+            assert abs(opened_record["openedAtTime"] - requested_open_time) <= 60
+            result["checks"]["calculator_opens_position_at_user_selected_historical_time"] = True
             page.wait_for_function("""([id]) => {
               const value=JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data||[];
               return value.find(p=>p.id===id)?.drawingSyncStatus==='synced';
@@ -236,6 +241,7 @@ def main() -> None:
             before_reload = page.evaluate(async_storage, "GLDRUBF")
             page.reload(wait_until="domcontentloaded")
             page.wait_for_function("document.querySelector('#current-ticker')?.textContent === 'GLDRUBF'", timeout=30_000)
+            page.wait_for_function("document.querySelector('#market-price')?.textContent !== '—'", timeout=30_000)
             page.wait_for_function("""async () => {
               const req=indexedDB.open('replicatw.drawings',1);
               const doc=await new Promise(resolve=>{req.onsuccess=()=>{const g=req.result.transaction('by-ticker').objectStore('by-ticker').get('GLDRUBF');g.onsuccess=()=>resolve(g.result)}});
@@ -256,15 +262,34 @@ def main() -> None:
             page.locator("#drawing-edit-mode").click()
             chart_box = page.locator("#chart").bounding_box()
             assert chart_box
-            page.mouse.click(chart_box["x"] + chart_box["width"] * 0.485,
-                             chart_box["y"] + chart_box["height"] * 0.425)
-            page.locator("#drawing-menu").click()
+            selected_ordinary_line = False
+            for fraction in [0.485, *[0.35 + i * 0.018 for i in range(16)]]:
+                y_fraction = 0.45 - (fraction - 0.35) * (0.05 / 0.27)
+                page.mouse.click(chart_box["x"] + chart_box["width"] * fraction,
+                                 chart_box["y"] + chart_box["height"] * y_fraction)
+                if page.locator("#drawing-menu").is_disabled():
+                    continue
+                page.locator("#drawing-menu").click()
+                if page.locator("#position-close-action").is_hidden():
+                    selected_ordinary_line = True
+                    break
+                page.keyboard.press("Escape")
+            assert selected_ordinary_line, "could not select the ordinary data line"
             expect(page.locator("#data-line-options")).to_be_visible(timeout=10_000)
             page.locator("#drawing-position-lots").fill("10")
+            page.wait_for_timeout(150)
             page.locator("#drawing-position-entry-fee").fill("0")
+            page.wait_for_timeout(150)
             page.locator("#drawing-position-point-value").fill("1")
+            page.wait_for_timeout(150)
             page.locator("#drawing-position-broker-fee").fill("0")
             page.locator("#drawing-position-exchange-fee").fill("0")
+            page.locator("#market-refresh").evaluate("button => button.click()")
+            page.wait_for_function("document.querySelector('#market-refresh-status')?.textContent === ''", timeout=15_000)
+            assert [page.locator("#"+field).input_value() for field in ["drawing-position-lots", "drawing-position-entry-fee",
+                "drawing-position-point-value", "drawing-position-broker-fee", "drawing-position-exchange-fee"]] == ["10", "0", "1", "0", "0"]
+            assert page.evaluate("document.activeElement?.id") == "drawing-position-exchange-fee"
+            result["checks"]["ordinary_line_all_editor_drafts_survive_delayed_market_render"] = True
             page.locator("#drawing-position-entry-fee").fill("1")
             page.locator("#position-link-save").click()
             page.wait_for_timeout(200)
@@ -288,6 +313,32 @@ def main() -> None:
             result["checks"]["manual_data_line_promoted_in_place_without_duplicate_id"] = True
             result["checks"]["manual_entry_fee_mismatch_is_explicitly_rejected"] = True
 
+            # Drag the first actual handle on the live chart, then compare IndexedDB coordinates to finance.
+            page.locator("#drawing-settings-done").click()
+            drag_before = next(line for line in page.evaluate(async_storage, "GLDRUBF")["lines"] if line["id"] == manual_id)
+            drag_position_before = page.evaluate("""id => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(x=>x.drawingId===id)""", manual_id)
+            live_chart_box = page.locator("#chart").bounding_box()
+            assert live_chart_box
+            start_x = live_chart_box["x"] + live_chart_box["width"] * 0.35
+            start_y = live_chart_box["y"] + live_chart_box["height"] * 0.45
+            page.mouse.move(start_x, start_y)
+            page.mouse.down()
+            page.mouse.move(start_x + 12, start_y - 12, steps=6)
+            page.mouse.up()
+            page.wait_for_function("""([id,time,price]) => {
+              const p=JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data.find(x=>x.drawingId===id);
+              return p && (p.openedAtTime!==time || p.avgEntryPrice!==price);
+            }""", arg=[manual_id, drag_position_before["openedAtTime"], drag_position_before["avgEntryPrice"]], timeout=10_000)
+            drag_after = next(line for line in page.evaluate(async_storage, "GLDRUBF")["lines"] if line["id"] == manual_id)
+            drag_position_after = page.evaluate("""id => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(x=>x.drawingId===id)""", manual_id)
+            assert drag_after["points"][0] != drag_before["points"][0]
+            assert drag_position_after["openedAtTime"] == drag_after["points"][0]["time"]
+            assert drag_position_after["avgEntryPrice"] == drag_after["points"][0]["price"]
+            result["drag_edit"] = {"before": drag_before["points"][0], "after": drag_after["points"][0]}
+            result["checks"]["dragging_first_point_updates_finance_and_indexeddb"] = True
+            page.locator("#drawing-menu").click()
+            expect(page.locator("#data-line-options")).to_be_visible()
+
             page.locator("#drawing-position-direction").select_option("short")
             page.locator("#position-link-save").click()
             page.wait_for_function("""(id) => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data
@@ -295,6 +346,64 @@ def main() -> None:
             edited_state = page.evaluate("""(id) => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(p=>p.drawingId===id)""", manual_id)
             assert edited_state["initialLots"] == 10 and edited_state["openLots"] == 10
             result["checks"]["existing_line_properties_edit_direction_and_initial_lots"] = True
+
+            # Both close fields are a draft too; a market redraw must preserve values and focus.
+            page.locator("#drawing-position-close-lots").fill("2")
+            page.locator("#drawing-position-exit-price").fill(str(edited_state["avgEntryPrice"] + 10))
+            page.locator("#market-refresh").evaluate("button => button.click()")
+            page.wait_for_function("document.querySelector('#market-refresh-status')?.textContent === ''", timeout=15_000)
+            assert page.locator("#drawing-position-close-lots").input_value() == "2", {
+                "close_lots": page.locator("#drawing-position-close-lots").input_value(),
+                "close_max": page.locator("#drawing-position-close-lots").get_attribute("max"),
+                "exit_price": page.locator("#drawing-position-exit-price").input_value(),
+                "dialog_open": page.locator("#drawing-style").evaluate("dialog => dialog.open"),
+                "active": page.evaluate("document.activeElement?.id"), "menu_disabled": page.locator("#drawing-menu").is_disabled(),
+                "status": page.locator("#drawing-settings-status").text_content()}
+            assert page.locator("#drawing-position-exit-price").input_value() == str(edited_state["avgEntryPrice"] + 10)
+            assert page.evaluate("document.activeElement?.id") == "drawing-position-exit-price"
+            page.locator("#position-close-action").click()
+            page.wait_for_function("""(id) => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data
+              .find(p=>p.id===id)?.openLots===8""", arg=edited_state["id"], timeout=15_000)
+            assert page.locator("#drawing-position-close-lots").input_value() == "1"
+            assert page.locator("#drawing-position-close-lots").get_attribute("max") == "8"
+            result["checks"]["close_field_draft_survives_market_update_and_refreshes_residual"] = True
+
+            old_line = next(line for line in page.evaluate(async_storage, "GLDRUBF")["lines"] if line["id"] == manual_id)
+            target_open = int(old_line["points"][0]["time"]) - 7200
+            local_open = page.evaluate("time => new Date((time+3*3600)*1000).toISOString().slice(0,19)", target_open)
+            page.locator("#edit-coordinates").click()
+            page.locator("#coordinate-dialog input[type=datetime-local]").nth(0).fill(local_open)
+            new_entry_price = round(old_line["points"][0]["price"] + 5, 2)
+            page.locator("#coordinate-dialog input[type=number]").nth(0).fill(str(new_entry_price))
+            page.locator("#coordinate-dialog button.sheet-primary").click()
+            page.wait_for_function("""([id,time,price]) => {
+              const p=JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data.find(x=>x.id===id);
+              const j=JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')||'{}').data.filter(x=>x.positionId===id);
+              return p?.openedAtTime===time && p?.avgEntryPrice===price && j.length===1 &&
+                j[0].positionOpenedAtTime===time && j[0].entryPrice===price;
+            }""", arg=[edited_state["id"], target_open, new_entry_price], timeout=15_000)
+            changed_line = next(line for line in page.evaluate(async_storage, "GLDRUBF")["lines"] if line["id"] == manual_id)
+            assert changed_line["points"][0] == {"time": target_open, "price": new_entry_price}
+            assert changed_line["points"][1]["time"] == old_line["points"][1]["time"]
+            assert changed_line["points"][1]["price"] in (old_line["points"][1]["price"], round(old_line["points"][1]["price"], 2))
+            journal_entry = page.evaluate("""id => JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')).data.find(x=>x.positionId===id)""", edited_state["id"])
+            assert abs(journal_entry["netPnL"] - (journal_entry["grossPnL"] - journal_entry["entryFeeSlice"] - journal_entry["exitFee"])) < 1e-8
+            result["coordinate_edit"] = {"before": old_line["points"][0], "after": changed_line["points"][0],
+                "close_entry_time": journal_entry["positionOpenedAtTime"], "close_entry_price": journal_entry["entryPrice"],
+                "close_net_pnl": journal_entry["netPnL"]}
+            result["checks"]["first_coordinate_edit_updates_finance_close_fees_and_pnl"] = True
+
+            page.locator("#edit-coordinates").click()
+            close_time = journal_entry["closedAtTime"]
+            later_open = page.evaluate("time => new Date((time+3*3600)*1000).toISOString().slice(0,19)", close_time + 60)
+            page.locator("#coordinate-dialog input[type=datetime-local]").nth(0).fill(later_open)
+            page.locator("#coordinate-dialog button.sheet-primary").click()
+            expect(page.locator("#coordinate-dialog [role=status]")).to_contain_text("координаты не изменены", timeout=5_000)
+            assert page.locator("#coordinate-dialog").is_visible()
+            refused_line = next(line for line in page.evaluate(async_storage, "GLDRUBF")["lines"] if line["id"] == manual_id)
+            assert refused_line["points"][0] == changed_line["points"][0], {"expected": changed_line["points"], "actual": refused_line["points"]}
+            page.locator('#coordinate-dialog button[aria-label="Закрыть"]').click()
+            result["checks"]["late_entry_change_is_refused_without_partial_coordinate_write"] = True
 
             page.evaluate("""() => {
               window.__originalPositionPut = IDBObjectStore.prototype.put;
@@ -304,20 +413,20 @@ def main() -> None:
             page.locator("#drawing-position-exit-price").fill(str(edited_state["avgEntryPrice"] + 10))
             page.locator("#position-close-action").click()
             page.wait_for_function("""(id) => JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')||'{}').data
-              .filter(item=>item.positionId===id).length===1""", arg=edited_state["id"], timeout=15_000)
+              .filter(item=>item.positionId===id).length===2""", arg=edited_state["id"], timeout=15_000)
             failed_sync_state = page.evaluate("""(id) => ({
               position: JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(p=>p.id===id),
               journal: JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')).data.filter(item=>item.positionId===id)
             })""", edited_state["id"])
-            assert failed_sync_state["position"]["openLots"] == 6
+            assert failed_sync_state["position"]["openLots"] == 4
             assert failed_sync_state["position"]["drawingSyncStatus"] == "error"
-            assert len(failed_sync_state["journal"]) == 1
+            assert len(failed_sync_state["journal"]) == 2
             page.locator("#drawing-position-close-lots").fill("1")
             page.locator("#position-close-action").click()
             page.wait_for_timeout(300)
             still_one = page.evaluate("""(id) => JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')).data
               .filter(item=>item.positionId===id).length""", edited_state["id"])
-            assert still_one == 1, "a pending projection must not repeat a committed close"
+            assert still_one == 2, "a pending projection must not repeat a committed close"
             result["checks"]["idb_failure_commits_finance_once_and_blocks_retry_close"] = True
 
             page.reload(wait_until="domcontentloaded")

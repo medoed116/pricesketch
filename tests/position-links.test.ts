@@ -147,6 +147,8 @@ describe('position links and data-line badges', () => {
       formatPriceLabel: (value: number) => String(value), candleSpan: () => ({ count: 2, estimated: false }) } as unknown as Transform;
     const overlay = infoLine(line.points, [{ x: 20, y: 100 }, { x: 200, y: 120 }], transform, line);
     expect(overlay.labels.some(label => label.text.includes('10 %'))).toBe(true);
+    expect(overlay.labels.some(label => label.text.includes('контр./лот'))).toBe(true);
+    expect(overlay.labels.every(label => !/свеч\.|\d+ д ·|°/.test(label.text))).toBe(true);
     const highValueBase = activeLine('high', 1, 20000, 0);
     const highValue = { ...highValueBase, positionLink: { ...highValueBase.positionLink!, positionId: 'pv2', pointValue: 3,
       feeConfig: { brokerPct: 0, exchangeRubPerUnit: 0 } } };
