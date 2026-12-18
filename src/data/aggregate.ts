@@ -38,3 +38,26 @@ export function aggregateCandles(candles: readonly MoexCandle[], frame: Aggregat
   }
   return result;
 }
+
+/** Дополняет отсутствующие часовые интервалы OHLCV из наблюдавшихся минутных свечей. */
+export function supplementMissingHourlyCandles(
+  hourly: readonly MoexCandle[], minute: readonly MoexCandle[],
+): MoexCandle[] {
+  const observedMinutes = new Map<number, Set<number>>();
+  for (const candle of minute) {
+    const hour = candleStart(candle.time, '1h');
+    let minutes = observedMinutes.get(hour);
+    if (!minutes) observedMinutes.set(hour, minutes = new Set());
+    minutes.add(candle.time);
+  }
+
+  const native = new Set(hourly.map(candle => candle.time));
+  const derived = aggregateCandles(minute, '1h').filter(candle => {
+    if (native.has(candle.time)) return false;
+    const minutes = observedMinutes.get(candle.time);
+    if (!minutes || minutes.size < 45) return false;
+    const activeSegments = new Set([...minutes].map(time => Math.floor((time - candle.time) / 600)));
+    return activeSegments.size >= 5;
+  });
+  return [...hourly, ...derived].sort((a, b) => a.time - b.time);
+}

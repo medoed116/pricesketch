@@ -29,6 +29,7 @@ const modalMarkup = `
     <button type="button" data-position-tab="journal" aria-pressed="false">Журнал</button>
   </nav>
   <p class="position-status" id="position-status" role="status" aria-live="polite"></p>
+  <p class="position-status" id="position-market-status" role="status" aria-live="polite"></p>
   <div class="position-panels">
     <section data-position-panel="entry">
       <form id="position-entry-form" class="position-form">
@@ -108,6 +109,7 @@ function specFromPosition(position: PositionRecord): InstrumentSpec | undefined 
 export function installPositionManager(chart: ChartBridge): {
   setMarket(instrument: Instrument, quote: Quote): void;
   setPortfolioMarket(instrument: Instrument, quote: Quote, lastMinute?: number, marketClosed?: boolean, snapshotTime?: number): void;
+  setPortfolioMarketError(message?: string): void;
   clearPortfolioMarket(ticker: string): void;
   openTickers(): Instrument[];
   subscribeOpenTickers(listener: () => void): () => void;
@@ -145,6 +147,7 @@ export function installPositionManager(chart: ChartBridge): {
   viewport?.addEventListener('scroll', syncDialogViewport);
   syncDialogViewport();
   const status = byId<HTMLElement>('position-status');
+  const portfolioMarketStatus = byId<HTMLElement>('position-market-status');
   const openedAtInput = byId<HTMLInputElement>('position-opened-at');
   const openedAtTimezone = byId<HTMLElement>('position-timezone');
   const updateOpenedAtTimezone = () => { openedAtTimezone.textContent = `(${displayTimezoneTag()})`; };
@@ -1050,6 +1053,10 @@ export function installPositionManager(chart: ChartBridge): {
       const stale = lastMinute === undefined || Date.now() / 1000 - lastMinute > 20 * 60;
       quoteFreshness.set(instrument.ticker, !marketClosed && stale ? 'stale' : 'fresh');
       refreshLiveValues();
+    },
+    setPortfolioMarketError(message) {
+      portfolioMarketStatus.textContent = message ?? '';
+      portfolioMarketStatus.dataset.error = String(Boolean(message));
     },
     clearPortfolioMarket(ticker) {
       if (!portfolioInstruments().some(instrument => instrument.ticker === ticker)) {

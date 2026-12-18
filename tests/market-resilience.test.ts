@@ -5,10 +5,20 @@ import { join } from 'node:path';
 import { filterCandles } from '../scripts/candle-quality';
 import type { SkippedCandle } from '../scripts/candle-quality';
 import { preservePrevious } from '../scripts/market-fallback';
+import { combineCandles, firstChangedCandle } from '../src/data/market';
 import { getCandles } from '../src/data/moex';
 
 const time = Date.parse('2026-12-04T13:00:00+03:00') / 1000;
 const valid = { time, open: 100, high: 105, low: 95, close: 101, volume: 20 };
+
+test('Tail объединяется с историей по времени, свежая свеча заменяет старую без дубликата', () => {
+  const old = [valid, { ...valid, time: time + 60, close: 102 }];
+  const tail = [{ ...valid, time: time + 60, close: 104 }, { ...valid, time: time + 120, close: 105 }];
+  const combined = combineCandles(old, tail);
+  expect(combined.map(candle => candle.time)).toEqual([time, time + 60, time + 120]);
+  expect(combined[1].close).toBe(104);
+  expect(firstChangedCandle(old, combined, 1)).toBe(1);
+});
 
 test('Некорректные свечи пропускаются с причиной, валидные сохраняются', () => {
   const report: SkippedCandle[] = [];

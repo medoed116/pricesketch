@@ -30,7 +30,8 @@
     "first_coordinate_edit_updates_finance_close_fees_and_pnl": true,
     "late_entry_change_is_refused_without_partial_coordinate_write": true,
     "idb_failure_commits_finance_once_and_blocks_retry_close": true,
-    "indexeddb_recovery_after_restart_is_idempotent": true
+    "indexeddb_recovery_after_restart_is_idempotent": true,
+    "portfolio_quote_failure_does_not_replace_chart_status": true
   },
   "portfolio_quote_requests": [
     "CNYRUBF",

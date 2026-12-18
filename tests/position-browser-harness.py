@@ -43,7 +43,7 @@ def main() -> None:
                     "open": 1000.0 + index * 0.1, "high": 1001.0 + index * 0.1,
                     "low": 999.0 + index * 0.1, "close": 1000.0 + index * 0.1, "volume": 100}
                    for index in range(120)]
-        market_page = {"dataVersion": 3, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        market_page = {"dataVersion": 4, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                        "pages": 1, "lastMinute": candles[-1]["time"], "candles": candles}
         seed_script = r"""(() => {
           if (sessionStorage.getItem('position-harness-seeded')) return;
@@ -74,6 +74,7 @@ def main() -> None:
             browser = playwright.chromium.launch(headless=True, executable_path=chromium,
                 args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-crash-reporter", "--disable-breakpad", "--no-zygote"])
             quote_requests = []
+            fail_portfolio_quotes = {"enabled": False}
             context = browser.new_context(viewport={"width": 390, "height": 844})
             context.add_init_script(seed_script)
             page = context.new_page()
@@ -86,8 +87,11 @@ def main() -> None:
                 parts = route.request.url.split("/data/market/")[1].split("/")
                 ticker, frame = parts[0], parts[1]
                 quote_requests.append({"ticker":ticker,"frame":frame})
+                if fail_portfolio_quotes["enabled"] and frame == "1m":
+                    route.fulfill(status=503, content_type="application/json", body='{"error":"feed unavailable"}')
+                    return
                 quote_candle = {**candles[-1], "close": 1003.0 + len(ticker) + (0 if frame == '1m' else 50), "time": int(time.time() // 60 * 60)}
-                response = {"dataVersion": 3, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                response = {"dataVersion": 4, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                     "pages": 1, "lastMinute": quote_candle["time"], **({"minuteGridVersion": 2} if frame in {"5m", "15m", "30m"} else {}), "candles": [quote_candle]}
                 route.fulfill(status=200, content_type="application/json", body=json.dumps(response))
             page.route("**/data/market/*/*/tail.json", portfolio_quote)
@@ -606,6 +610,10 @@ def main() -> None:
             assert len({line["id"] for line in recovered_doc["lines"]}) == len(recovered_doc["lines"])
             assert len([line for line in recovered_doc["lines"] if line["id"] == manual_id]) == 1
             result["checks"]["indexeddb_recovery_after_restart_is_idempotent"] = True
+            fail_portfolio_quotes["enabled"] = True
+            page.wait_for_function("""() => document.querySelector('#position-market-status')?.textContent.includes('HTTP 503')""", timeout=15000)
+            assert page.locator('#market-status').text_content().strip() == ""
+            result["checks"]["portfolio_quote_failure_does_not_replace_chart_status"] = True
             browser.close()
     finally:
         server.terminate()

@@ -31,7 +31,7 @@ async function check() {
         const last = bars.at(-1);
         bars.push({ ...last, time:last.time+30 }, { ...last, time:last.time+90 });
       }
-      return route.fulfill({ json: { candles:bars, pages:1, dataVersion:3, minuteGridVersion:2,
+      return route.fulfill({ json: { candles:bars, pages:1, dataVersion:4, minuteGridVersion:2,
         updatedAt:new Date(1760000000000+revision*1000).toISOString() } });
     });
     await page.addInitScript(() => {

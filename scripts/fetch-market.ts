@@ -1,11 +1,12 @@
 import manifest from '../public/data/market/manifest.json';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { aggregateCandles } from '../src/data/aggregate';
+import { aggregateCandles, supplementMissingHourlyCandles } from '../src/data/aggregate';
 import { instruments, minuteFrames, minuteGridVersion, timeframes, usesMinuteGrid } from '../src/data/instruments';
 import type { Instrument, Timeframe } from '../src/data/instruments';
 import { getMoscowDate } from '../src/data/moscow-time';
 import { getMarketClosed } from '../src/data/moex';
 import type { MoexCandle } from '../src/data/moex';
+import { RepeatedCandlePageError } from '../src/data/moex';
 import { publishTape } from './market-trades';
 import { filterCandles } from './candle-quality';
 import type { SkippedCandle } from './candle-quality';
@@ -24,6 +25,7 @@ const diagnostic = await readFile('dist/data/diagnostic-report.json', 'utf8')
 const skipped: SkippedCandle[] = [...diagnostic.skipped];
 const stale: { ticker: string; lastSuccess: string; reason: string }[] = [];
 const incomplete: { ticker: string; intervals: string[]; reason: string; status: 'incomplete' | 'unavailable' | 'fatal' }[] = [];
+const recovered: { ticker: string; interval: string; sourceFailure?: string; candlesAdded: number }[] = [];
 type History = Partial<Record<Timeframe, MoexCandle[]>>;
 type BaseTimeframe = '1m' | '10m' | '1h' | 'D';
 
@@ -40,6 +42,12 @@ async function collect(instrument: Instrument): Promise<{ history: History; clos
       data[frame] = [...ordered.values()].sort((a, b) => a.time - b.time);
       console.log(`${instrument.ticker} ${frame}: ${ordered.size} свечей`);
     } catch (error) {
+      if (error instanceof RepeatedCandlePageError && error.partialCandles.length) {
+        data[frame] = error.partialCandles;
+        failures.push(`${frame}: ${error.message}`);
+        console.warn(`${instrument.ticker} ${frame}: сохранены ${error.partialCandles.length} свечей до повторной страницы`);
+        return;
+      }
       failures.push(`${frame}: ${error instanceof Error ? error.message : String(error)}`);
       console.warn(`${instrument.ticker} ${frame}: ${error}`);
     }
@@ -65,6 +73,15 @@ async function collect(instrument: Instrument): Promise<{ history: History; clos
 
   if (data['1m']) {
     for (const frame of minuteFrames) data[frame] = aggregateCandles(data['1m'], frame);
+    const before = data['1h'] ?? [];
+    const hourly = supplementMissingHourlyCandles(before, data['1m']);
+    const added = hourly.length - before.length;
+    data['1h'] = hourly;
+    const failureIndex = failures.findIndex(failure => failure.startsWith('1h:'));
+    const sourceFailure = failureIndex >= 0 ? failures.splice(failureIndex, 1)[0] : undefined;
+    if (added > 0 || sourceFailure) {
+      recovered.push({ ticker: instrument.ticker, interval: '1h', sourceFailure, candlesAdded: added });
+    }
   }
   if (data['1h']) {
     data['3h'] = aggregateCandles(data['1h'], '3h');
@@ -141,5 +158,6 @@ await Promise.all(Array.from({ length: Math.min(6, instruments.length) }, async 
   }
 }));
 await mkdir('dist/data', { recursive: true });
-await writeFile('dist/data/data-report.json', JSON.stringify({ builtAt: updatedAt, skipped, stale, incomplete, diagnosticStale: diagnostic.stale }, null, 2));
+await writeFile('dist/data/data-report.json', JSON.stringify({ builtAt: updatedAt, skipped, stale, incomplete, recovered,
+  diagnosticStale: diagnostic.stale }, null, 2));
 if (results.some(result => !result)) throw new Error('Для одного или нескольких тикеров нет доступных свечей. Сохраняем текущую публикацию.');

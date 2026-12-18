@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { aggregateCandles } from '../src/data/aggregate';
+import { aggregateCandles, supplementMissingHourlyCandles } from '../src/data/aggregate';
 import { minuteFrames } from '../src/data/instruments';
 
 const at = (clock: string, day = '02') => Date.parse(`2026-12-${day}T${clock}:00+03:00`) / 1000;
@@ -69,4 +69,16 @@ test('Минуты IRUS.P 19:33–19:35 входят в свечу 30m с нач
   expect(aggregateCandles(minutes, '30m')).toEqual([{
     time: at('19:30'), open: 2309.5, high: 2323, low: 2309.5, close: 2311.5, volume: 89371,
   }]);
+});
+
+test('Часовые пропуски дополняются только из минут с покрытием и сохраняют нативные свечи', () => {
+  const hour = at('10:00');
+  const minutes = Array.from({ length: 50 }, (_, index) => makeBar(hour + index * 60, index + 1, 1));
+  const native = makeBar(hour + 3600, 100, 9);
+  const result = supplementMissingHourlyCandles([native], minutes);
+  expect(result).toEqual([
+    { time: hour, open: 1, high: 52, low: 0, close: 51, volume: 50 },
+    native,
+  ]);
+  expect(supplementMissingHourlyCandles([], minutes.slice(0, 29))).toEqual([]);
 });
