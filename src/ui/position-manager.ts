@@ -13,6 +13,12 @@ import type { PositionPortfolioState, StorageLike, TradeJournalEntry } from '../
 import { reconcilePositionJournal } from '../storage/position-transactions';
 import type { PositionLineAction, PositionLineActionResult } from '../drawings/position-line-actions';
 import { displayDateTimeLocal, displayDateTimeToUnix, displayTimezoneTag, onDisplayTimezoneChange } from '../chart/display-time';
+import { exportPositionBackup, restoreRawPositionBackup } from '../storage/position-portfolio';
+import { exportDrawings, saveDrawings } from '../storage/drawings';
+import { emptyDocument } from '../drawings/model';
+import type { DrawingDocument } from '../drawings/model';
+import { planLocalPortfolioImport } from '../storage/local-portfolio-import';
+import type { LocalPortfolioImportPlan } from '../storage/local-portfolio-import';
 
 const modalMarkup = `
 <dialog id="position-manager" class="position-manager" aria-labelledby="position-manager-title">
@@ -57,6 +63,9 @@ const modalMarkup = `
     </section>
     <section data-position-panel="open" hidden>
       <div class="position-deposit"><label>Начальный депозит, ₽<input id="position-initial-deposit" type="number" min="0" step="any" inputmode="decimal" value="0"></label></div>
+      <button id="position-import-open" class="position-secondary" type="button">Импорт позиций</button>
+      <input id="position-import-file" type="file" accept="application/json,.json" hidden>
+      <section id="position-import-preview" class="position-card" hidden aria-live="polite"></section>
       <div id="position-account" class="position-account"></div>
       <label class="position-check position-average"><input id="position-average-line" type="checkbox"> Линия средней цены на графике</label>
       <div id="open-position-list" class="position-list"></div>
@@ -121,6 +130,8 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
   let activeTab: 'entry' | 'open' | 'journal' = 'entry';
   let suppressDrawingSync = false;
   let editingJournalId: string | undefined;
+  let importPlan: LocalPortfolioImportPlan | undefined;
+  let importExistingIds = new Set<string>();
   const dialog = byId<HTMLDialogElement>('position-manager');
   const status = byId<HTMLElement>('position-status');
   const openedAtInput = byId<HTMLInputElement>('position-opened-at');
@@ -158,6 +169,47 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       return false;
     } catch { return false; }
   }
+  async function applyLocalPortfolioImport(plan: LocalPortfolioImportPlan, replaceDeposit: boolean, applyDefaults: boolean): Promise<void> {
+    if (plan.errors.length) throw new Error('Импорт содержит ошибки валидации.');
+    const candidates = plan.trades.filter(trade => !importExistingIds.has(trade.id));
+    const beforeBuckets = exportPositionBackup(storage), beforeState = state;
+    const priorDocuments = await exportDrawings();
+    const tickers = [...new Set(candidates.map(trade => trade.ticker))];
+    const priorByTicker = new Map<string, DrawingDocument>(tickers.map(ticker => [ticker, priorDocuments[ticker] ?? emptyDocument]));
+    try {
+      for (const ticker of tickers) {
+        for (const trade of candidates.filter(item => item.ticker === ticker)) {
+          const result = await handlePositionLineAction({ kind: 'save', ticker, positionId: trade.id,
+            drawingId: `financial-position:${trade.id}`, direction: trade.direction, lots: trade.quantity,
+            entryPrice: trade.entryPrice, openedAtTime: trade.openedAtTime, entryFeeAllocated: trade.entryFee,
+            autoFollow: trade.autoFollow, followOffsetBars: trade.followOffsetBars,
+            badgeAnchor: state.settings.badgeAnchor, spec: trade.spec });
+          if (result !== 'saved') throw new Error(result === 'saved_pending_projection'
+            ? `Сделка ${trade.id}: линия не сохранилась в IndexedDB.`
+            : result === 'fee_mismatch' ? `Сделка ${trade.id}: комиссия отклонена финансовым ядром.`
+              : `Сделка ${trade.id}: финансовая операция не сохранена.`);
+        }
+        if (!await syncProjection(ticker)) throw new Error(`Не удалось сохранить линии ${ticker} в IndexedDB.`);
+      }
+      if (replaceDeposit || applyDefaults) {
+        const nextSettings = { ...state.settings,
+          ...(replaceDeposit && plan.deposit !== undefined ? { initialDeposit: plan.deposit } : {}),
+          ...(applyDefaults ? { autoFollow: plan.trades[0]?.autoFollow ?? state.settings.autoFollow,
+            followOffsetBars: plan.trades[0]?.followOffsetBars ?? state.settings.followOffsetBars } : {}) };
+        if (!persist({ ...state, settings: nextSettings })) throw new Error('Не удалось сохранить настройки.');
+      }
+      const importedTradeIds = [...new Set([...(state.settings.importedTradeIds ?? []), ...plan.trades.map(trade => trade.id)])];
+      if (!persist({ ...state, settings: { ...state.settings, importedTradeIds } })) throw new Error('Не удалось сохранить список импортированных ID.');
+    } catch (error) {
+      const storageRestored = restoreRawPositionBackup(beforeBuckets, storage);
+      state = beforeState; portfolioRevision++;
+      let drawingsRestored = true;
+      for (const ticker of tickers) drawingsRestored = await saveDrawings(ticker, priorByTicker.get(ticker)!) && drawingsRestored;
+      for (const ticker of tickers) void syncProjection(ticker);
+      if (!storageRestored || !drawingsRestored) throw new Error('Импорт остановлен; полный откат не удался. Проверьте LocalStorage и IndexedDB.');
+      throw error;
+    }
+  }
   function updateProjectionStatus(ticker: string, synced: boolean): boolean {
     const positions = state.positions.map(position => position.ticker === ticker && position.drawingVisibility !== 'hidden'
       ? { ...position, ...(synced ? { drawingId: position.drawingId ?? `financial-position:${position.id}` } : {}),
@@ -189,6 +241,65 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
   }
   byId<HTMLButtonElement>('positions-open').onclick = () => open('open');
   byId<HTMLButtonElement>('journal-open').onclick = () => open('journal');
+  const importFile = byId<HTMLInputElement>('position-import-file');
+  const importPreview = byId<HTMLElement>('position-import-preview');
+  byId<HTMLButtonElement>('position-import-open').onclick = () => importFile.click();
+  importFile.onchange = async () => {
+    const file = importFile.files?.[0];
+    if (!file) return;
+    importPlan = undefined;
+    importPreview.replaceChildren(); importPreview.hidden = false;
+    try {
+      if (file.size > 5_000_000) throw new Error('Файл превышает допустимый размер 5 МБ.');
+      const raw: unknown = JSON.parse(await file.text());
+      const plan = planLocalPortfolioImport(raw);
+      const ids = new Set([...state.positions.map(position => position.id), ...state.journal.map(slice => slice.positionId), ...(state.settings.importedTradeIds ?? [])]);
+      importExistingIds = ids;
+      const skipped = plan.trades.filter(trade => ids.has(trade.id)).length;
+      const uniqueTrades = plan.trades.filter(trade => !ids.has(trade.id));
+      importPlan = { ...plan, trades: uniqueTrades };
+      const heading = document.createElement('strong'); heading.textContent = 'Предварительный просмотр'; importPreview.append(heading);
+      const summary = document.createElement('p'); summary.textContent = `В файле ${plan.trades.length} сделок; новых ${uniqueTrades.length}; существующих ID пропущено ${skipped}.`; importPreview.append(summary);
+      const list = document.createElement('ul');
+      for (const trade of plan.trades) {
+        const item = document.createElement('li');
+        item.textContent = `${trade.id} · ${trade.ticker} · ${trade.direction} · ${trade.quantity} × ${priceText(trade.entryPrice)} · ${trade.openedAtUnknown ? 'ДАТА ТРЕБУЕТ УТОЧНЕНИЯ' : displayDateTimeLocal(trade.openedAtTime)} · комиссия входа ${money(trade.entryFee)}`;
+        list.append(item);
+      }
+      importPreview.append(list);
+      for (const message of [...plan.errors, ...plan.warnings]) {
+        const note = document.createElement('p'); note.textContent = message; note.dataset.error = String(plan.errors.includes(message)); importPreview.append(note);
+      }
+      if (plan.errors.length) { importPlan = undefined; throw new Error('Исправьте ошибки файла и выберите его повторно.'); }
+      const controls = document.createElement('div'); controls.className = 'position-actions';
+      const useDeposit = document.createElement('label'); useDeposit.className = 'position-check';
+      const depositCheckbox = document.createElement('input'); depositCheckbox.type = 'checkbox'; depositCheckbox.checked = false;
+      const depositLabel = document.createElement('span'); depositLabel.textContent = `Заменить начальный депозит${plan.deposit === undefined ? ' (в файле не задан)' : ` на ${money(plan.deposit)}`}`;
+      useDeposit.append(depositCheckbox, depositLabel);
+      const useFollow = document.createElement('label'); useFollow.className = 'position-check';
+      const followCheckbox = document.createElement('input'); followCheckbox.type = 'checkbox'; followCheckbox.checked = false;
+      const followLabel = document.createElement('span'); followLabel.textContent = 'Применить defaults автоследования ко всему приложению';
+      useFollow.append(followCheckbox, followLabel);
+      const apply = document.createElement('button'); apply.type = 'button'; apply.className = 'position-primary'; apply.textContent = 'Подтвердить импорт';
+      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'position-secondary'; cancel.textContent = 'Отмена';
+      controls.append(useDeposit, useFollow, apply, cancel); importPreview.append(controls);
+      cancel.onclick = () => { importPlan = undefined; importPreview.hidden = true; importPreview.replaceChildren(); importFile.value = ''; };
+      apply.onclick = async () => {
+        apply.disabled = true;
+        try {
+          await applyLocalPortfolioImport(importPlan!, depositCheckbox.checked, followCheckbox.checked);
+          importPlan = undefined; importPreview.hidden = true; importPreview.replaceChildren(); importFile.value = '';
+          resetEntryForm(); render(); setTab('open'); announce('Импорт завершён. Существующие ID не изменялись.');
+          if (dialog.open) dialog.close();
+        } catch (error) { announce(error instanceof Error ? error.message : 'Импорт не сохранён.', true); }
+        finally { apply.disabled = false; }
+      };
+    } catch (error) {
+      importPlan = undefined;
+      const message = document.createElement('p'); message.textContent = error instanceof Error ? error.message : 'Не удалось прочитать JSON.';
+      importPreview.append(message);
+    } finally { importFile.value = ''; }
+  };
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-position-tab]')) {
     button.onclick = () => setTab(button.dataset.positionTab as 'entry' | 'open' | 'journal');
   }
@@ -272,6 +383,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
 
   function resetEntryForm(): void {
     editingPositionId = undefined;
+    entryPriceEdited = false;
     byId<HTMLFormElement>('position-entry-form').reset();
     byId<HTMLInputElement>('position-include-fees').checked = state.settings.includeCommissionInRisk;
     byId<HTMLSelectElement>('position-risk-mode').value = state.settings.riskMode;
@@ -571,7 +683,9 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const slices = state.journal.filter(slice => slice.positionId === position.id);
       let rollback = false;
       if (slices.length) rollback = window.confirm(`У позиции ${position.ticker} есть ${slices.length} записей закрытия.\n\nОК — удалить их из журнала и отменить их влияние на депозит.\nОтмена — удалить позицию, оставить закрытия как историю.`);
-      const next = { ...state, positions: state.positions.filter(item => item.id !== position.id),
+      const importedTradeIds = state.settings.importedTradeIds ?? [];
+      const next = { ...state, settings: { ...state.settings, importedTradeIds: importedTradeIds.includes(position.id) ? importedTradeIds : [...importedTradeIds, position.id] },
+        positions: state.positions.filter(item => item.id !== position.id),
         journal: rollback ? state.journal.filter(slice => slice.positionId !== position.id) : state.journal };
       if (!persist(next)) return 'not_saved';
       const synced = await syncProjection(position.ticker);
@@ -796,7 +910,9 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const item = document.createElement('article'); item.className = 'position-card'; item.dataset.positionId = position.id;
       const head = document.createElement('header'); const title = document.createElement('strong');
       title.textContent = `${position.ticker} · ${position.direction === 'long' ? 'Long' : 'Short'} · ${position.openLots} из ${position.initialLots} лот${position.status === 'closed' || position.openLots === 0 ? ' · закрыта' : ''}`;
-      const entry = document.createElement('small'); entry.textContent = `Вход ${priceText(position.avgEntryPrice)} · ${new Date(position.openedAtTime * 1000).toLocaleString('ru-RU')}`;
+      const openedAtLabel = position.openedAtTime === 0 ? 'Дата/время входа требуют уточнения'
+        : new Date(position.openedAtTime * 1000).toLocaleString('ru-RU');
+      const entry = document.createElement('small'); entry.textContent = `Вход ${priceText(position.avgEntryPrice)} · ${openedAtLabel}`;
       head.append(title, entry); item.append(head);
       const valuation = portfolio.positions.find(value => value.positionId === position.id)?.valuation;
       const currentPrice = portfolio.positions.find(value => value.positionId === position.id)?.quote?.price;

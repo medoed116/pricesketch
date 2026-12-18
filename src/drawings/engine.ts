@@ -33,6 +33,7 @@ type Ticker = Instrument['ticker'];
 interface Workspace {
   ticker: Ticker;
   ready: boolean;
+  readyPromise: Promise<void>;
   document: DrawingDocument;
   saveFailed?: boolean;
   savePending?: boolean;
@@ -421,13 +422,21 @@ export function mountDrawingEngine(
   function load(ticker: Ticker): Workspace {
     const cached = workspaces.get(ticker);
     if (cached) return cached;
-    const state: Workspace = { ticker, ready: false, document: emptyDocument, revision: 0, portfolioRevision: 0 };
+    let markReady!: () => void;
+    const state: Workspace = { ticker, ready: false, readyPromise: new Promise(resolve => { markReady = resolve; }),
+      document: emptyDocument, revision: 0, portfolioRevision: 0 };
     workspaces.set(ticker, state);
     void readDrawings(ticker).then(document => {
       state.document = document ?? emptyDocument;
       state.ready = true;
+      markReady();
       alerts.update(ticker, state.document.lines);
       publishPositionDrawings(state);
+      if (state === workspace) render();
+    }).catch(() => {
+      state.document = emptyDocument;
+      state.ready = true;
+      markReady();
       if (state === workspace) render();
     });
     return state;
@@ -488,7 +497,9 @@ export function mountDrawingEngine(
     },
     async syncPositionProjection(ticker: string, positions: readonly PositionRecord[], journal: readonly TradeJournalEntry[], portfolioRevision = 0): Promise<boolean> {
       const state = workspaces.get(ticker as Ticker);
-      if (!state?.ready) return false;
+      if (!state) return false;
+      if (!state.ready) await state.readyPromise;
+      if (!state.ready) return false;
       if (portfolioRevision < state.portfolioRevision) return true;
       state.portfolioRevision = portfolioRevision;
       return documentWrites.run(state.ticker, async () => {

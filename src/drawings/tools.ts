@@ -134,12 +134,14 @@ export function installDrawingTools(actions: Actions) {
   let selectedDrawing: Drawing | undefined;
   let positionDraftFor: string | undefined;
   let positionDraftDirty = false;
+  let positionDraftRevision = 0;
   const positionDraftIdentity = (line: Drawing) => line.type === 'info-line' && line.positionLink?.projectionOwner === 'portfolio'
     ? `position:${line.positionLink.positionId}` : `drawing:${line.id}`;
   const positionDraftFields = [positionDirection, positionLots, positionEntryFee, positionPointValue,
     positionBrokerFee, positionExchangeFee, positionAutoFollow, positionOffset, positionCloseLots, positionExitPrice];
   for (const field of positionDraftFields) field.addEventListener(field instanceof HTMLInputElement && field.type === 'checkbox' ? 'change' : 'input', () => {
     positionDraftDirty = true;
+    positionDraftRevision++;
   });
   const note = get<HTMLDialogElement>('drawing-note');
   const form = get<HTMLFormElement>('drawing-note-form');
@@ -180,12 +182,12 @@ export function installDrawingTools(actions: Actions) {
       return;
     }
     const button = get<HTMLButtonElement>('position-link-save'); button.disabled = true;
+    const submittedRevision = positionDraftRevision;
     try {
       const result = await actions.positionLink(value);
       settingsStatus.textContent = lineActionMessage(result, 'Позиция сохранена и связана с линией');
-      if (result === 'saved') {
+      if (result === 'saved' && positionDraftRevision === submittedRevision) {
         positionDraftDirty = false; positionDraftFor = undefined;
-        if (selectedDrawing) renderPositionFields(selectedDrawing);
       }
     }
     finally { button.disabled = false; }
@@ -197,12 +199,14 @@ export function installDrawingTools(actions: Actions) {
       return;
     }
     const button = get<HTMLButtonElement>('position-close-action'); button.disabled = true;
+    const submittedRevision = positionDraftRevision;
     try {
       const result = await actions.partialClose(lots, price);
       settingsStatus.textContent = lineActionMessage(result, 'Закрытие записано в журнал');
-      if (result === 'saved') {
+      if (result === 'saved' && positionDraftRevision === submittedRevision) {
         positionDraftDirty = false; positionDraftFor = undefined;
-        if (selectedDrawing) renderPositionFields(selectedDrawing);
+        const remaining = Number(positionCloseLots.max);
+        positionCloseLots.value = remaining > 0 ? String(Math.min(1, remaining)) : '';
       }
     }
     finally { button.disabled = false; }
@@ -211,6 +215,7 @@ export function installDrawingTools(actions: Actions) {
     void actions.positionLink().then(result => { settingsStatus.textContent = lineActionMessage(result, 'Связь обновлена'); });
   });
   activate(get('position-form-cancel'), () => {
+    positionDraftRevision++;
     positionDraftDirty = false;
     positionDraftFor = undefined;
     if (selectedDrawing) renderPositionFields(selectedDrawing);
@@ -221,8 +226,10 @@ export function installDrawingTools(actions: Actions) {
   }
 
   function renderPositionFields(line: Drawing): void {
-    if (dialog.open && positionDraftDirty) return;
     const position = line.type === 'info-line' ? line.positionLink : undefined;
+    // Keep the permitted close quantity current even while preserving the user's draft.
+    positionCloseLots.max = String(position?.lots ?? 0);
+    if (dialog.open && positionDraftDirty) return;
     const identity = positionDraftIdentity(line);
     if (positionDraftFor !== identity || !positionDraftDirty) {
       positionDraftFor = identity;
@@ -234,7 +241,6 @@ export function installDrawingTools(actions: Actions) {
       positionExchangeFee.value = String(position?.feeConfig?.exchangeRubPerUnit ?? 0);
       positionAutoFollow.checked = !!position?.autoFollow;
       positionOffset.value = String(position?.followOffsetBars ?? 0);
-      positionCloseLots.max = String(position?.lots ?? 0);
       positionCloseLots.value = position?.lots ? String(Math.min(1, position.lots)) : '';
       positionExitPrice.value = String(line.type === 'info-line' ? line.points[1]?.price ?? '' : '');
     }

@@ -19,6 +19,7 @@ export interface PositionSettings {
   showAverageEntryLine: boolean;
   instrumentSpecs: Record<string, InstrumentSpec>;
   latestPrices: Record<string, { price: number; time: number }>;
+  importedTradeIds?: string[];
 }
 
 export type TradeJournalEntry = ClosedSliceRecord & { drawingId?: string };
@@ -125,7 +126,9 @@ function validSettings(value: unknown): value is PositionSettings {
     || !finite(value.riskValue, 0) || typeof value.includeCommissionInRisk !== 'boolean'
     || !['left', 'center', 'right'].includes(String(value.badgeAnchor)) || typeof value.autoFollow !== 'boolean'
     || !integer(value.followOffsetBars) || value.followOffsetBars < 0
-    || typeof value.showAverageEntryLine !== 'boolean' || !object(value.instrumentSpecs) || !object(value.latestPrices)) return false;
+    || typeof value.showAverageEntryLine !== 'boolean' || !object(value.instrumentSpecs) || !object(value.latestPrices)
+    || (value.importedTradeIds !== undefined && (!Array.isArray(value.importedTradeIds)
+      || !value.importedTradeIds.every(id => typeof id === 'string' && id.length > 0)))) return false;
   for (const [ticker, spec] of Object.entries(value.instrumentSpecs)) {
     if (!ticker || !instrumentSpec(spec) || spec.ticker !== ticker) return false;
     try { pointValue(spec); } catch { return false; }
