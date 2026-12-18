@@ -257,6 +257,25 @@ export function mountDrawingEngine(
     const original = workspace?.document.lines.find(value => value.id === line.id);
     if (!original) add(line);
     else if (original !== line) {
+      if (original.type === 'info-line' && line.type === 'info-line'
+        && original.positionLink?.projectionOwner === 'portfolio'
+        && (original.points[0]!.time !== line.points[0]!.time || original.points[0]!.price !== line.points[0]!.price)) {
+        const state = workspace!, link = original.positionLink!, transform = projection.transform();
+        if (!transform) return;
+        replace({ ...line, points: [original.points[0]!, line.points[1]!] });
+        const instrument = instruments.find(item => item.ticker === state.ticker);
+        const spec = instrumentSpecFromPointValue({ ticker: state.ticker,
+          kind: link.instrumentKind ?? (instrument?.type === 'share' ? 'stock' : 'futures'),
+          pointValue: link.pointValue ?? transform.pointValue ?? 1, lotSize: link.lotSize ?? instrument?.lotSize ?? 1,
+          tickSize: link.tickSize ?? transform.tickSize ?? 1,
+          fee: link.feeConfig ?? { brokerPct: 0, exchangeRubPerUnit: 0 } });
+        void positionLineActions.dispatch({ kind: 'save', ticker: state.ticker, drawingId: line.id,
+          positionId: link.positionId, direction: link.direction, lots: link.initialLots ?? link.lots,
+          entryPrice: line.points[0]!.price, openedAtTime: line.points[0]!.time,
+          entryFeeAllocated: link.entryFeeAllocated, autoFollow: link.autoFollow ?? false,
+          followOffsetBars: link.followOffsetBars ?? 0, badgeAnchor: line.badgeAnchor ?? 'right', spec, coordinateEdit: true });
+        return;
+      }
       const updated = handle === 1 && line.type === 'info-line' && line.positionLink?.role === 'active'
         ? { ...line, positionLink: { ...line.positionLink, autoFollow: false } } : line;
       replace(updated.alert && original.points !== updated.points

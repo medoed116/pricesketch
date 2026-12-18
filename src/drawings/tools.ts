@@ -132,6 +132,13 @@ export function installDrawingTools(actions: Actions) {
       : result === 'fee_mismatch' ? 'Комиссия остатка не совпадает с расчётом; проверьте объём и настройки комиссии.'
         : 'Финансовую запись не удалось сохранить.';
   let selectedDrawing: Drawing | undefined;
+  let positionDraftFor: string | undefined;
+  let positionDraftDirty = false;
+  const positionDraftFields = [positionDirection, positionLots, positionEntryFee, positionPointValue,
+    positionBrokerFee, positionExchangeFee, positionAutoFollow, positionOffset];
+  for (const field of positionDraftFields) field.addEventListener(field instanceof HTMLInputElement && field.type === 'checkbox' ? 'change' : 'input', () => {
+    positionDraftDirty = true;
+  });
   const note = get<HTMLDialogElement>('drawing-note');
   const form = get<HTMLFormElement>('drawing-note-form');
   const textarea = get<HTMLTextAreaElement>('drawing-note-text');
@@ -171,7 +178,11 @@ export function installDrawingTools(actions: Actions) {
       return;
     }
     const button = get<HTMLButtonElement>('position-link-save'); button.disabled = true;
-    try { settingsStatus.textContent = lineActionMessage(await actions.positionLink(value), 'Позиция сохранена и связана с линией'); }
+    try {
+      const result = await actions.positionLink(value);
+      settingsStatus.textContent = lineActionMessage(result, 'Позиция сохранена и связана с линией');
+      if (result === 'saved' || result === 'saved_pending_projection') positionDraftDirty = false;
+    }
     finally { button.disabled = false; }
   });
   activate(get('position-close-action'), async () => {
@@ -187,9 +198,32 @@ export function installDrawingTools(actions: Actions) {
   activate(get('position-link-remove'), () => {
     void actions.positionLink().then(result => { settingsStatus.textContent = lineActionMessage(result, 'Связь обновлена'); });
   });
+  activate(get('position-form-cancel'), () => {
+    positionDraftDirty = false;
+    positionDraftFor = undefined;
+    if (selectedDrawing) renderPositionFields(selectedDrawing);
+  });
   averageEntryLine.addEventListener('change', () => actions.showAverageEntryLine(averageEntryLine.checked));
   for (const id of ['edit-coordinates', 'place-coordinates']) {
     activate(get(id), () => actions.coordinates(coordinates));
+  }
+
+  function renderPositionFields(line: Drawing): void {
+    const position = line.type === 'info-line' ? line.positionLink : undefined;
+    if (positionDraftFor !== line.id || !positionDraftDirty) {
+      positionDraftFor = line.id;
+      positionDirection.value = position?.direction ?? 'long';
+      positionLots.value = String(position?.initialLots ?? position?.lots ?? '');
+      positionEntryFee.value = String(position?.entryFeeAllocated ?? 0);
+      positionPointValue.value = String(position?.pointValue ?? '');
+      positionBrokerFee.value = String(position?.feeConfig?.brokerPct ?? 0);
+      positionExchangeFee.value = String(position?.feeConfig?.exchangeRubPerUnit ?? 0);
+      positionAutoFollow.checked = !!position?.autoFollow;
+      positionOffset.value = String(position?.followOffsetBars ?? 0);
+      positionCloseLots.max = String(position?.lots ?? 0);
+      positionCloseLots.value = position?.lots ? String(Math.min(1, position.lots)) : '';
+      positionExitPrice.value = String(line.type === 'info-line' ? line.points[1]?.price ?? '' : '');
+    }
   }
   activate(get('finish-path'), actions.finishPath);
 
@@ -306,19 +340,9 @@ export function installDrawingTools(actions: Actions) {
       if (state.saveFailed) settingsStatus.textContent = 'Изменения применены, но не сохранены в браузере';
       fibonacci.hidden = !isFibonacci(line);
       dataLineOptions.hidden = line.type !== 'info-line';
-      const position = line.type === 'info-line' ? line.positionLink : undefined;
       badgeAnchor.value = line.type === 'info-line' ? line.badgeAnchor ?? 'right' : 'right';
-      positionDirection.value = position?.direction ?? 'long';
-      positionLots.value = String(position?.initialLots ?? position?.lots ?? '');
-      positionEntryFee.value = String(position?.entryFeeAllocated ?? 0);
-      positionPointValue.value = String(position?.pointValue ?? '');
-      positionBrokerFee.value = String(position?.feeConfig?.brokerPct ?? 0);
-      positionExchangeFee.value = String(position?.feeConfig?.exchangeRubPerUnit ?? 0);
-      positionAutoFollow.checked = !!position?.autoFollow;
-      positionOffset.value = String(position?.followOffsetBars ?? 0);
-      positionCloseLots.max = String(position?.lots ?? 0);
-      positionCloseLots.value = position?.lots ? String(Math.min(1, position.lots)) : '';
-      positionExitPrice.value = String(line.type === 'info-line' ? line.points[1]?.price ?? '' : '');
+      renderPositionFields(line);
+      const position = line.type === 'info-line' ? line.positionLink : undefined;
       positionCloseLots.closest('label')!.hidden = positionExitPrice.closest('label')!.hidden = !position || position.role !== 'active';
       get('position-close-action').hidden = !position || position.role !== 'active';
       get('position-link-remove').hidden = !position || position.role !== 'active';

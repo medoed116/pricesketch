@@ -29,6 +29,7 @@ const modalMarkup = `
           <label>Тикер <output id="position-ticker">—</output></label>
           <label>Направление<select id="position-direction"><option value="long">Long</option><option value="short">Short</option></select></label>
           <label>Цена входа<input id="position-entry-price" type="number" min="0" step="any" inputmode="decimal" required></label>
+          <label>Дата и время входа<input id="position-opened-at" type="datetime-local" required></label>
           <label>Stop Loss<input id="position-stop-loss" type="number" min="0" step="any" inputmode="decimal" required></label>
           <label>Take Profit<input id="position-take-profit" type="number" min="0" step="any" inputmode="decimal"></label>
           <label>Количество контрактов / лотов<input id="position-qty" type="number" min="1" step="1" inputmode="numeric" required></label>
@@ -121,6 +122,12 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
   let editingJournalId: string | undefined;
   const dialog = byId<HTMLDialogElement>('position-manager');
   const status = byId<HTMLElement>('position-status');
+  const openedAtInput = byId<HTMLInputElement>('position-opened-at');
+  const localDateTimeValue = (seconds: number) => {
+    const value = new Date(seconds * 1000);
+    return new Date(value.getTime() - value.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  };
+  openedAtInput.value = localDateTimeValue(Date.now() / 1000);
   const panel = (tab: string) => document.querySelector<HTMLElement>(`[data-position-panel="${tab}"]`)!;
 
   function announce(message: string, error = false): void {
@@ -279,6 +286,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       byId<HTMLSelectElement>('position-direction').value = 'long';
       byId<HTMLInputElement>('position-entry-price').value = currentQuote ? String(currentQuote.price) : '';
     }
+    openedAtInput.value = localDateTimeValue(Date.now() / 1000);
     showPlan();
   }
   byId<HTMLButtonElement>('position-cancel-edit').onclick = resetEntryForm;
@@ -293,6 +301,8 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const qty = numberValue('position-qty');
       if (!qty || !Number.isSafeInteger(qty)) throw new RangeError('Количество должно быть целым положительным числом');
       const { spec, entryPrice, stopLoss, takeProfit } = calculatePlan(qty);
+      const openedAtTime = new Date(openedAtInput.value).getTime() / 1000;
+      if (!Number.isFinite(openedAtTime) || openedAtTime < 0) throw new RangeError('Укажите дату и время входа');
       const direction = byId<HTMLSelectElement>('position-direction').value as 'long' | 'short';
       const plan = calculateEntryPlan({ deposit: depositBalance(), riskMode: byId<HTMLSelectElement>('position-risk-mode').value as 'percent' | 'amount',
         riskValue: numberValue('position-risk-value') ?? 0, direction, entryPrice, stopLoss, ...(takeProfit ? { takeProfit } : {}), spec,
@@ -323,7 +333,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
             position: { avgEntryPrice: entryPrice, direction },
             entryFeeSlice: allocateEntryFee(plan.entryFee, slice.closeLots, qty), brokerEntryFeeSlice, exchangeEntryFeeSlice,
             spec: { ticker: slice.ticker, ...executionSnapshot } });
-          return { ...slice, direction, entryPrice, instrumentSnapshot: { kind: spec.kind, lotSize: spec.lotSize,
+          return { ...slice, direction, entryPrice, positionOpenedAtTime: openedAtTime, instrumentSnapshot: { kind: spec.kind, lotSize: spec.lotSize,
             tickSize: spec.tickSize, tickValue: spec.tickValue, fee: { ...spec.fee } },
             closingInstrumentSnapshot: recalculated.closingInstrumentSnapshot,
             positionInitialLots: qty, positionInitialEntryFee: plan.entryFee,
@@ -335,7 +345,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
         });
         const updatedAggregate = aggregateClosedSlices(updatedJournal.filter(slice => slice.positionId === existing.id));
         const openLots = qty - updatedAggregate.closeLots;
-        const updated: PositionRecord = { ...existing, direction, initialLots: qty, openLots, avgEntryPrice: entryPrice,
+        const updated: PositionRecord = { ...existing, direction, initialLots: qty, openLots, avgEntryPrice: entryPrice, openedAtTime,
           initialEntryFee: plan.entryFee, initialBrokerEntryFee: plan.brokerEntryFee, initialExchangeEntryFee: plan.exchangeEntryFee,
           remainingEntryFee: remainingEntryFee(plan.entryFee, updatedAggregate.entryFeeSlice),
           remainingBrokerEntryFee: remainingEntryFee(plan.brokerEntryFee, updatedAggregate.brokerEntryFee ?? plan.brokerEntryFee),
@@ -358,7 +368,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       }
       if (!currentInstrument) throw new Error('Тикер графика не выбран');
       const record = openPositionRecord({ id: crypto.randomUUID(), ticker: spec.ticker, direction, lots: qty, entryPrice,
-        entryFee: plan.entryFee, openedAtTime: Date.now() / 1000, spec, autoFollow, followOffsetBars,
+        entryFee: plan.entryFee, openedAtTime, spec, autoFollow, followOffsetBars,
         stopLossPrice: stopLoss, takeProfitPrice: takeProfit, entryRiskRub: plan.riskRub,
         brokerEntryFee: plan.brokerEntryFee, exchangeEntryFee: plan.exchangeEntryFee });
       const nextPosition: PositionRecord = { ...record, initialEntryFee: plan.entryFee, initialBrokerEntryFee: plan.brokerEntryFee,
@@ -459,7 +469,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
           brokerEntryFeeSlice: allocateEntryFee(fees.brokerFee, slice.closeLots, action.lots),
           exchangeEntryFeeSlice: allocateEntryFee(fees.exchangeFee, slice.closeLots, action.lots),
           spec: { ticker: action.ticker, ...closingSnapshot } });
-        return { ...slice, direction: action.direction, entryPrice: action.entryPrice, instrumentSnapshot: entrySnapshot,
+        return { ...slice, direction: action.direction, entryPrice: action.entryPrice, positionOpenedAtTime: action.openedAtTime, instrumentSnapshot: entrySnapshot,
           closingInstrumentSnapshot: slice.closingInstrumentSnapshot ?? closingSnapshot,
           positionInitialLots: action.lots, positionInitialEntryFee: fees.total,
           positionInitialBrokerEntryFee: fees.brokerFee, positionInitialExchangeEntryFee: fees.exchangeFee,
@@ -471,7 +481,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
       const aggregate = aggregateClosedSlices(journal.filter(slice => slice.positionId === action.positionId));
       const expectedRemainingEntryFee = remainingEntryFee(fees.total, aggregate.entryFeeSlice);
       const feeTolerance = Math.max(1e-8, Math.abs(expectedRemainingEntryFee) * 1e-10);
-      if (Math.abs(action.entryFeeAllocated - expectedRemainingEntryFee) > feeTolerance) {
+      if (!action.coordinateEdit && Math.abs(action.entryFeeAllocated - expectedRemainingEntryFee) > feeTolerance) {
         throw new RangeError(`Комиссия входа для остатка (${action.entryFeeAllocated.toFixed(2)} ₽) не совпадает с расчётом (${expectedRemainingEntryFee.toFixed(2)} ₽). Проверьте количество и комиссии.`);
       }
       const updated = existing
@@ -553,6 +563,7 @@ export function installPositionManager(chart: ChartBridge): { setMarket(instrume
     fillSpec(instrument, specFromPosition(position));
     byId<HTMLSelectElement>('position-direction').value = position.direction;
     byId<HTMLInputElement>('position-entry-price').value = String(position.avgEntryPrice);
+    openedAtInput.value = localDateTimeValue(position.openedAtTime);
     byId<HTMLInputElement>('position-stop-loss').value = position.stopLossPrice === undefined ? '' : String(position.stopLossPrice);
     byId<HTMLInputElement>('position-take-profit').value = position.takeProfitPrice === undefined ? '' : String(position.takeProfitPrice);
     byId<HTMLInputElement>('position-qty').value = String(position.initialLots);

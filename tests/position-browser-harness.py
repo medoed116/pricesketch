@@ -95,6 +95,8 @@ def main() -> None:
             page.locator("#position-stop-loss").fill("990")
             page.locator("#position-take-profit").fill("1020")
             page.locator("#position-qty").fill("10")
+            requested_open_time = int(time.time()) - 3600
+            page.locator("#position-opened-at").fill(page.evaluate("time => {const d=new Date(time*1000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}", requested_open_time))
             page.locator("#position-broker-pct").fill("0.01")
             page.locator("#position-exchange-fee").fill("2")
             page.locator("#position-submit").click()
@@ -102,6 +104,9 @@ def main() -> None:
             expect(card).to_be_visible(timeout=15_000)
             position_id = card.get_attribute("data-position-id")
             assert position_id
+            opened_record = page.evaluate("id => JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data.find(p=>p.id===id)", position_id)
+            assert abs(opened_record["openedAtTime"] - requested_open_time) <= 60
+            result["checks"]["calculator_opens_position_at_user_selected_historical_time"] = True
             page.wait_for_function("""([id]) => {
               const value=JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{}').data||[];
               return value.find(p=>p.id===id)?.drawingSyncStatus==='synced';
@@ -236,6 +241,7 @@ def main() -> None:
             before_reload = page.evaluate(async_storage, "GLDRUBF")
             page.reload(wait_until="domcontentloaded")
             page.wait_for_function("document.querySelector('#current-ticker')?.textContent === 'GLDRUBF'", timeout=30_000)
+            page.wait_for_function("document.querySelector('#market-price')?.textContent !== '—'", timeout=30_000)
             page.wait_for_function("""async () => {
               const req=indexedDB.open('replicatw.drawings',1);
               const doc=await new Promise(resolve=>{req.onsuccess=()=>{const g=req.result.transaction('by-ticker').objectStore('by-ticker').get('GLDRUBF');g.onsuccess=()=>resolve(g.result)}});

@@ -2,6 +2,12 @@
 
 This roadmap is a proposal for staged expert-system adoption. It does not authorize production-code changes on its own.
 
+## Взаимодействие линий данных и позиций · PR #144 открыт, не объединён
+
+Ветка `fix/position-line-interaction` от актуального `main`. Убраны бейджи количества свечей/длительности/угла; финансовые бейджи оставлены. Перетаскивание и редактор координат связанных линий передают первую точку финансовому контроллеру, он согласованно обновляет openedAtTime, avgEntryPrice, комиссии, закрытые срезы и PnL; вторая точка остаётся визуальной оценкой. Форма позиции не затирает черновой ввод при render и имеет явное применение/отмену. Обычная линия продвигается в portfolio-проекцию с сохранением ID и геометрии; калькулятор принимает дату/время открытия.
+
+Проверки актуального PR HEAD: `bun test` —730 pass,0 fail; `bun run build`, Worker smoke build, Chromium harness с реальным графиком и IndexedDB (390×844), `git diff --check` успешны. Harness сохраняет сценарии PR142/143, открытие на выбранное историческое время, частичные закрытия, перезапуск и восстановление проекции. PR [#144](https://github.com/medoed116/pricesketch/pull/144) открыт без слияния; требуется успешный `CI / test-and-build` на актуальном HEAD. Приёмка на физическом iPhone остаётся ручной проверкой положения/читаемости бейджей и управления линиями касанием.
+
 ## Калькулятор позиций · PR #142 открыт, не объединён
 
 От базы актуального `main` `af0b6e0` создана ветка `feat/position-calculator`. Новое DOM-независимое ядро `src/position-engine/index.ts` и экспорт `src/trading-intelligence/position-calculator.ts` рассчитывают комиссию брокера от номинала и биржевую комиссию за контракт/лот, размер входа, частичные закрытия, оценку открытой позиции, средневзвешенное состояние и корректировку денежного баланса по журналу закрытий. Спецификация и формулы: [position-calculator.md](position-calculator.md); тесты: `tests/position-calculator.test.ts`. Существующие индикаторы, market-data и контракты хранилищ не менялись. Bun1.4.5: `bun test` —698 pass,0 fail; `bun run build` и `bun x vite build --config tests/worker-smoke/vite.config.ts` успешны; `git diff --check` чистый. Адресные тесты калькулятора —6 pass. PR [#142](https://github.com/medoed116/pricesketch/pull/142), первый HEAD `61444c8`: GitHub Actions run [50190632023](https://github.com/medoed116/pricesketch/actions/runs/50190632023), `CI / test-and-build` успешно. Следующий commit только актуализирует эту запись; его CI обязателен до передачи.
