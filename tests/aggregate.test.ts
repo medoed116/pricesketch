@@ -105,7 +105,9 @@ test('Незаполненные интервалы без сделок не с�
 test('Полные шесть подтверждённых 10m свечей дают точный часовой OHLCV', () => {
   const hour = at('10:00');
   const tenMinute = Array.from({ length: 6 }, (_, index) => makeBar(hour + index * 600, index + 1, index + 1));
-  const result = recoverHourlyCandles([], [], tenMinute);
+  // Conflicting, sparse 1m evidence must not replace native 10m OHLCV.
+  const partialMinute = [makeBar(hour + 60, 900, 999)];
+  const result = recoverHourlyCandles([], partialMinute, tenMinute);
   expect(result.candles).toEqual([{ time: hour, open: 1, high: 8, low: 0, close: 7, volume: 21 }]);
   expect(result.uncertainHours.size).toBe(0);
 });

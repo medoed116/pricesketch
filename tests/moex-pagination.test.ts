@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { getCandles, RepeatedCandlePageError } from '../src/data/moex';
-import { loadCompleteDateRanges } from '../scripts/market-moex';
+import { loadCompleteDateRanges, loadMoexHistory } from '../scripts/market-moex';
+import { instruments } from '../src/data/instruments';
+import { moscowTimeToUnixSeconds } from '../src/data/moscow-time';
 
 test('Повтор страницы ISS сохраняет уже полученные настоящие свечи в диагностируемой ошибке', async () => {
   const originalFetch = globalThis.fetch;
@@ -42,4 +44,31 @@ test('Повтор ISS в минимальном диапазоне не пре�
   const partial = { time: 1, open: 1, high: 100, low: 1, close: 100, volume: 50 };
   await expect(loadCompleteDateRanges(async () => { throw new RepeatedCandlePageError([partial]); },
     '2026-12-01', '2026-12-01')).rejects.toBeInstanceOf(RepeatedCandlePageError);
+});
+
+test('10m OHLCV загружается из native ISS и передаётся без агрегации минут', async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = Array.from({ length: 6 }, (_, i) => [
+    `2026-12-18 10:${String((i % 6) * 10).padStart(2, '0')}:00`,
+    100 + i, 110 + i, 90 + i, 105 + i, 1000 + i,
+  ]);
+  let interval: string | null = null;
+  globalThis.fetch = async input => {
+    const url = new URL(String(input));
+    interval = url.searchParams.get('interval');
+    return new Response(JSON.stringify({ candles: {
+      columns: ['begin', 'open', 'high', 'low', 'close', 'volume'],
+      data: url.searchParams.get('start') === '0' ? rows : [],
+    } }), { status: 200 });
+  };
+  try {
+    const ticker = instruments.find(item => item.ticker === 'SBER')!;
+    const candles = await loadMoexHistory(ticker, [], '10m', '2026-12-18', '2026-12-18');
+    expect(interval).toBe('10');
+    expect(candles).toEqual(rows.map(([time, open, high, low, close, volume]) => ({
+      time: moscowTimeToUnixSeconds(String(time)), open, high, low, close, volume,
+    })));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
