@@ -1,0 +1,113 @@
+/* Shared compact dialog title/action strip; reference: Position manager on iPhone.
+   Geometry applies to dialog chrome only, never to form inputs or primary actions. */
+:root { --dialog-strip-height: 44px; --dialog-icon-size: 34px; }
+:is(
+  .position-manager > .position-footer,
+  #chart-types > .dialog-bottom-heading,
+  #about-dialog > .dialog-bottom-heading,
+  dialog.menu-sheet > .debug-heading,
+  #drawing-picker > .debug-heading,
+  #drawing-style > .debug-heading,
+  #drawing-note > .debug-heading,
+  #drawing-template > .debug-heading,
+  #coordinate-dialog > .debug-heading,
+  #degree-dialog > .debug-heading,
+  #alerts-dialog > .debug-heading,
+  #alert-editor > .debug-heading,
+  #timeframe-picker > .debug-heading,
+  #ticker-search > .debug-heading,
+  #debug-panel > .debug-heading
+) {
+  box-sizing: border-box;
+  height: var(--dialog-strip-height);
+  min-height: var(--dialog-strip-height);
+  max-height: var(--dialog-strip-height);
+  padding: 4px 44px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  margin: 0;
+}
+:is(
+  .position-manager > .position-footer,
+  #chart-types > .dialog-bottom-heading,
+  #about-dialog > .dialog-bottom-heading,
+  dialog.menu-sheet > .debug-heading,
+  #drawing-picker > .debug-heading,
+  #drawing-style > .debug-heading,
+  #drawing-note > .debug-heading,
+  #drawing-template > .debug-heading,
+  #coordinate-dialog > .debug-heading,
+  #degree-dialog > .debug-heading,
+  #alerts-dialog > .debug-heading,
+  #alert-editor > .debug-heading,
+  #timeframe-picker > .debug-heading,
+  #ticker-search > .debug-heading,
+  #debug-panel > .debug-heading
+) > h2 { margin: 0; font-size: 16px; line-height: 1.25; text-align: center; }
+:is(
+  .position-manager > .position-footer,
+  #chart-types > .dialog-bottom-heading,
+  #about-dialog > .dialog-bottom-heading,
+  dialog.menu-sheet > .debug-heading,
+  #drawing-picker > .debug-heading,
+  #drawing-style > .debug-heading,
+  #drawing-note > .debug-heading,
+  #drawing-template > .debug-heading,
+  #coordinate-dialog > .debug-heading,
+  #degree-dialog > .debug-heading,
+  #alerts-dialog > .debug-heading,
+  #alert-editor > .debug-heading,
+  #timeframe-picker > .debug-heading,
+  #ticker-search > .debug-heading,
+  #debug-panel > .debug-heading
+) .debug-close {
+  box-sizing: border-box;
+  position: static;
+  display: grid;
+  place-items: center;
+  width: var(--dialog-icon-size);
+  height: var(--dialog-icon-size);
+  min-width: var(--dialog-icon-size);
+  min-height: var(--dialog-icon-size);
+  max-width: var(--dialog-icon-size);
+  max-height: var(--dialog-icon-size);
+  padding: 0;
+  border-radius: 50%;
+  font-size: 20px;
+  line-height: 1;
+}
+:is(
+  .position-manager > .position-footer,
+  #chart-types > .dialog-bottom-heading,
+  #about-dialog > .dialog-bottom-heading,
+  dialog.menu-sheet > .debug-heading,
+  #drawing-picker > .debug-heading,
+  #drawing-style > .debug-heading,
+  #drawing-note > .debug-heading,
+  #drawing-template > .debug-heading,
+  #coordinate-dialog > .debug-heading,
+  #degree-dialog > .debug-heading,
+  #alerts-dialog > .debug-heading,
+  #alert-editor > .debug-heading,
+  #timeframe-picker > .debug-heading,
+  #ticker-search > .debug-heading,
+  #debug-panel > .debug-heading
+) > form {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  margin: 0;
+}
+/* Editing/sorting controls in a title strip use the same circular shape. */
+.alert-head-actions { top: 5px; }
+.alert-head-actions button {
+  box-sizing: border-box;
+  width: var(--dialog-icon-size);
+  height: var(--dialog-icon-size);
+  min-width: var(--dialog-icon-size);
+  min-height: var(--dialog-icon-size);
+  border-radius: 50%;
+}
