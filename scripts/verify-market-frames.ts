@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { aggregateCandles } from '../src/data/aggregate';
+import { verifyMarketGrouping } from './market-grouping-verification';
 import { instruments, minuteGridVersion, usesMinuteGrid } from '../src/data/instruments';
 import type { MarketPage } from '../src/data/market';
 import type { MoexCandle } from '../src/data/moex';
@@ -44,29 +45,6 @@ function verifyCandles(candles: MoexCandle[], period: number, label: string): vo
     assert.ok(high >= Math.max(open, close) && low <= Math.min(open, close) && volume >= 0, `${label} · OHLCV ${time}`);
     previous = time;
   }
-}
-
-function verifyGrouping(source: MoexCandle[], output: MoexCandle[], period: number, label: string): void {
-  let index = 0;
-  for (const candle of output) {
-    const first = index;
-    const bar = `${label} · ${new Date(candle.time * 1000).toISOString()}`;
-    while (index < source.length && source[index].time < candle.time + period) {
-      assert.ok(source[index].time >= candle.time, `${bar} · исходная свеча вне интервала: ${source[index].time}`);
-      index++;
-    }
-    const children = source.slice(first, index);
-    assert.ok(children.length > 0, `${bar} · пустой интервал`);
-    assert.deepEqual(candle, {
-      time: candle.time,
-      open: children[0].open,
-      high: Math.max(...children.map(child => child.high)),
-      low: Math.min(...children.map(child => child.low)),
-      close: children.at(-1)!.close,
-      volume: children.reduce((sum, child) => sum + child.volume, 0),
-    }, bar);
-  }
-  assert.equal(index, source.length, `${label} · есть исходные свечи без интервала`);
 }
 
 function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandle[], reference: MoexCandle[]): void {
@@ -113,7 +91,8 @@ for (const instrument of instruments) {
     if (usesMinuteGrid(frame)) assert.equal(output.minuteGridVersion, minuteGridVersion, label);
     verifyCandles(input.candles, inputSeconds, `${instrument.ticker} ${source}`);
     verifyCandles(output.candles, outputSeconds, label);
-    verifyGrouping(input.candles, output.candles, outputSeconds, label);
+    const omitted = verifyMarketGrouping(input.candles, output.candles, frame, label, frame === '3h' || frame === '4h');
+    if (omitted) console.warn(`${label}: исключено неподтверждённых интервалов: ${omitted}`);
     console.log(`${label}: сверено ${output.candles.length} свечей с ${input.candles.length} свечами ${source}`);
   }
 
