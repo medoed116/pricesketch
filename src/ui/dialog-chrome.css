@@ -1,54 +1,91 @@
-/* Shared compact dialog title/action strip; reference: Position manager on iPhone.
-   Geometry applies to dialog chrome only, never to form inputs or primary actions. */
-:root { --dialog-strip-height: 44px; --dialog-icon-size: 34px; }
+/* Общая геометрия: полоса вкладок 129 физических px / DPR 3 = 43 CSS px.
+   Безопасные зоны экрана не входят в высоту полосы. */
+:root { --dialog-strip-height: 43px; --dialog-icon-size: 34px; }
 dialog[open] > .debug-heading {
-  box-sizing: border-box;
-  height: var(--dialog-strip-height);
-  min-height: var(--dialog-strip-height);
-  max-height: var(--dialog-strip-height);
-  padding: 4px 44px;
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  margin: 0;
+  box-sizing: border-box; display: flex; flex: none; align-items: center;
+  justify-content: center; position: relative; margin: 0;
+  height: var(--dialog-strip-height) !important;
+  min-height: var(--dialog-strip-height) !important;
+  max-height: var(--dialog-strip-height) !important;
+  padding: 0 44px !important;
 }
-dialog[open] > .debug-heading > h2 { margin: 0; font-size: 16px; line-height: 1.25; text-align: center; }
-dialog[open] > .debug-heading .debug-close {
-  box-sizing: border-box;
-  position: static;
-  display: grid;
-  place-items: center;
-  width: var(--dialog-icon-size);
-  height: var(--dialog-icon-size);
-  min-width: var(--dialog-icon-size);
-  min-height: var(--dialog-icon-size);
-  max-width: var(--dialog-icon-size);
-  max-height: var(--dialog-icon-size);
-  padding: 0;
-  border-radius: 50%;
-  font-size: 20px;
-  line-height: 1;
+dialog[open] > .debug-heading h2 { min-width: 0; margin: 0; font-size: 16px; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+dialog[open] > .debug-heading :is(.debug-close, .sheet-edit, .alert-head-actions button, [data-action="collapse"]) {
+  box-sizing: border-box; display: grid; place-items: center;
+  width: var(--dialog-icon-size) !important; height: var(--dialog-icon-size) !important;
+  min-width: var(--dialog-icon-size) !important; min-height: var(--dialog-icon-size) !important;
+  max-width: var(--dialog-icon-size); max-height: var(--dialog-icon-size);
+  padding: 0; border: 1px solid #48484c; border-radius: 50% !important;
+  font-size: 20px; line-height: 1; background: #202022; color: #e7e7eb;
 }
-dialog[open] > .debug-heading > form {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  margin: 0;
+dialog[open] > .debug-heading > :is(form, .debug-close) {
+  position: absolute !important; top: 50% !important; right: 5px !important; left: auto !important;
+  transform: translateY(-50%); margin: 0;
 }
-/* Editing/sorting controls in a title strip use the same circular shape. */
-.alert-head-actions { top: 5px; }
-.alert-head-actions button {
-  box-sizing: border-box;
-  width: var(--dialog-icon-size);
-  height: var(--dialog-icon-size);
-  min-width: var(--dialog-icon-size);
-  min-height: var(--dialog-icon-size);
-  border-radius: 50%;
+dialog[open] > .debug-heading > form > .debug-close { position: static !important; transform: none; }
+dialog[open] > .debug-heading > :is(.sheet-edit, .alert-head-actions) {
+  position: absolute; top: 50% !important; left: 5px !important; right: auto !important;
+  transform: translateY(-50%);
+}
+dialog#alerts-dialog[open] > .debug-heading { padding-left: 82px !important; }
+.alert-head-actions button svg { width: 18px; height: 18px; }
+dialog[open] > .debug-heading > .elder-head-actions {
+  position: absolute; top: 50%; right: 5px; transform: translateY(-50%); display: flex; gap: 4px;
+}
+dialog.elder-sheet[open] > .debug-heading { padding-right: 82px !important; }
+
+/* Полноэкранные окна телефона. Жестовый wheel-picker остаётся компактным. */
+@media (max-width: 900px), (max-height: 500px) {
+  dialog[open]:has(> .debug-heading) {
+    position: fixed !important; inset: var(--dialog-visual-top, 0px) 0 auto !important;
+    box-sizing: border-box; width: 100% !important; min-width: 0; max-width: none !important;
+    height: var(--dialog-visual-height, 100dvh) !important;
+    min-height: 0 !important; max-height: var(--dialog-visual-height, 100dvh) !important;
+    margin: 0 !important;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) !important;
+    border: 0 !important; border-radius: 0 !important;
+    display: flex !important; flex-direction: column; overflow: hidden !important;
+  }
+  dialog[open]:has(> .debug-heading)::before { content: none !important; }
+  dialog[open] > .debug-heading {
+    order: 99 !important; margin: auto 0 0 !important;
+    border-top: 1px solid var(--border) !important; border-bottom: 0 !important; width: 100%;
+  }
+  dialog[open] > .debug-heading p { margin: 0; font-size: 11px; line-height: 1.1; }
+  dialog[open] > :is(.drawing-style-fields, .settings-fields, .drawing-note-form,
+    .indicator-scroll, .strategy-list, .tool-scroll, .position-panels, .debug-entries,
+    .hunter-scroll, #alert-list, #timeframes, #ticker-results, #wave-degree,
+    form[data-coordinates], #alert-editor-form, .instrument-spec-content, .chart-type-content) {
+    flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch; align-content: start;
+  }
+  dialog[open] > :is(.drawing-style-fields, .drawing-note-form, form[data-coordinates],
+    #alert-editor-form, .instrument-spec-content) { padding: 10px; }
+  #chart-types[open] > .chart-types-list { flex: none; }
+  #chart-types[open] > .footprint-help { flex: 0 1 auto; overflow-y: auto; }
+  #chart-types[open] > .display-timezone { flex: none; }
+  #drawing-picker[open] > :is(.sheet-tabs, .sheet-search) { flex: none; }
+  .position-manager[open] > .position-panels { padding: 10px !important; }
+  .position-manager[open] > .position-footer { margin-bottom: 0 !important; }
+  .position-manager[open] > .position-tabs {
+    box-sizing: border-box; height: var(--dialog-strip-height); min-height: var(--dialog-strip-height);
+    padding-block: 4px;
+  }
+  .position-manager[open] > .position-tabs button { min-height: 0; height: 34px; }
+  .elder-sheet[open] > :is(.elder-tabs, .elder-modes, .elder-flat-filter), .hunter-sheet[open] > nav { flex: none; }
+  .elder-sheet[open] > .elder-modes { padding: 4px 10px; }
+  .elder-sheet[open] > .elder-modes button { flex: 1; }
+  .elder-sheet[open] > :is(.elder-scanner, .elder-history) { overflow-y: auto; }
 }
 
-
-/* Shared geometry also wins over legacy component-specific mobile rules. */
-dialog[open] > .debug-heading { height: var(--dialog-strip-height) !important; min-height: var(--dialog-strip-height) !important; max-height: var(--dialog-strip-height) !important; padding: 4px 44px !important; }
-dialog[open] > .debug-heading .debug-close { width: var(--dialog-icon-size) !important; height: var(--dialog-icon-size) !important; min-width: var(--dialog-icon-size) !important; min-height: var(--dialog-icon-size) !important; border-radius: 50% !important; }
+/* Не допускаем растягивания коротких форм или обрезания длинных подписей. */
+@media (max-width: 900px), (max-height: 500px) {
+  dialog[open] > .debug-heading h2 { font-size: 16px; }
+  dialog[open] > .debug-heading > form { flex: none; }
+  #ticker-search[open] > :is(input, button, .ticker-order-toolbar) { flex: none; }
+  #debug-panel[open] > .debug-empty { flex: none; }
+  #drawing-note[open] > .drawing-note-form { align-content: start; }
+  .elder-sheet[open] > .elder-modes { display: flex; gap: 4px; }
+  .elder-sheet[open] > .elder-modes button { font-size: 13px; }
+  .instrument-spec-dialog[open] > .instrument-spec-content { margin: 0; }
+}

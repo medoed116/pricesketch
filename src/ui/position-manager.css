@@ -148,3 +148,6 @@
     margin-bottom: env(safe-area-inset-bottom);
   }
 }
+
+/* Тикер занимает отдельную строку; обе колонки полей начинаются ниже. */
+#position-entry-form > .position-grid > .position-ticker-row { grid-column: 1 / -1; }
