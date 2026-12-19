@@ -22,7 +22,6 @@ import type { LocalPortfolioImportPlan } from '../storage/local-portfolio-import
 
 const modalMarkup = `
 <dialog id="position-manager" class="position-manager" aria-labelledby="position-manager-title">
-  <header class="debug-heading"><h2 id="position-manager-title">Позиции и журнал</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
   <nav class="position-tabs" aria-label="Разделы торговли">
     <button type="button" data-position-tab="entry" aria-pressed="true">Открыть</button>
     <button type="button" data-position-tab="open" aria-pressed="false">Позиции</button>
@@ -55,20 +54,21 @@ const modalMarkup = `
       </form>
     </section>
     <section data-position-panel="open" hidden>
-      <div class="position-deposit"><label>Начальный депозит, ₽<input id="position-initial-deposit" type="number" min="0" step="any" inputmode="decimal" value="0"></label></div>
+      <div class="position-open-account-internal" hidden><label>Начальный депозит, ₽<input id="position-initial-deposit" type="number" min="0" step="any" inputmode="decimal" value="0"></label></div>
       <button id="position-import-open" class="position-secondary" type="button">Импорт позиций</button>
       <input id="position-import-file" type="file" accept="application/json,.json" hidden>
       <section id="position-import-preview" class="position-card" hidden aria-live="polite"></section>
-      <div id="position-account" class="position-account"></div>
+      <div id="position-account" class="position-account" hidden></div>
       <label class="position-check position-average"><input id="position-average-line" type="checkbox"> Линия средней цены на графике</label>
       <div id="open-position-list" class="position-list"></div>
     </section>
     <section data-position-panel="journal" hidden>
-      <div class="position-deposit"><label>Начальный депозит, ₽<input id="journal-initial-deposit" type="number" min="0" step="any" inputmode="decimal" value="0"></label></div>
-      <div id="journal-account" class="position-account"></div>
+      <details class="position-journal-summary"><summary>Финансовая сводка</summary><div class="position-deposit"><label>Начальный депозит, ₽<input id="journal-initial-deposit" type="number" min="0" step="any" inputmode="decimal" value="0"></label></div>
+      <div id="journal-account" class="position-account"></div></details>
       <div id="trade-journal-list" class="position-list"></div>
     </section>
   </div>
+  <footer class="debug-heading position-footer"><h2 id="position-manager-title">Позиции и журнал</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></footer>
 </dialog>`;
 
 type ChartBridge = Pick<ReturnType<typeof mountChart>,
