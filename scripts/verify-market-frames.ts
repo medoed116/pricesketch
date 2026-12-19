@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { aggregateCandles } from '../src/data/aggregate';
-import { verifyMarketGrouping } from './market-grouping-verification';
+import { verifyMarketGrouping, uncertainParentBuckets } from './market-grouping-verification';
 import { instruments, minuteGridVersion, usesMinuteGrid } from '../src/data/instruments';
 import type { MarketPage } from '../src/data/market';
 import type { MoexCandle } from '../src/data/moex';
@@ -91,7 +91,10 @@ for (const instrument of instruments) {
     if (usesMinuteGrid(frame)) assert.equal(output.minuteGridVersion, minuteGridVersion, label);
     verifyCandles(input.candles, inputSeconds, `${instrument.ticker} ${source}`);
     verifyCandles(output.candles, outputSeconds, label);
-    const omitted = verifyMarketGrouping(input.candles, output.candles, frame, label, frame === '3h' || frame === '4h');
+    const permitted = frame === '3h' || frame === '4h'
+      ? uncertainParentBuckets(hour.candles, minute.candles, ten.candles, frame)
+      : new Set<number>();
+    const omitted = verifyMarketGrouping(input.candles, output.candles, frame, label, permitted);
     if (omitted) console.warn(`${label}: исключено неподтверждённых интервалов: ${omitted}`);
     console.log(`${label}: сверено ${output.candles.length} свечей с ${input.candles.length} свечами ${source}`);
   }
