@@ -93,3 +93,12 @@
   .position-manager > .position-footer { padding-top: 7px; }
   .position-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Prevent the follow-offset input from overflowing its fieldset grid track. */
+.position-link-options { min-width: 0; max-width: 100%; }
+.position-link-options > label:not(.position-check) { min-width: 0; max-width: 100%; }
+.position-link-options > label:not(.position-check) input {
+  display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%;
+  min-height: 42px; padding: 6px 9px; border: 1px solid #34445b; border-radius: 9px;
+  background: #172231; color: #edf2fa; font: inherit; font-size: 14px;
+}
