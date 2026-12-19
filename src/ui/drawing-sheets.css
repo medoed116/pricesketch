@@ -158,3 +158,14 @@ button.alert-row { cursor: pointer; }
 #drawing-appearance input { min-height: 0; }
 #drawing-frames { border: 1px solid #454549; border-radius: 10px; }
 #drawing-frames label { min-height: 30px; }
+
+/* Keep the title and close control below content on mobile sheets. */
+#chart-types > .dialog-bottom-heading, #about-dialog > .dialog-bottom-heading {
+  flex: none; margin-top: auto; border-top: 1px solid var(--border); border-bottom: 0;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+#chart-types > .dialog-bottom-heading h2, #about-dialog > .dialog-bottom-heading h2 { margin: 0; font-size: 16px; }
+#chart-types > .dialog-bottom-heading form, #about-dialog > .dialog-bottom-heading form { margin-left: auto; }
+#about-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+#about-dialog > .drawing-style-fields { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+#chart-types > .footprint-help { min-height: 0; overflow-y: auto; }
