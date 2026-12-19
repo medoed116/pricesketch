@@ -47,5 +47,7 @@ jobs:
           path: |
             reports/market-dry-run
             reports/moex-iss-differences.csv
+            reports/moex-minute-coverage.csv
+            reports/moex-native-10m-retry.csv
             dist/data/data-report.json
           if-no-files-found: error
