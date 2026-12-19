@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { inputTime, moscowInput } from '../src/drawings/coordinates';
 import { alertPrice, checkAlert } from '../src/drawings/alert-rules';
 import { figureOverlay } from '../src/drawings/figure-overlay';
+import { projectShape } from '../src/drawings/shapes';
 import { createDrawing } from '../src/drawings/model';
 import { waveOverlay, paintWaveLabels, waveLabels } from '../src/drawings/elliott';
 import { degrees, waveLabel } from '../src/drawings/degree';
@@ -96,4 +97,30 @@ test('Канал срабатывает на каждой из границ и �
   expect(checkAlert(channel, candle(10))?.price).toBe(10);
   expect(checkAlert(channel, candle(30))?.price).toBe(30);
   expect(checkAlert(channel, candle(20))).toBeUndefined();
+});
+
+
+test('Вращающийся прямоугольник сохраняет четыре ценовых и временных угла при зуме и панорамировании', () => {
+  const anchors = [
+    { time: 1000, price: 2400 },
+    { time: 1600, price: 2350 },
+    { time: 1300, price: 2250 },
+  ];
+  const drawing = createDrawing('rotated-rectangle', anchors);
+  const expected = [anchors[0], anchors[1], { time: 1900, price: 2200 }, anchors[2]];
+  for (const [scaleX, scaleY, offsetX, offsetY] of [
+    [0.05, 0.2, 0, 500], [0.12, 0.6, -80, 1300], [0.02, 0.08, 90, 250],
+  ]) {
+    const project = (p: { time: number; price: number }) => ({
+      x: p.time * scaleX + offsetX,
+      y: offsetY - p.price * scaleY,
+    });
+    const transform = {
+      point: project, size: { width: 900, height: 1600 },
+    } as unknown as Parameters<typeof projectShape>[1];
+    const shape = projectShape(drawing, transform);
+    expect(shape?.overlay?.strokes[0]).toEqual([...expected.map(project), project(expected[0])]);
+    expect(shape?.overlay?.fills[0].corners).toEqual(expected.map(project));
+    expect(shape?.anchors).toEqual(anchors.map(project));
+  }
 });
