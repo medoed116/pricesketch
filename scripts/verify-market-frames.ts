@@ -14,6 +14,7 @@ const frames = [
   { source: '1h', frame: '4h', inputSeconds: 3600, outputSeconds: 14400 },
 ] as const;
 const ohlcv = ['open', 'high', 'low', 'close', 'volume'] as const;
+let criticalDifferences = 0;
 const csv = ['ticker,interval,begin_msk,status,differences,'
   + ohlcv.map(field => `from_1m_${field}`).join(',') + ',' + ohlcv.map(field => `iss_${field}`).join(',')];
 
@@ -80,7 +81,7 @@ function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandle[], r
       ...ohlcv.map(field => candle?.[field]), ...ohlcv.map(field => iss?.[field])].join(','));
   }
   console.log(`${ticker} ${frame === '1h' ? '60m' : frame} ↔ ISS: ${times.length} интервалов, расхождений ${csv.length - before} (расхождений закрытых ${confirmed}, отсутствующих закрытых ${missing}, незакрытых ${provisional})`);
-  assert.equal(confirmed + missing, 0, `${ticker} ${frame} · расхождения/пропуски закрытых интервалов: ${confirmed + missing}`);
+  criticalDifferences += confirmed + missing;
 }
 
 const report = JSON.parse(await readFile('dist/data/data-report.json', 'utf8')) as {
@@ -120,4 +121,5 @@ for (const instrument of instruments) {
 
 await mkdir('reports', { recursive: true });
 await writeFile('reports/moex-iss-differences.csv', csv.join('\n') + '\n');
-console.log(`Всего расхождений с ISS: ${csv.length - 1}. Список: reports/moex-iss-differences.csv`);
+console.log(`Всего расхождений с ISS: ${csv.length - 1}; критических завершённых: ${criticalDifferences}. Список: reports/moex-iss-differences.csv`);
+assert.equal(criticalDifferences, 0, `Расхождения/пропуски завершённых интервалов: ${criticalDifferences}; подробности в CSV`);
