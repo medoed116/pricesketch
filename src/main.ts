@@ -72,6 +72,18 @@ window.setInterval(() => {
 }, 30_000);
 
 fitStandaloneViewport();
+// Общий размер видимой области для полноэкранных диалогов.
+const syncDialogViewport = () => {
+  const viewport = window.visualViewport;
+  if (viewport && viewport.scale !== 1) return;
+  document.documentElement.style.setProperty('--dialog-visual-height', `${viewport?.height ?? window.innerHeight}px`);
+  document.documentElement.style.setProperty('--dialog-visual-top', `${viewport?.offsetTop ?? 0}px`);
+};
+window.addEventListener('resize', syncDialogViewport);
+window.addEventListener('pageshow', syncDialogViewport);
+window.visualViewport?.addEventListener('resize', syncDialogViewport);
+window.visualViewport?.addEventListener('scroll', syncDialogViewport);
+syncDialogViewport();
 installBackup();
 installDebugPanel();
 installMoexCheck();
