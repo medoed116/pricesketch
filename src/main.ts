@@ -19,6 +19,7 @@ import './ui/landscape.css';
 import './ui/candle-countdown.css';
 import './ui/drawing-sheets.css';
 import './ui/position-manager.css';
+import './ui/dialog-chrome.css';
 import drawingDialogs from './ui/drawing-dialogs.html?raw';
 
 document.getElementById('drawing-dialogs')!.insertAdjacentHTML('afterend', drawingDialogs);
