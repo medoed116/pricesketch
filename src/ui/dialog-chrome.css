@@ -111,3 +111,7 @@
   min-height: var(--dialog-icon-size);
   border-radius: 50%;
 }
+
+/* Preserve the reference strip's left-aligned position title. */
+.position-manager > .position-footer { justify-content: flex-start; padding-left: 12px; }
+.position-manager > .position-footer > h2 { text-align: left; }
