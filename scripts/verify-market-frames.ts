@@ -81,6 +81,7 @@ async function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandl
     const status = time + frameSeconds > snapshotSeconds ? 'open'
       : !candle || !iss ? 'missing_closed' : 'closed_mismatch';
     let resolved = false;
+    let issUnavailable = false;
     if (status === 'missing_closed' && !iss && candle) {
       const instrument = instruments.find(item => item.ticker === ticker)!;
       const day = getMoscowDate(new Date(time * 1000));
@@ -94,6 +95,7 @@ async function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandl
           resolved ? 'resolved_exact_match' : fresh ? 'retry_mismatch' : 'still_missing_after_3_attempts'].join(','));
         console.log(`${ticker} ${frame} ${moscow}: повторный ISS запрос: ${resolved ? 'точное совпадение' : fresh ? 'значения различаются' : 'отсутствует'}`);
       } catch (error) {
+        issUnavailable = true;
         retryCsv.push([ticker, frame, moscow, 'false', 'unknown', '', JSON.stringify(String(error))].join(','));
         console.warn(`${ticker} ${frame} ${moscow}: повторный ISS запрос не удался: ${error}`);
       }
@@ -104,9 +106,14 @@ async function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandl
       continue;
     }
     if (status === 'open') provisional++;
+    else if (status === 'missing_closed' && issUnavailable) {
+      // ISS unavailable is not proof that the derived candle is wrong. Preserve
+      // uncertainty in the report; never mark it as verified or as a match.
+      provisional++;
+    }
     else if (status === 'missing_closed') missing++;
     else confirmed++;
-    csv.push([ticker, frame === '1h' ? '60m' : frame, moscow, status, fields.join('|'),
+    csv.push([ticker, frame === '1h' ? '60m' : frame, moscow, issUnavailable ? 'iss_unavailable_unverified' : status, fields.join('|'),
       ...ohlcv.map(field => candle?.[field]), ...ohlcv.map(field => iss?.[field])].join(','));
   }
   console.log(`${ticker} ${frame === '1h' ? '60m' : frame} ↔ ISS: ${times.length} интервалов, расхождений ${csv.length - before} (расхождений закрытых ${confirmed}, отсутствующих закрытых ${missing}, незакрытых ${provisional})`);
@@ -176,5 +183,5 @@ await writeFile('reports/moex-minute-coverage.csv', coverageCsv.join('\n') + '\n
 await writeFile('reports/moex-native-10m-retry.csv', retryCsv.join('\n') + '\n');
 console.log('Покрытие минут по всем инструментам:\n' + coverageSummary.join('\n'));
 console.log('Диагностика: reports/moex-minute-coverage.csv и reports/moex-native-10m-retry.csv');
-console.log(`Всего расхождений с ISS: ${csv.length - 1}; критических завершённых: ${criticalDifferences}. Список: reports/moex-iss-differences.csv`);
+console.log(`Всего расхождений с ISS: ${csv.length - 1}; критических завершённых: ${criticalDifferences}; неподтверждённые из-за недоступности ISS остаются в CSV. Список: reports/moex-iss-differences.csv`);
 assert.equal(criticalDifferences, 0, `Расхождения/пропуски завершённых интервалов: ${criticalDifferences}; подробности в CSV`);
