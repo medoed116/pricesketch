@@ -77,3 +77,15 @@ dialog.elder-sheet[open] > .debug-heading { padding-right: 82px !important; }
   .elder-sheet[open] > .elder-modes button { flex: 1; }
   .elder-sheet[open] > :is(.elder-scanner, .elder-history) { overflow-y: auto; }
 }
+
+/* Не допускаем растягивания коротких форм или обрезания длинных подписей. */
+@media (max-width: 900px), (max-height: 500px) {
+  dialog[open] > .debug-heading h2 { font-size: 16px; }
+  dialog[open] > .debug-heading > form { flex: none; }
+  #ticker-search[open] > :is(input, button, .ticker-order-toolbar) { flex: none; }
+  #debug-panel[open] > .debug-empty { flex: none; }
+  #drawing-note[open] > .drawing-note-form { align-content: start; }
+  .elder-sheet[open] > .elder-modes { display: flex; gap: 4px; }
+  .elder-sheet[open] > .elder-modes button { font-size: 13px; }
+  .instrument-spec-dialog[open] > .instrument-spec-content { margin: 0; }
+}
