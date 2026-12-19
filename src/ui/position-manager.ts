@@ -32,7 +32,7 @@ const modalMarkup = `
           <label><span class="position-field-caption">Тикер</span><output id="position-ticker">—</output></label>
           <label><span class="position-field-caption">Направление</span><select id="position-direction"><option value="long">Long</option><option value="short">Short</option></select></label>
           <label><span class="position-field-caption">Цена входа</span><input id="position-entry-price" type="number" min="0" step="any" inputmode="decimal" required></label>
-          <label><span class="position-field-caption">Дата и время входа</span><small id="position-timezone"></small><input id="position-opened-at" type="datetime-local" step="1" required></label>
+          <label><span class="position-field-caption">Дата и время входа <small id="position-timezone"></small></span><input id="position-opened-at" type="datetime-local" step="1" required></label>
           <label><span class="position-field-caption">Количество контрактов / лотов</span><input id="position-qty" type="number" min="1" step="1" inputmode="numeric" required></label>
           <label><span class="position-field-caption">Шаг цены</span><input id="position-tick-size" type="number" min="0" step="any" inputmode="decimal" required></label>
           <label><span class="position-field-caption">Стоимость шага, ₽</span><input id="position-tick-value" type="number" min="0" step="any" inputmode="decimal" required></label>
