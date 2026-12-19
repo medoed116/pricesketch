@@ -61,10 +61,21 @@ dialog.elder-sheet[open] > .debug-heading { padding-right: 82px !important; }
   }
   dialog[open] > :is(.drawing-style-fields, .drawing-note-form, form[data-coordinates],
     #alert-editor-form, .instrument-spec-content) { padding: 10px; }
-  #chart-types[open] > .chart-types-list { flex: none; }
+  /* Прижимаем короткое содержимое к нижней панели. Если содержимое
+     выше доступной области, auto-отступ становится нулевым и работает прокрутка. */
+  #chart-types[open] > .chart-types-list { flex: 0 1 auto; margin-top: auto; }
   #chart-types[open] > .footprint-help { flex: 0 1 auto; overflow-y: auto; }
   #chart-types[open] > .display-timezone { flex: none; }
+  /* Общий контейнер всех категорий, включая поиск и раздел служебных инструментов. */
+  #drawing-picker[open] > .tool-scroll { flex: 0 1 auto; margin-top: auto; }
+  /* Заполняем нижние ряды полностью, неполный ряд оставляем сверху.
+     Порядок DOM и последовательность инструментов не меняются. */
+  #drawing-picker[open] #drawing-tool-list:has(> .tool-tile:last-child:nth-child(3n + 1)) > .tool-tile:nth-child(2),
+  #drawing-picker[open] #drawing-tool-list:has(> .tool-tile:last-child:nth-child(3n + 2)) > .tool-tile:nth-child(3) {
+    grid-column-start: 1;
+  }
   #drawing-picker[open] > :is(.sheet-tabs, .sheet-search) { flex: none; }
+  :is(#chart-types, #drawing-picker)[open] > .debug-heading { margin-top: 0 !important; }
   .position-manager[open] > .position-panels { padding: 10px !important; }
   .position-manager[open] > .position-footer { margin-bottom: 0 !important; }
   .position-manager[open] > .position-tabs {
