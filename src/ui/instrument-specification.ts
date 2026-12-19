@@ -24,9 +24,11 @@ export function installInstrumentSpecification() {
   dialog.className = 'instrument-spec-dialog';
   dialog.setAttribute('aria-labelledby', 'instrument-spec-title');
   const title = document.createElement('h2'); title.id = 'instrument-spec-title';
-  const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Закрыть';
+  const close = document.createElement('button'); close.type = 'button'; close.className = 'debug-close'; close.textContent = '×'; close.setAttribute('aria-label', 'Закрыть');
   const list = document.createElement('dl');
-  dialog.append(title, list, close); document.body.append(dialog);
+  const heading = document.createElement('footer'); heading.className = 'debug-heading';
+  heading.append(title, close); list.className = 'instrument-spec-content';
+  dialog.append(list, heading); document.body.append(dialog);
   let current: Instrument | undefined;
   button.addEventListener('click', () => {
     if (!current) return;
