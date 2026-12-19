@@ -47,7 +47,7 @@ function verifyCandles(candles: MoexCandle[], period: number, label: string): vo
   }
 }
 
-function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandle[], reference: MoexCandle[]): void {
+function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandle[], reference: MoexCandle[], snapshotAt: string): void {
   const derived = aggregateCandles(minute, frame);
   const first = Math.max(derived[0].time, reference[0].time);
   const last = derived.at(-1)!.time;
@@ -59,24 +59,28 @@ function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandle[], r
   const before = csv.length;
   let confirmed = 0;
   let provisional = 0;
-  const latestDerived = derived.at(-1)!.time;
-  const latestReference = reference.at(-1)!.time;
+  let missing = 0;
+  const snapshotSeconds = Date.parse(snapshotAt) / 1000;
+  assert.ok(Number.isFinite(snapshotSeconds), `${ticker} · некорректное время снимка`);
+  const frameSeconds = frame === '10m' ? 600 : 3600;
   for (const time of times) {
     const candle = byTime.get(time);
     const iss = byIssTime.get(time);
     const fields = !candle ? ['нет из 1m'] : !iss ? ['нет у ISS'] : ohlcv.filter(field => candle[field] !== iss[field]);
     if (!fields.length) continue;
     const moscow = new Date((time + 3 * 3600) * 1000).toISOString().replace('Z', '+03:00');
-    // Последняя свеча каждого независимо загруженного источника может быть незакрытой.
-    // Не скрываем расхождение: фиксируем его отдельно и проверяем в следующем снимке.
-    const status = time === latestDerived || time === latestReference ? 'provisional' : 'confirmed';
-    if (status === 'confirmed') confirmed++;
-    else provisional++;
+    // Время закрытия определяем по началу интервала и timestamp снимка, а не по позиции в массиве.
+    // Отсутствующую свечу нельзя объявлять совпавшей или автоматически незакрытой.
+    const status = time + frameSeconds > snapshotSeconds ? 'open'
+      : !candle || !iss ? 'missing_closed' : 'closed_mismatch';
+    if (status === 'open') provisional++;
+    else if (status === 'missing_closed') missing++;
+    else confirmed++;
     csv.push([ticker, frame === '1h' ? '60m' : frame, moscow, status, fields.join('|'),
       ...ohlcv.map(field => candle?.[field]), ...ohlcv.map(field => iss?.[field])].join(','));
   }
-  console.log(`${ticker} ${frame === '1h' ? '60m' : frame} ↔ ISS: ${times.length} интервалов, расхождений ${csv.length - before} (подтверждённых ${confirmed}, последних потенциально незакрытых ${provisional})`);
-  assert.equal(confirmed, 0, `${ticker} ${frame} · расхождения завершённых интервалов: ${confirmed}`);
+  console.log(`${ticker} ${frame === '1h' ? '60m' : frame} ↔ ISS: ${times.length} интервалов, расхождений ${csv.length - before} (расхождений закрытых ${confirmed}, отсутствующих закрытых ${missing}, незакрытых ${provisional})`);
+  assert.equal(confirmed + missing, 0, `${ticker} ${frame} · расхождения/пропуски закрытых интервалов: ${confirmed + missing}`);
 }
 
 const report = JSON.parse(await readFile('dist/data/data-report.json', 'utf8')) as {
@@ -110,8 +114,8 @@ for (const instrument of instruments) {
   }
 
   assert.equal(ten.updatedAt, minute.updatedAt, `${instrument.ticker} · снимок 10m`);
-  compareIss(instrument.ticker, '10m', minute.candles, ten.candles);
-  compareIss(instrument.ticker, '1h', minute.candles, hour.candles);
+  compareIss(instrument.ticker, '10m', minute.candles, ten.candles, minute.updatedAt);
+  compareIss(instrument.ticker, '1h', minute.candles, hour.candles, minute.updatedAt);
 }
 
 await mkdir('reports', { recursive: true });
