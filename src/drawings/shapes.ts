@@ -80,10 +80,24 @@ export function projectShape(drawing: Drawing, transform: Transform): Shape | un
   const base = { drawing, anchors: points };
   if (isWave(drawing.type)) return { ...base, path: [], overlay: waveOverlay(drawing.type, points, drawing.degree, drawing.connectingLines !== false) };
   switch (drawing.type) {
+    case 'rotated-rectangle': {
+      // Derive every corner in chart coordinates, then project it. Pixel-space
+      // perpendiculars drift across price/time zoom changes.
+      const [a, b, c] = drawing.points;
+      const fourth = transform.point({
+        time: b.time + c.time - a.time,
+        price: b.price + c.price - a.price,
+      });
+      if (!fourth) return undefined;
+      const corners = [points[0], points[1], fourth, points[2]];
+      return { ...base, path: [], overlay: {
+        strokes: [[...corners, corners[0]]], labels: [],
+        fills: [{ corners, color: drawing.style.color }],
+      } };
+    }
     case 'trend-angle':
     case 'path':
     case 'ellipse':
-    case 'rotated-rectangle':
       return { ...base, path: [], overlay: figureOverlay(drawing, points) };
     case 'trend-line':
       return { ...base, path: [drawing.extendStart ? rayEnd(end, start, width, height) : start,
