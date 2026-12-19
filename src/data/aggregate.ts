@@ -39,25 +39,61 @@ export function aggregateCandles(candles: readonly MoexCandle[], frame: Aggregat
   return result;
 }
 
-/** Дополняет отсутствующие часовые интервалы OHLCV из наблюдавшихся минутных свечей. */
-export function supplementMissingHourlyCandles(
-  hourly: readonly MoexCandle[], minute: readonly MoexCandle[],
-): MoexCandle[] {
-  const observedMinutes = new Map<number, Set<number>>();
+export interface HourlyRecovery {
+  candles: MoexCandle[];
+  added: number;
+  /** Hours with source trades but without enough observations for complete OHLCV. */
+  uncertainHours: Set<number>;
+}
+
+/** Derive OHLCV only when every minute slot is observed; never infer no-trade minutes. */
+export function recoverHourlyCandles(
+  hourly: readonly MoexCandle[], minute: readonly MoexCandle[], tenMinute: readonly MoexCandle[] = [],
+): HourlyRecovery {
+  const observed = new Map<number, Set<number>>();
+  const observedTen = new Map<number, Set<number>>();
+  const evidence = new Set<number>();
   for (const candle of minute) {
     const hour = candleStart(candle.time, '1h');
-    let minutes = observedMinutes.get(hour);
-    if (!minutes) observedMinutes.set(hour, minutes = new Set());
-    minutes.add(candle.time);
+    evidence.add(hour);
+    let times = observed.get(hour);
+    if (!times) observed.set(hour, times = new Set());
+    times.add(candle.time);
+  }
+  for (const candle of tenMinute) {
+    const hour = candleStart(candle.time, '1h');
+    evidence.add(hour);
+    let starts = observedTen.get(hour);
+    if (!starts) observedTen.set(hour, starts = new Set());
+    starts.add(candle.time);
   }
 
   const native = new Set(hourly.map(candle => candle.time));
-  const derived = aggregateCandles(minute, '1h').filter(candle => {
+  const fullMinutes = (time: number) => {
+    const times = observed.get(time);
+    return times?.size === 60 && Array.from({ length: 60 }, (_, offset) => times.has(time + offset * 60)).every(Boolean);
+  };
+  const fullTenMinutes = (time: number) => {
+    const starts = observedTen.get(time);
+    return starts?.size === 6 && Array.from({ length: 6 }, (_, offset) => starts.has(time + offset * 600)).every(Boolean);
+  };
+  const derivedMinute = aggregateCandles(minute, '1h').filter(candle => {
     if (native.has(candle.time)) return false;
-    const minutes = observedMinutes.get(candle.time);
-    if (!minutes || minutes.size < 45) return false;
-    const activeSegments = new Set([...minutes].map(time => Math.floor((time - candle.time) / 600)));
-    return activeSegments.size >= 5;
+    return fullMinutes(candle.time);
   });
-  return [...hourly, ...derived].sort((a, b) => a.time - b.time);
+  const derivedTen = aggregateCandles(tenMinute, '1h').filter(candle => !native.has(candle.time)
+    && !derivedMinute.some(minuteCandle => minuteCandle.time === candle.time) && fullTenMinutes(candle.time));
+  const derived = [...derivedMinute, ...derivedTen];
+  const recovered = new Set(derived.map(candle => candle.time));
+  return {
+    candles: [...hourly, ...derived].sort((a, b) => a.time - b.time),
+    added: derived.length,
+    uncertainHours: new Set([...evidence].filter(hour => !native.has(hour) && !recovered.has(hour))),
+  };
+}
+
+/** Parent OHLCV is withheld if any contributing hour is known to be incomplete. */
+export function aggregateConfirmedHigherCandles(hourly: readonly MoexCandle[], uncertainHours: ReadonlySet<number>, frame: '3h' | '4h'): MoexCandle[] {
+  const uncertainParents = new Set([...uncertainHours].map(hour => candleStart(hour, frame)));
+  return aggregateCandles(hourly, frame).filter(candle => !uncertainParents.has(candle.time));
 }

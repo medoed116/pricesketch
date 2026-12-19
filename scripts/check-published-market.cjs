@@ -30,20 +30,30 @@ const url = 'https://medoed116.github.io/pricesketch/';
     const initial = { ticker: await page.locator('#current-ticker').textContent(), frame: await page.locator('#current-timeframe').textContent() };
 
     await chooseTicker('MMH7');
-    await page.waitForFunction(() => document.querySelector('#market-status')?.textContent.includes('Свечи пока недоступны.'), null, { timeout: 15000 });
-    const unavailable = await page.locator('#market-status').textContent();
+    await chooseFrame('1h');
+    await page.waitForFunction(() => !document.querySelector('#market-status')?.textContent.trim()
+      && document.querySelector('#market-price')?.textContent.trim() !== '—', null, { timeout: 20000 });
+    const mmh7Hourly = { ticker: await page.locator('#current-ticker').textContent(), frame: await page.locator('#current-timeframe').textContent(),
+      price: await page.locator('#market-price').textContent(), status: await page.locator('#market-status').textContent() };
     await chooseFrame('30m');
     await page.waitForFunction(() => !document.querySelector('#market-status')?.textContent.trim()
       && document.querySelector('#market-price')?.textContent.trim() !== '—', null, { timeout: 20000 });
     const recovered = { ticker: await page.locator('#current-ticker').textContent(), frame: await page.locator('#current-timeframe').textContent(),
       price: await page.locator('#market-price').textContent(), status: await page.locator('#market-status').textContent() };
 
+    await page.evaluate(() => new Promise(resolve => {
+      const request = indexedDB.open('replicatw.market', 1);
+      request.onsuccess = () => { const tx = request.result.transaction('candles', 'readwrite');
+        tx.objectStore('candles').delete('MMH7/1h'); tx.oncomplete = () => { request.result.close(); resolve(true); }; };
+      request.onerror = () => resolve(false);
+    }));
     await page.route('**/data/market/MMH7/1h/0.json', async route => {
       await new Promise(resolve => setTimeout(resolve, 1200));
       await route.continue();
     });
     await page.locator('#timeframe-button').click();
     await page.locator('[data-frame="1h"]').click();
+    await page.waitForTimeout(100);
     await page.locator('#timeframe-button').click();
     await page.locator('[data-frame="30m"]').click();
     await page.waitForFunction(() => document.querySelector('#current-timeframe')?.textContent === '30m'
@@ -78,7 +88,7 @@ const url = 'https://medoed116.github.io/pricesketch/';
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelector('#market-price')?.textContent.trim() !== '—', null, { timeout: 20000 });
     assert.deepEqual(errors, []);
-    assert(marketResponses.some(item => item.url.includes('/MMH7/1h/0.json') && item.status === 404));
+    assert(marketResponses.some(item => item.url.includes('/MMH7/1h/0.json') && item.status === 200));
     assert(marketResponses.some(item => item.url.includes('/MMH7/30m/0.json') && item.status === 200));
     assert.equal(recovered.status, '');
     const cacheKeys = await page.evaluate(() => new Promise(resolve => {
@@ -94,7 +104,7 @@ const url = 'https://medoed116.github.io/pricesketch/';
     }));
     assert(cacheKeys.includes('MMH7/30m@2') && cacheKeys.includes('IRUS.P/1h') && cacheKeys.includes('IRUS/1h'));
     const result = { browser: 'Chromium', viewport: '390x844', source: 'live GitHub Pages static snapshots', coldLoad: initial,
-      observedPublishedDefect: unavailable, switchedTo30m: recovered, irusp1h: irusp, irus1h: irus,
+      mmh7Hourly, switchedTo30m: recovered, irusp1h: irusp, irus1h: irus,
       lateResponseIsolation, indexedDbCacheKeys: cacheKeys, reload: 'price loaded', marketRequests: marketResponses.length, errors };
     console.log(JSON.stringify(result, null, 2));
   } finally { await browser.close(); }

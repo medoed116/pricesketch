@@ -1,4 +1,4 @@
-import { fetchTable, getCandles } from '../src/data/moex';
+import { fetchTable, getCandles, RepeatedCandlePageError } from '../src/data/moex';
 import type { MoexCandle, MoexInterval } from '../src/data/moex';
 import { getMoscowDate } from '../src/data/moscow-time';
 import type { Instrument } from '../src/data/instruments';
@@ -7,6 +7,26 @@ export function shiftDate(date: string, days: number): string {
   const result = new Date(date + 'T00:00:00Z');
   result.setUTCDate(result.getUTCDate() + days);
   return result.toISOString().slice(0, 10);
+}
+
+/** Retry a repeated ISS page by querying disjoint date ranges; discard all partial pages. */
+export async function loadCompleteDateRanges(
+  load: (from: string, till: string) => Promise<MoexCandle[]>, from: string, till: string,
+): Promise<MoexCandle[]> {
+  try {
+    return await load(from, till);
+  } catch (error) {
+    if (!(error instanceof RepeatedCandlePageError) || from >= till) throw error;
+    const days = Math.round((Date.parse(`${till}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+    const middle = shiftDate(from, Math.floor(days / 2));
+    const rightStart = shiftDate(middle, 1);
+    const [left, right] = await Promise.all([
+      loadCompleteDateRanges(load, from, middle), loadCompleteDateRanges(load, rightStart, till),
+    ]);
+    const candles = new Map<number, MoexCandle>();
+    for (const candle of [...left, ...right]) candles.set(candle.time, candle);
+    return [...candles.values()].sort((a, b) => a.time - b.time);
+  }
 }
 
 interface Contract {
@@ -60,7 +80,7 @@ export async function loadMoexHistory(
   acceptCandle?: (candle: MoexCandle) => boolean,
 ): Promise<MoexCandle[]> {
   if (!instrument.series) {
-    return getCandles(instrument.contract, interval, from, till, instrument.ticker === 'IRUS' ? 'index' : instrument.ticker === 'SBER' ? 'shares' : 'forts', onInvalid, acceptCandle);
+    return loadCompleteDateRanges((begin, end) => getCandles(instrument.contract, interval, begin, end, instrument.ticker === 'IRUS' ? 'index' : instrument.ticker === 'SBER' ? 'shares' : 'forts', onInvalid, acceptCandle), from, till);
   }
 
   const candles: MoexCandle[] = [];
@@ -70,7 +90,7 @@ export async function loadMoexHistory(
     const begin = next > contract.first ? next : contract.first;
     const end = till < contract.last ? till : contract.last;
     if (begin > end) continue;
-    const page = await getCandles(contract.code, interval, begin, end, 'forts', onInvalid, acceptCandle);
+    const page = await loadCompleteDateRanges((rangeFrom, rangeTill) => getCandles(contract.code, interval, rangeFrom, rangeTill, 'forts', onInvalid, acceptCandle), begin, end);
     candles.push(...page.filter(candle => {
       const date = getMoscowDate(new Date(candle.time * 1000));
       return date >= begin && date <= end;

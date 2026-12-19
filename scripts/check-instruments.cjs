@@ -10,7 +10,7 @@ const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwrig
     await page.route('**/data/market/*/*/*.json', route => {
       const match = route.request().url().match(/market\/([^/]+)\/([^/]+)\//);
       if (match) requests.push(match.slice(1).join('/'));
-      return route.fulfill({ json: { dataVersion: 4, minuteGridVersion: 2, updatedAt: new Date().toISOString(), pages: 1,
+      return route.fulfill({ json: { dataVersion: 5, minuteGridVersion: 2, updatedAt: new Date().toISOString(), pages: 1,
         candles: Array.from({ length: 100 }, (_, i) => ({ time: 1760000400 + i * 86400, open: 100+i, high: 102+i, low: 99+i, close: 101+i, volume: 10 })) } });
     });
     await page.goto(process.env.INSTRUMENT_APP_URL || 'http://localhost:4265/pricesketch/');

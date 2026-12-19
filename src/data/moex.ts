@@ -212,7 +212,9 @@ export async function getCandles(
       }
     }
 
-    if (candles.size === previousCount && invalid < table.data.length) throw new Error('MOEX ISS повторила страницу свечей.');
+    if (candles.size === previousCount && invalid < table.data.length) {
+      throw new RepeatedCandlePageError([...candles.values()].sort((a, b) => a.time - b.time));
+    }
     start += table.data.length;
   }
 

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { getCandles, RepeatedCandlePageError } from '../src/data/moex';
+import { loadCompleteDateRanges } from '../scripts/market-moex';
 
 test('Повтор страницы ISS сохраняет уже полученные настоящие свечи в диагностируемой ошибке', async () => {
   const originalFetch = globalThis.fetch;
@@ -20,4 +21,25 @@ test('Повтор страницы ISS сохраняет уже получен
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('Частичная пагинация отбрасывается, а непересекающиеся полные диапазоны сохраняются', async () => {
+  const partial = { time: 1, open: 1, high: 999, low: 1, close: 999, volume: 999 };
+  const first = { time: Date.parse('2026-12-01T09:00:00Z') / 1000, open: 1, high: 2, low: 1, close: 2, volume: 1 };
+  const second = { ...first, time: Date.parse('2026-12-03T09:00:00Z') / 1000, close: 3 };
+  const ranges: string[] = [];
+  const result = await loadCompleteDateRanges(async (from, till) => {
+    ranges.push(`${from}:${till}`);
+    if (from === '2026-12-01' && till === '2026-12-03') throw new RepeatedCandlePageError([partial]);
+    return from === '2026-12-01' ? [first] : [second];
+  }, '2026-12-01', '2026-12-03');
+  expect(result).toEqual([first, second]);
+  expect(result).not.toContain(partial);
+  expect(ranges).toEqual(['2026-12-01:2026-12-03', '2026-12-01:2026-12-02', '2026-12-03:2026-12-03']);
+});
+
+test('Повтор ISS в минимальном диапазоне не превращает нулевое восстановление в успех', async () => {
+  const partial = { time: 1, open: 1, high: 100, low: 1, close: 100, volume: 50 };
+  await expect(loadCompleteDateRanges(async () => { throw new RepeatedCandlePageError([partial]); },
+    '2026-12-01', '2026-12-01')).rejects.toBeInstanceOf(RepeatedCandlePageError);
 });

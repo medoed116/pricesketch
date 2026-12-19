@@ -43,7 +43,7 @@ def main() -> None:
                     "open": 1000.0 + index * 0.1, "high": 1001.0 + index * 0.1,
                     "low": 999.0 + index * 0.1, "close": 1000.0 + index * 0.1, "volume": 100}
                    for index in range(120)]
-        market_page = {"dataVersion": 4, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        market_page = {"dataVersion": 5, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                        "pages": 1, "lastMinute": candles[-1]["time"], "candles": candles}
         seed_script = r"""(() => {
           if (sessionStorage.getItem('position-harness-seeded')) return;
@@ -91,7 +91,7 @@ def main() -> None:
                     route.fulfill(status=503, content_type="application/json", body='{"error":"feed unavailable"}')
                     return
                 quote_candle = {**candles[-1], "close": 1003.0 + len(ticker) + (0 if frame == '1m' else 50), "time": int(time.time() // 60 * 60)}
-                response = {"dataVersion": 4, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                response = {"dataVersion": 5, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                     "pages": 1, "lastMinute": quote_candle["time"], **({"minuteGridVersion": 2} if frame in {"5m", "15m", "30m"} else {}), "candles": [quote_candle]}
                 route.fulfill(status=200, content_type="application/json", body=json.dumps(response))
             page.route("**/data/market/*/*/tail.json", portfolio_quote)
