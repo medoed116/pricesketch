@@ -19,7 +19,7 @@ const frames = [
 const ohlcv = ['open', 'high', 'low', 'close', 'volume'] as const;
 let criticalDifferences = 0;
 const coverageCsv = ['ticker,begin_msk,observed_minutes,missing_minutes,minute_times_msk,native_10m_present'];
-const retryCsv = ['ticker,begin_msk,original_native_present,retry_native_present,retry_ohlcv,diagnostic'];
+const retryCsv = ['ticker,interval,begin_msk,original_native_present,retry_native_present,retry_ohlcv,diagnostic'];
 const coverageSummary: string[] = [];
 const csv = ['ticker,interval,begin_msk,status,differences,'
   + ohlcv.map(field => `from_1m_${field}`).join(',') + ',' + ohlcv.map(field => `iss_${field}`).join(',')];
@@ -80,19 +80,28 @@ async function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandl
     // Отсутствующую свечу нельзя объявлять совпавшей или автоматически незакрытой.
     const status = time + frameSeconds > snapshotSeconds ? 'open'
       : !candle || !iss ? 'missing_closed' : 'closed_mismatch';
-    if (status === 'missing_closed' && frame === '10m' && !iss && candle) {
+    let resolved = false;
+    if (status === 'missing_closed' && !iss && candle) {
       const instrument = instruments.find(item => item.ticker === ticker)!;
       const day = getMoscowDate(new Date(time * 1000));
       try {
         const contracts = await findContracts(instrument);
-        const retry = await loadMoexHistory(instrument, contracts, '10m', day, day);
+        const retry = await loadMoexHistory(instrument, contracts, frame, day, day);
         const fresh = retry.find(item => item.time === time);
-        retryCsv.push([ticker, moscow, 'false', String(Boolean(fresh)), fresh ? JSON.stringify(fresh).replaceAll(',', ';') : '', 'fresh_iss_request'].join(','));
-        console.log(`${ticker} 10m ${moscow}: повторный ISS запрос, свеча ${fresh ? 'найдена' : 'отсутствует'}`);
+        resolved = !!fresh && ohlcv.every(field => fresh[field] === candle[field]);
+        retryCsv.push([ticker, frame, moscow, 'false', String(Boolean(fresh)),
+          fresh ? JSON.stringify(fresh).replaceAll(',', ';') : '',
+          resolved ? 'resolved_exact_match' : fresh ? 'retry_mismatch' : 'still_missing'].join(','));
+        console.log(`${ticker} ${frame} ${moscow}: повторный ISS запрос: ${resolved ? 'точное совпадение' : fresh ? 'значения различаются' : 'отсутствует'}`);
       } catch (error) {
-        retryCsv.push([ticker, moscow, 'false', 'unknown', '', JSON.stringify(String(error))].join(','));
-        console.warn(`${ticker} 10m ${moscow}: повторный ISS запрос не удался: ${error}`);
+        retryCsv.push([ticker, frame, moscow, 'false', 'unknown', '', JSON.stringify(String(error))].join(','));
+        console.warn(`${ticker} ${frame} ${moscow}: повторный ISS запрос не удался: ${error}`);
       }
+    }
+    if (resolved) {
+      csv.push([ticker, frame === '1h' ? '60m' : frame, moscow, 'resolved_on_retry', fields.join('|'),
+        ...ohlcv.map(field => candle?.[field]), ...ohlcv.map(field => iss?.[field])].join(','));
+      continue;
     }
     if (status === 'open') provisional++;
     else if (status === 'missing_closed') missing++;
