@@ -134,3 +134,55 @@ html.ios-standalone { overflow: hidden; background: #29292c; }
 .wolfe-context-settings { grid-column: 1 / -1; padding: 4px 0; }
 .wolfe-context-settings > div { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .wolfe-context-settings small { display: block; margin: 4px 0; color: var(--muted); line-height: 1.35; }
+
+/* Compact controls in the About dialog; retain touch-friendly height. */
+#about-dialog .drawing-style-fields > button,
+#about-dialog .about-market-actions button,
+#about-dialog #github-token-form button,
+#about-dialog .market-collection-actions button {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 38px;
+  padding-inline: 0.8em;
+  font-size: 0.85em;
+}
+#about-dialog .about-information-collapsible {
+  padding: 0;
+  overflow: hidden;
+}
+#about-dialog .about-information-collapsible > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 9px 12px;
+  color: #bcbcc4;
+  font-size: 12px;
+  line-height: 1.4;
+}
+#about-dialog .about-information-collapsible > summary::-webkit-details-marker { display: none; }
+#about-dialog .about-information-collapsible > summary::after {
+  content: '⌄';
+  float: right;
+  margin-left: 8px;
+}
+#about-dialog .about-information-collapsible[open] > summary::after { content: '⌃'; }
+#about-dialog .about-information-content { padding: 0 12px 12px; }
+#about-dialog #data-report-status {
+  font-size: 0.78rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+#about-dialog .market-collection-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+#about-dialog .market-collection-actions button {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex: 0 1 auto;
+}
+#about-dialog .market-collection-actions #market-collect { flex: 1 1 auto; }
+#about-dialog .market-collection-actions [hidden] { display: none; }
