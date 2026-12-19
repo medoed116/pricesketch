@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { aggregateCandles } from '../src/data/aggregate';
+import { aggregateCandles, candleStart } from '../src/data/aggregate';
 import type { MoexCandle } from '../src/data/moex';
 import type { Timeframe } from '../src/data/instruments';
 
@@ -7,7 +7,7 @@ import type { Timeframe } from '../src/data/instruments';
 export function verifyMarketGrouping(
   source: readonly MoexCandle[], output: readonly MoexCandle[],
   frame: Exclude<Timeframe, '1m' | 'D'>, label: string,
-  allowOmittedBuckets = false,
+  allowedOmittedBuckets: ReadonlySet<number> = new Set(),
 ): number {
   const expected = aggregateCandles(source, frame);
   const expectedByTime = new Map(expected.map(candle => [candle.time, candle]));
@@ -21,8 +21,22 @@ export function verifyMarketGrouping(
     assert.deepEqual(candle, original, `${bar} · OHLCV не совпадает с исходными свечами`);
   }
   const omitted = expected.filter(candle => !publishedTimes.has(candle.time));
-  if (!allowOmittedBuckets) {
-    assert.equal(omitted.length, 0, `${label} · отсутствуют подтверждённые интервалы`);
+  for (const candle of omitted) {
+    assert.ok(allowedOmittedBuckets.has(candle.time), `${label} · пропущена корзина без подтверждения неполноты: ${candle.time}`);
   }
   return omitted.length;
+}
+
+/** Отсутствующий нативный H1 с наблюдениями 1m/10m — свидетельство неподтверждённой корзины. */
+export function uncertainParentBuckets(
+  hourly: readonly MoexCandle[], minute: readonly MoexCandle[], tenMinute: readonly MoexCandle[],
+  frame: '3h' | '4h',
+): Set<number> {
+  const nativeHours = new Set(hourly.map(candle => candle.time));
+  const parents = new Set<number>();
+  for (const candle of [...minute, ...tenMinute]) {
+    const hour = candleStart(candle.time, '1h');
+    if (!nativeHours.has(hour)) parents.add(candleStart(hour, frame));
+  }
+  return parents;
 }
