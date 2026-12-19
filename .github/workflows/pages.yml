@@ -45,10 +45,15 @@ jobs:
       - name: Проверить группировку и сверить 10m и 60m с ISS
         run: bun scripts/verify-market-frames.ts
       - name: Сохранить список расхождений с ISS
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: moex-iss-differences
-          path: reports/moex-iss-differences.csv
+          path: |
+            reports/moex-iss-differences.csv
+            reports/moex-native-10m-retry.csv
+            reports/moex-minute-coverage.csv
+          if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
