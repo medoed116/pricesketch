@@ -63,8 +63,6 @@
 #position-link-fields input:not([type=checkbox]), #position-link-fields select { width: 100%; min-width: 0; box-sizing: border-box; }
 #position-link-fields > label:has(input[type=checkbox]) { flex-direction: row; align-items: center; min-height: 44px; }
 #position-link-fields button { width: 100%; }
-.drawing-average-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; color: #dddde0; font-size: 13px; }
-#drawing-average-entry-line { width: 18px; height: 18px; }
 @media (min-width: 480px) {
   #position-link-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #position-link-fields legend, #position-link-fields button { grid-column: 1 / -1; }
