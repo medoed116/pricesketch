@@ -194,11 +194,6 @@ export function mountDrawingEngine(
         positionId: line.positionLink.positionId, expectedOpenLots: line.positionLink.lots,
         closeLots, exitPrice, exitTime: Math.floor(Date.now() / 1000) });
     },
-    showAverageEntryLine(value: boolean) {
-      showAverageEntryLine = value;
-      saveShowAverageEntryLine(value);
-      render();
-    },
     extension(extendStart, extendEnd) {
       const line = activeLine();
       if (line?.type === 'trend-line' && !line.locked) finish({ ...line, points: [...line.points], extendStart, extendEnd });
@@ -332,7 +327,7 @@ export function mountDrawingEngine(
     if (workspace?.saveFailed) hint = 'Рисунок в памяти. Сохранение недоступно.';
     tools.render({
       placing, anchorCount: anchors.length, available: !!workspace?.ready, saveFailed: workspace?.saveFailed, enabled, selected: displayedLine, hint, tool, magnet,
-      undo: !!workspace?.document.undo.length, redo: !!workspace?.document.redo.length, showAverageEntryLine,
+      undo: !!workspace?.document.undo.length, redo: !!workspace?.document.redo.length,
     });
     alertEditor.render(!!workspace?.ready, workspace?.ticker, line);
     drawing.redraw();
