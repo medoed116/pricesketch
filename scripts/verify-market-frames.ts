@@ -14,7 +14,7 @@ const frames = [
   { source: '1h', frame: '4h', inputSeconds: 3600, outputSeconds: 14400 },
 ] as const;
 const ohlcv = ['open', 'high', 'low', 'close', 'volume'] as const;
-const csv = ['ticker,interval,begin_msk,differences,'
+const csv = ['ticker,interval,begin_msk,status,differences,'
   + ohlcv.map(field => `from_1m_${field}`).join(',') + ',' + ohlcv.map(field => `iss_${field}`).join(',')];
 
 async function readHistory(dir: string): Promise<MarketPage> {
@@ -57,16 +57,26 @@ function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandle[], r
     .filter(time => time >= first && time <= last).sort((a, b) => a - b);
   assert.ok(times.length, `${ticker} ${frame} · нет общей истории для сверки`);
   const before = csv.length;
+  let confirmed = 0;
+  let provisional = 0;
+  const latestDerived = derived.at(-1)!.time;
+  const latestReference = reference.at(-1)!.time;
   for (const time of times) {
     const candle = byTime.get(time);
     const iss = byIssTime.get(time);
     const fields = !candle ? ['нет из 1m'] : !iss ? ['нет у ISS'] : ohlcv.filter(field => candle[field] !== iss[field]);
     if (!fields.length) continue;
     const moscow = new Date((time + 3 * 3600) * 1000).toISOString().replace('Z', '+03:00');
-    csv.push([ticker, frame === '1h' ? '60m' : frame, moscow, fields.join('|'),
+    // Последняя свеча каждого независимо загруженного источника может быть незакрытой.
+    // Не скрываем расхождение: фиксируем его отдельно и проверяем в следующем снимке.
+    const status = time === latestDerived || time === latestReference ? 'provisional' : 'confirmed';
+    if (status === 'confirmed') confirmed++;
+    else provisional++;
+    csv.push([ticker, frame === '1h' ? '60m' : frame, moscow, status, fields.join('|'),
       ...ohlcv.map(field => candle?.[field]), ...ohlcv.map(field => iss?.[field])].join(','));
   }
-  console.log(`${ticker} ${frame === '1h' ? '60m' : frame} ↔ ISS: ${times.length} интервалов, расхождений ${csv.length - before}`);
+  console.log(`${ticker} ${frame === '1h' ? '60m' : frame} ↔ ISS: ${times.length} интервалов, расхождений ${csv.length - before} (подтверждённых ${confirmed}, последних потенциально незакрытых ${provisional})`);
+  assert.equal(confirmed, 0, `${ticker} ${frame} · расхождения завершённых интервалов: ${confirmed}`);
 }
 
 const report = JSON.parse(await readFile('dist/data/data-report.json', 'utf8')) as {
