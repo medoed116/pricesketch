@@ -2,6 +2,8 @@ name: Market data dry run
 
 on:
   workflow_dispatch:
+  push:
+    branches: [fix/pages-confirmed-higher-frames]
 
 permissions:
   contents: read
@@ -37,6 +39,11 @@ jobs:
       - name: Пробная сборка без production-публикации
         if: steps.probe.outputs.ready == 'true'
         run: bun scripts/market-dry-run.ts
+      - name: Проверить доступность ISS для полного запуска
+        if: steps.probe.outputs.ready != 'true'
+        run: |
+          echo 'MOEX ISS probe not ready: dry run is blocked, not successful' >&2
+          exit 1
       - name: Сохранить доказательства и ограничения
         if: always()
         uses: actions/upload-artifact@v4
@@ -45,5 +52,7 @@ jobs:
           path: |
             reports/market-dry-run
             reports/moex-iss-differences.csv
+            reports/moex-minute-coverage.csv
+            reports/moex-native-10m-retry.csv
             dist/data/data-report.json
           if-no-files-found: error

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { aggregateCandles } from '../src/data/aggregate';
+import { verifyMarketGrouping, uncertainParentBuckets } from './market-grouping-verification';
 import { instruments, minuteGridVersion, usesMinuteGrid } from '../src/data/instruments';
 import type { MarketPage } from '../src/data/market';
 import type { MoexCandle } from '../src/data/moex';
+import { candleStart } from '../src/data/aggregate';
+import { findContracts, loadMoexHistory } from './market-moex';
+import { getMoscowDate } from '../src/data/moscow-time';
 
 const frames = [
   { source: '1m', frame: '5m', inputSeconds: 60, outputSeconds: 300 },
@@ -13,7 +17,11 @@ const frames = [
   { source: '1h', frame: '4h', inputSeconds: 3600, outputSeconds: 14400 },
 ] as const;
 const ohlcv = ['open', 'high', 'low', 'close', 'volume'] as const;
-const csv = ['ticker,interval,begin_msk,differences,'
+let criticalDifferences = 0;
+const coverageCsv = ['ticker,begin_msk,observed_minutes,missing_minutes,minute_times_msk,native_10m_present'];
+const retryCsv = ['ticker,interval,begin_msk,original_native_present,retry_native_present,retry_ohlcv,diagnostic'];
+const coverageSummary: string[] = [];
+const csv = ['ticker,interval,begin_msk,status,differences,'
   + ohlcv.map(field => `from_1m_${field}`).join(',') + ',' + ohlcv.map(field => `iss_${field}`).join(',')];
 
 async function readHistory(dir: string): Promise<MarketPage> {
@@ -46,30 +54,7 @@ function verifyCandles(candles: MoexCandle[], period: number, label: string): vo
   }
 }
 
-function verifyGrouping(source: MoexCandle[], output: MoexCandle[], period: number, label: string): void {
-  let index = 0;
-  for (const candle of output) {
-    const first = index;
-    const bar = `${label} · ${new Date(candle.time * 1000).toISOString()}`;
-    while (index < source.length && source[index].time < candle.time + period) {
-      assert.ok(source[index].time >= candle.time, `${bar} · исходная свеча вне интервала: ${source[index].time}`);
-      index++;
-    }
-    const children = source.slice(first, index);
-    assert.ok(children.length > 0, `${bar} · пустой интервал`);
-    assert.deepEqual(candle, {
-      time: candle.time,
-      open: children[0].open,
-      high: Math.max(...children.map(child => child.high)),
-      low: Math.min(...children.map(child => child.low)),
-      close: children.at(-1)!.close,
-      volume: children.reduce((sum, child) => sum + child.volume, 0),
-    }, bar);
-  }
-  assert.equal(index, source.length, `${label} · есть исходные свечи без интервала`);
-}
-
-function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandle[], reference: MoexCandle[]): void {
+async function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandle[], reference: MoexCandle[], snapshotAt: string): Promise<void> {
   const derived = aggregateCandles(minute, frame);
   const first = Math.max(derived[0].time, reference[0].time);
   const last = derived.at(-1)!.time;
@@ -79,16 +64,53 @@ function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandle[], r
     .filter(time => time >= first && time <= last).sort((a, b) => a - b);
   assert.ok(times.length, `${ticker} ${frame} · нет общей истории для сверки`);
   const before = csv.length;
+  let confirmed = 0;
+  let provisional = 0;
+  let missing = 0;
+  const snapshotSeconds = Date.parse(snapshotAt) / 1000;
+  assert.ok(Number.isFinite(snapshotSeconds), `${ticker} · некорректное время снимка`);
+  const frameSeconds = frame === '10m' ? 600 : 3600;
   for (const time of times) {
     const candle = byTime.get(time);
     const iss = byIssTime.get(time);
     const fields = !candle ? ['нет из 1m'] : !iss ? ['нет у ISS'] : ohlcv.filter(field => candle[field] !== iss[field]);
     if (!fields.length) continue;
     const moscow = new Date((time + 3 * 3600) * 1000).toISOString().replace('Z', '+03:00');
-    csv.push([ticker, frame === '1h' ? '60m' : frame, moscow, fields.join('|'),
+    // Время закрытия определяем по началу интервала и timestamp снимка, а не по позиции в массиве.
+    // Отсутствующую свечу нельзя объявлять совпавшей или автоматически незакрытой.
+    const status = time + frameSeconds > snapshotSeconds ? 'open'
+      : !candle || !iss ? 'missing_closed' : 'closed_mismatch';
+    let resolved = false;
+    if (status === 'missing_closed' && !iss && candle) {
+      const instrument = instruments.find(item => item.ticker === ticker)!;
+      const day = getMoscowDate(new Date(time * 1000));
+      try {
+        const contracts = await findContracts(instrument);
+        const retry = await loadMoexHistory(instrument, contracts, frame, day, day);
+        const fresh = retry.find(item => item.time === time);
+        resolved = !!fresh && ohlcv.every(field => fresh[field] === candle[field]);
+        retryCsv.push([ticker, frame, moscow, 'false', String(Boolean(fresh)),
+          fresh ? JSON.stringify(fresh).replaceAll(',', ';') : '',
+          resolved ? 'resolved_exact_match' : fresh ? 'retry_mismatch' : 'still_missing_after_3_attempts'].join(','));
+        console.log(`${ticker} ${frame} ${moscow}: повторный ISS запрос: ${resolved ? 'точное совпадение' : fresh ? 'значения различаются' : 'отсутствует'}`);
+      } catch (error) {
+        retryCsv.push([ticker, frame, moscow, 'false', 'unknown', '', JSON.stringify(String(error))].join(','));
+        console.warn(`${ticker} ${frame} ${moscow}: повторный ISS запрос не удался: ${error}`);
+      }
+    }
+    if (resolved) {
+      csv.push([ticker, frame === '1h' ? '60m' : frame, moscow, 'resolved_on_retry', fields.join('|'),
+        ...ohlcv.map(field => candle?.[field]), ...ohlcv.map(field => iss?.[field])].join(','));
+      continue;
+    }
+    if (status === 'open') provisional++;
+    else if (status === 'missing_closed') missing++;
+    else confirmed++;
+    csv.push([ticker, frame === '1h' ? '60m' : frame, moscow, status, fields.join('|'),
       ...ohlcv.map(field => candle?.[field]), ...ohlcv.map(field => iss?.[field])].join(','));
   }
-  console.log(`${ticker} ${frame === '1h' ? '60m' : frame} ↔ ISS: ${times.length} интервалов, расхождений ${csv.length - before}`);
+  console.log(`${ticker} ${frame === '1h' ? '60m' : frame} ↔ ISS: ${times.length} интервалов, расхождений ${csv.length - before} (расхождений закрытых ${confirmed}, отсутствующих закрытых ${missing}, незакрытых ${provisional})`);
+  criticalDifferences += confirmed + missing;
 }
 
 const report = JSON.parse(await readFile('dist/data/data-report.json', 'utf8')) as {
@@ -113,15 +135,46 @@ for (const instrument of instruments) {
     if (usesMinuteGrid(frame)) assert.equal(output.minuteGridVersion, minuteGridVersion, label);
     verifyCandles(input.candles, inputSeconds, `${instrument.ticker} ${source}`);
     verifyCandles(output.candles, outputSeconds, label);
-    verifyGrouping(input.candles, output.candles, outputSeconds, label);
+    const permitted = frame === '3h' || frame === '4h'
+      ? uncertainParentBuckets(hour.candles, minute.candles, ten.candles, frame)
+      : new Set<number>();
+    const omitted = verifyMarketGrouping(input.candles, output.candles, frame, label, permitted);
+    if (omitted) console.warn(`${label}: исключено неподтверждённых интервалов: ${omitted}`);
     console.log(`${label}: сверено ${output.candles.length} свечей с ${input.candles.length} свечами ${source}`);
   }
 
   assert.equal(ten.updatedAt, minute.updatedAt, `${instrument.ticker} · снимок 10m`);
-  compareIss(instrument.ticker, '10m', minute.candles, ten.candles);
-  compareIss(instrument.ticker, '1h', minute.candles, hour.candles);
+  const nativeTen = new Set(ten.candles.map(candle => candle.time));
+  const observedByBucket = new Map<number, number[]>();
+  for (const candle of minute.candles) {
+    const bucket = candleStart(candle.time, '10m');
+    const slots = observedByBucket.get(bucket) ?? [];
+    slots.push(candle.time);
+    observedByBucket.set(bucket, slots);
+  }
+  let full = 0;
+  let partial = 0;
+  let missingNative = 0;
+  for (const [bucket, slots] of observedByBucket) {
+    const unique = new Set(slots);
+    const absent = Array.from({length: 10}, (_, i) => bucket + i * 60).filter(time => !unique.has(time));
+    if (absent.length) partial++; else full++;
+    if (!nativeTen.has(bucket)) missingNative++;
+    const msk = new Date((bucket + 10800) * 1000).toISOString().replace('Z', '+03:00');
+    coverageCsv.push([instrument.ticker, msk, unique.size, absent.length,
+      [...unique].sort((a,b)=>a-b).map(time => new Date((time + 10800)*1000).toISOString().slice(11,16)).join('|'),
+      nativeTen.has(bucket)].join(','));
+  }
+  coverageSummary.push(`${instrument.ticker}: полных 10m=${full}, неполных=${partial}, нет нативных=${missingNative}`);
+  await compareIss(instrument.ticker, '10m', minute.candles, ten.candles, minute.updatedAt);
+  await compareIss(instrument.ticker, '1h', minute.candles, hour.candles, minute.updatedAt);
 }
 
 await mkdir('reports', { recursive: true });
 await writeFile('reports/moex-iss-differences.csv', csv.join('\n') + '\n');
-console.log(`Всего расхождений с ISS: ${csv.length - 1}. Список: reports/moex-iss-differences.csv`);
+await writeFile('reports/moex-minute-coverage.csv', coverageCsv.join('\n') + '\n');
+await writeFile('reports/moex-native-10m-retry.csv', retryCsv.join('\n') + '\n');
+console.log('Покрытие минут по всем инструментам:\n' + coverageSummary.join('\n'));
+console.log('Диагностика: reports/moex-minute-coverage.csv и reports/moex-native-10m-retry.csv');
+console.log(`Всего расхождений с ISS: ${csv.length - 1}; критических завершённых: ${criticalDifferences}. Список: reports/moex-iss-differences.csv`);
+assert.equal(criticalDifferences, 0, `Расхождения/пропуски завершённых интервалов: ${criticalDifferences}; подробности в CSV`);

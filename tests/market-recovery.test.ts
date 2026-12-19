@@ -60,7 +60,7 @@ test('реальный сборщик: новые HTTP503, старые обно
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('реальный сборщик: повтор 1h и нулевая минутная полнота сохраняют полный fallback', async () => {
+test('реальный сборщик: повтор 1h не маскируется несовместимым резервом v4', async () => {
   await mkdir('work', { recursive: true });
   const root = await mkdtemp(resolve('work/market-partial-'));
   try {
@@ -69,15 +69,11 @@ test('реальный сборщик: повтор 1h и нулевая мин�
     const child = Bun.spawn([process.execPath, '--preload', resolve('tests/fixtures/market-outage-preload.ts'), resolve('scripts/fetch-market.ts')],
       { cwd, env: { ...process.env, REPEAT_SBER_H1: '1' }, stdout: 'pipe', stderr: 'pipe' });
     const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
-    expect(code, out + err).toBe(0);
+    expect(code, out + err).toBe(1);
     const report = JSON.parse(await readFile(cwd+'/dist/data/data-report.json', 'utf8'));
-    expect(report.stale.find((item: { ticker: string }) => item.ticker === 'SBER')?.lastSuccess).toBe('2026-12-01T12:00:00.000Z');
-    for (const frame of timeframes) {
-      const snapshot = JSON.parse(await readFile(`${cwd}/dist/data/market/SBER/${frame}/0.json`, 'utf8'));
-      expect(snapshot.dataVersion).toBe(5);
-      expect(snapshot.updatedAt).toBe('2026-12-01T12:00:00.000Z');
-      expect(snapshot.candles).toEqual([{ time: 1796126400, open: 90, high: 95, low: 85, close: 90, volume: 900 }]);
-    }
+    expect(report.stale.some((item: { ticker: string }) => item.ticker === 'SBER')).toBe(false);
+    expect(report.incomplete.find((item: { ticker: string }) => item.ticker === 'SBER')?.status).toBe('incomplete');
+    expect(await Bun.file(cwd+'/dist/data/market/SBER/1h/0.json').exists()).toBe(false);
     expect((await readdir(cwd+'/dist/data/market')).filter(name => name.startsWith('.previous-'))).toEqual([]);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
