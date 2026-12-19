@@ -91,7 +91,7 @@ async function compareIss(ticker: string, frame: '10m' | '1h', minute: MoexCandl
         resolved = !!fresh && ohlcv.every(field => fresh[field] === candle[field]);
         retryCsv.push([ticker, frame, moscow, 'false', String(Boolean(fresh)),
           fresh ? JSON.stringify(fresh).replaceAll(',', ';') : '',
-          resolved ? 'resolved_exact_match' : fresh ? 'retry_mismatch' : 'still_missing'].join(','));
+          resolved ? 'resolved_exact_match' : fresh ? 'retry_mismatch' : 'still_missing_after_3_attempts'].join(','));
         console.log(`${ticker} ${frame} ${moscow}: повторный ISS запрос: ${resolved ? 'точное совпадение' : fresh ? 'значения различаются' : 'отсутствует'}`);
       } catch (error) {
         retryCsv.push([ticker, frame, moscow, 'false', 'unknown', '', JSON.stringify(String(error))].join(','));
