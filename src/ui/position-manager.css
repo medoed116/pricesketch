@@ -79,7 +79,7 @@
 }
 
 /* Mobile-friendly bottom action and uniform entry controls. */
-.position-manager > .position-footer { flex: none; padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border-top: 1px solid var(--border); border-bottom: 0; }
+.position-manager > .position-footer { flex: none; min-height: 44px; box-sizing: border-box; padding: 4px 12px; border-top: 1px solid var(--border); border-bottom: 0; }
 .position-manager > .position-footer h2 { margin: 0; font-size: 16px; }
 .position-manager > .position-footer form { margin-left: auto; }
 .position-grid > label { min-width: 0; }
@@ -90,7 +90,7 @@
 .position-journal-summary > .position-deposit, .position-journal-summary > .position-account { margin-inline: 9px; }
 .position-open-account-internal[hidden], #position-account[hidden] { display: none !important; }
 @media (max-width: 900px) {
-  .position-manager > .position-footer { padding-top: 7px; }
+  .position-manager > .position-footer { padding-top: 4px; }
   .position-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -102,3 +102,19 @@
   min-height: 42px; padding: 6px 9px; border: 1px solid #34445b; border-radius: 9px;
   background: #172231; color: #edf2fa; font: inherit; font-size: 14px;
 }
+
+/* Bottom tab switcher, above the compact title/close strip. */
+.position-manager > .position-tabs { order: 2; border-bottom: 0; border-top: 1px solid var(--border); padding: 4px 10px; gap: 5px; }
+.position-manager > .position-tabs button { min-height: 34px; font-size: 13px; }
+.position-manager > .position-footer { order: 3; }
+.position-manager > .position-status, .position-manager > .position-panels { order: 1; }
+.position-manager > .position-footer .debug-close { width: 34px; height: 34px; min-width: 34px; min-height: 34px; border-radius: 50%; font-size: 20px; }
+.position-grid > label { grid-template-rows: minmax(34px, auto) 42px; align-content: start; }
+.position-grid > label:has(#position-opened-at) { grid-template-rows: minmax(34px, auto) 42px; }
+.position-grid > label:has(#position-opened-at) small { display: inline; }
+.position-grid input, .position-grid select { height: 42px; min-height: 42px; }
+.position-grid #position-opened-at { -webkit-appearance: none; appearance: none; width: 100%; max-width: 100%; min-width: 0; overflow: hidden; text-align: left; font-size: 12px; padding: 4px; }
+.position-grid #position-opened-at::-webkit-date-and-time-value { text-align: left; min-width: 0; }
+.position-grid #position-opened-at::-webkit-datetime-edit { padding: 0; min-width: 0; font-size: 12px; }
+.position-grid #position-opened-at::-webkit-calendar-picker-indicator { width: 12px; margin: 0; padding: 0; }
+.position-link-options { box-sizing: border-box; width: 100%; }

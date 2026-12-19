@@ -22,11 +22,7 @@ import type { LocalPortfolioImportPlan } from '../storage/local-portfolio-import
 
 const modalMarkup = `
 <dialog id="position-manager" class="position-manager" aria-labelledby="position-manager-title">
-  <nav class="position-tabs" aria-label="Разделы торговли">
-    <button type="button" data-position-tab="entry" aria-pressed="true">Открыть</button>
-    <button type="button" data-position-tab="open" aria-pressed="false">Позиции</button>
-    <button type="button" data-position-tab="journal" aria-pressed="false">Журнал</button>
-  </nav>
+
   <p class="position-status" id="position-status" role="status" aria-live="polite"></p>
   <p class="position-status" id="position-market-status" role="status" aria-live="polite"></p>
   <div class="position-panels">
@@ -68,6 +64,11 @@ const modalMarkup = `
       <div id="trade-journal-list" class="position-list"></div>
     </section>
   </div>
+  <nav class="position-tabs" aria-label="Разделы торговли">
+    <button type="button" data-position-tab="entry" aria-pressed="true">Открыть</button>
+    <button type="button" data-position-tab="open" aria-pressed="false">Позиции</button>
+    <button type="button" data-position-tab="journal" aria-pressed="false">Журнал</button>
+  </nav>
   <footer class="debug-heading position-footer"><h2 id="position-manager-title">Позиции и журнал</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></footer>
 </dialog>`;
 
