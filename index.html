@@ -145,10 +145,13 @@
         <small class="build">Версия <span id="version"></span> <span aria-hidden="true">·</span>
           <time id="build-time" aria-label="Время сборки"></time></small>
       </section>
-      <div class="about-information">
-        <p>Данные MOEX ISS публикуются снимками через GitHub. Возраст последней минуты на экране отражает доступные опубликованные данные и зависит от времени публикации снимка, а не от заявленной задержки биржи.</p>
-        <p>Графики построены с использованием <a href="https://www.tradingview.com/">TradingView Lightweight Charts™</a>. Copyright (с) 2025 TradingView, Inc.</p>
-      </div>
+      <details class="about-information about-information-collapsible">
+        <summary>Информация об источнике данных</summary>
+        <div class="about-information-content">
+          <p>Данные MOEX ISS публикуются снимками через GitHub. Возраст последней минуты на экране отражает доступные опубликованные данные и зависит от времени публикации снимка, а не от заявленной задержки биржи.</p>
+          <p>Графики построены с использованием <a href="https://www.tradingview.com/">TradingView Lightweight Charts™</a>. Copyright (с) 2025 TradingView, Inc.</p>
+        </div>
+      </details>
       <section class="moex-check" id="moex-check" aria-label="Проверка MOEX" hidden>
         <p class="moex-check-status" id="moex-check-status" role="status"></p>
         <ul class="moex-check-candles" id="moex-check-candles"></ul>
@@ -162,8 +165,10 @@
           <input id="github-token" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="none" spellcheck="false" required>
           <button class="drawing-dialog-button" type="submit">Сохранить токен</button>
         </form>
-        <button class="drawing-dialog-button" id="github-token-remove" type="button" hidden>Удалить токен</button>
-        <button class="drawing-dialog-button" id="market-collect" type="button" hidden>Собрать свежие данные</button>
+        <div class="market-collection-actions">
+          <button class="drawing-dialog-button" id="github-token-remove" type="button" hidden>Удалить токен</button>
+          <button class="drawing-dialog-button" id="market-collect" type="button" hidden>Собрать свежие данные</button>
+        </div>
         <p id="market-collection-status" role="status"></p>
       </section></div>
     </dialog>
