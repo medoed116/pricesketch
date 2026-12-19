@@ -37,7 +37,6 @@ interface Actions {
   badgeHorizontal(value: BadgeAnchor): void;
   positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }): Promise<PositionLineActionResult>;
   partialClose(closeLots: number, exitPrice: number): Promise<PositionLineActionResult>;
-  showAverageEntryLine(value: boolean): void;
 }
 
 interface ToolState {
@@ -52,7 +51,6 @@ interface ToolState {
   selected?: Drawing;
   tool: DrawingTool;
   hint: string;
-  showAverageEntryLine: boolean;
 }
 
 function activate(button: HTMLButtonElement, action: () => void): void {
@@ -130,7 +128,6 @@ export function installDrawingTools(actions: Actions) {
   const positionOffset = get<HTMLInputElement>('drawing-position-follow-offset');
   const positionCloseLots = get<HTMLInputElement>('drawing-position-close-lots');
   const positionExitPrice = get<HTMLInputElement>('drawing-position-exit-price');
-  const averageEntryLine = get<HTMLInputElement>('drawing-average-entry-line');
   const lineActionMessage = (result: PositionLineActionResult, saved: string): string => result === 'saved' ? saved
     : result === 'saved_pending_projection' ? 'Финансовая запись сохранена; визуальная линия ожидает синхронизации.'
       : result === 'fee_mismatch' ? 'Комиссия остатка не совпадает с расчётом; проверьте объём и настройки комиссии.'
@@ -226,7 +223,6 @@ export function installDrawingTools(actions: Actions) {
     positionDraftFor = undefined;
     if (selectedDrawing) renderPositionFields(selectedDrawing);
   });
-  averageEntryLine.addEventListener('change', () => actions.showAverageEntryLine(averageEntryLine.checked));
   for (const id of ['edit-coordinates', 'place-coordinates']) {
     activate(get(id), () => actions.coordinates(coordinates));
   }
@@ -345,7 +341,6 @@ export function installDrawingTools(actions: Actions) {
       toolButton.toggleAttribute('data-active', state.enabled);
       toolButton.title = state.enabled ? drawingTools[state.tool] : 'Инструменты рисования';
       for (const option of magnetOptions) option.checked = option.value === state.magnet;
-      averageEntryLine.checked = state.showAverageEntryLine;
       hud.hidden = !state.enabled;
       hint.textContent = state.hint;
       markTool(state.tool);
