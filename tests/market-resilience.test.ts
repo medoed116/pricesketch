@@ -5,10 +5,21 @@ import { join } from 'node:path';
 import { filterCandles } from '../scripts/candle-quality';
 import type { SkippedCandle } from '../scripts/candle-quality';
 import { preservePrevious } from '../scripts/market-fallback';
+import { combineCandles, firstChangedCandle } from '../src/data/market';
 import { getCandles } from '../src/data/moex';
+import { timeframes } from '../src/data/instruments';
 
 const time = Date.parse('2026-12-04T13:00:00+03:00') / 1000;
 const valid = { time, open: 100, high: 105, low: 95, close: 101, volume: 20 };
+
+test('Tail объединяется с историей по времени, свежая свеча заменяет старую без дубликата', () => {
+  const old = [valid, { ...valid, time: time + 60, close: 102 }];
+  const tail = [{ ...valid, time: time + 60, close: 104 }, { ...valid, time: time + 120, close: 105 }];
+  const combined = combineCandles(old, tail);
+  expect(combined.map(candle => candle.time)).toEqual([time, time + 60, time + 120]);
+  expect(combined[1].close).toBe(104);
+  expect(firstChangedCandle(old, combined, 1)).toBe(1);
+});
 
 test('Некорректные свечи пропускаются с причиной, валидные сохраняются', () => {
   const report: SkippedCandle[] = [];
@@ -25,9 +36,9 @@ test('Некорректные свечи пропускаются с причи
 test('При ошибке источника можно сохранить прежний снимок всех интервалов', async () => {
   const output = await mkdtemp(join(tmpdir(), 'pricesketch-fallback-'));
   const updatedAt = '2026-12-04T09:00:00.000Z';
-  const snapshot = { updatedAt, pages: 1, dataVersion: 1, lastMinute: time, candles: [valid] };
+  const snapshot = { updatedAt, pages: 1, dataVersion: 4, lastMinute: time, candles: [valid] };
   try {
-    const lastSuccess = await preservePrevious('IRUS.P', output, 2, async path => {
+    const lastSuccess = await preservePrevious('IRUS.P', output, 5, async path => {
       if (path.endsWith('footprint.json')) throw new Error('Лента недоступна');
       return snapshot;
     });
@@ -35,9 +46,13 @@ test('При ошибке источника можно сохранить пр�
     const tail = JSON.parse(await readFile(join(output, 'IRUS.P/30m/tail.json'), 'utf8'));
     expect(lastSuccess).toBe(updatedAt);
     expect(saved.updatedAt).toBe(updatedAt);
-    expect(saved.dataVersion).toBe(2);
+    expect(saved.dataVersion).toBe(5);
     expect(saved.candles).toEqual([valid]);
     expect(tail.candles).toEqual([valid]);
+    for (const frame of timeframes) {
+      expect(JSON.parse(await readFile(join(output, `IRUS.P/${frame}/0.json`), 'utf8')).dataVersion).toBe(5);
+      expect(JSON.parse(await readFile(join(output, `IRUS.P/${frame}/tail.json`), 'utf8')).dataVersion).toBe(5);
+    }
   } finally {
     await rm(output, { recursive: true, force: true });
   }
@@ -45,13 +60,13 @@ test('При ошибке источника можно сохранить пр�
 
 test('При обрыве копирования ранее сохранённый снимок не повреждается', async () => {
   const output = await mkdtemp(join(tmpdir(), 'pricesketch-fallback-'));
-  const snapshot = { updatedAt: '2026-12-04T09:00:00.000Z', pages: 1, dataVersion: 2, candles: [valid] };
+  const snapshot = { updatedAt: '2026-12-04T09:00:00.000Z', pages: 1, dataVersion: 4, candles: [valid] };
   try {
-    await preservePrevious('IRUS.P', output, 2, async path => {
+    await preservePrevious('IRUS.P', output, 5, async path => {
       if (path.endsWith('footprint.json')) throw new Error('Нет ленты');
       return snapshot;
     });
-    await expect(preservePrevious('IRUS.P', output, 2, async path => {
+    await expect(preservePrevious('IRUS.P', output, 5, async path => {
       if (path.includes('/15m/')) throw new Error('HTTP 503');
       return { ...snapshot, updatedAt: '2026-12-04T10:00:00.000Z' };
     })).rejects.toThrow('HTTP 503');

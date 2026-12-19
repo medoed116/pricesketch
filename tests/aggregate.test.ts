@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { aggregateCandles } from '../src/data/aggregate';
+import { aggregateCandles, aggregateConfirmedHigherCandles, recoverHourlyCandles } from '../src/data/aggregate';
 import { minuteFrames } from '../src/data/instruments';
 
 const at = (clock: string, day = '02') => Date.parse(`2026-12-${day}T${clock}:00+03:00`) / 1000;
@@ -69,4 +69,45 @@ test('Минуты IRUS.P 19:33–19:35 входят в свечу 30m с нач
   expect(aggregateCandles(minutes, '30m')).toEqual([{
     time: at('19:30'), open: 2309.5, high: 2323, low: 2309.5, close: 2311.5, volume: 89371,
   }]);
+});
+
+test('Часовой OHLCV восстанавливается только при всех 60 минутах; нативный час имеет приоритет', () => {
+  const hour = at('10:00');
+  const minutes = Array.from({ length: 60 }, (_, index) => makeBar(hour + index * 60, index + 1, 1));
+  const native = makeBar(hour + 3600, 100, 9);
+  const result = recoverHourlyCandles([native], minutes);
+  expect(result.candles).toEqual([
+    { time: hour, open: 1, high: 62, low: 0, close: 61, volume: 60 }, native,
+  ]);
+  expect(result.added).toBe(1);
+  expect(recoverHourlyCandles([], minutes.slice(0, 50), [makeBar(hour, 1, 1)]).added).toBe(0);
+});
+
+test('Неполный час отмечается неизвестным, и не попадает в 3h/4h как полный', () => {
+  const hour = at('10:00');
+  const minutes = Array.from({ length: 50 }, (_, index) => makeBar(hour + index * 60, index + 1, 1));
+  const result = recoverHourlyCandles([], minutes);
+  expect(result.candles).toEqual([]);
+  expect(result.uncertainHours).toEqual(new Set([hour]));
+  const neighboring = [makeBar(hour - 3600, 10, 1), makeBar(hour + 3600, 20, 2)];
+  expect(aggregateConfirmedHigherCandles(neighboring, result.uncertainHours, '3h')).toEqual([]);
+  expect(aggregateConfirmedHigherCandles(neighboring, result.uncertainHours, '4h')).toEqual([]);
+});
+
+test('Незаполненные интервалы без сделок не создают свечей', () => {
+  const hour = at('10:00');
+  const tenMinute = [makeBar(hour, 100, 1)];
+  const result = recoverHourlyCandles([], [], tenMinute);
+  expect(result.candles).toEqual([]);
+  expect(result.uncertainHours).toEqual(new Set([hour]));
+});
+
+test('Полные шесть подтверждённых 10m свечей дают точный часовой OHLCV', () => {
+  const hour = at('10:00');
+  const tenMinute = Array.from({ length: 6 }, (_, index) => makeBar(hour + index * 600, index + 1, index + 1));
+  // Conflicting, sparse 1m evidence must not replace native 10m OHLCV.
+  const partialMinute = [makeBar(hour + 60, 900, 999)];
+  const result = recoverHourlyCandles([], partialMinute, tenMinute);
+  expect(result.candles).toEqual([{ time: hour, open: 1, high: 8, low: 0, close: 7, volume: 21 }]);
+  expect(result.uncertainHours.size).toBe(0);
 });

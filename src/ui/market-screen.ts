@@ -61,14 +61,17 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
   const collection = installMarketCollection(() => requested?.history?.updatedAt, poll.setRapid);
   const portfolioPoll = createMarketPoller(error => {
     const message = describeError(error);
-    if (message) setStatus(`Не удалось обновить котировки портфеля. ${message}`);
+    if (message) positionManager.setPortfolioMarketError(`Не удалось обновить котировки портфеля. ${message}`);
   });
   positionManager.subscribeOpenTickers(() => portfolioPoll.checkNow());
   const portfolioRequests = new Map<string, Promise<void>>();
   const portfolioControllers = new Map<string, AbortController>();
   async function refreshPortfolioQuotes(signal: AbortSignal): Promise<void> {
     const snapshot = positionManager.openTickers();
-    if (!snapshot.length) return;
+    if (!snapshot.length) {
+      positionManager.setPortfolioMarketError();
+      return;
+    }
     const version = await loadDataVersion(signal);
     const activeTickers = new Set<string>(snapshot.map(instrument => instrument.ticker));
     for (const [ticker, controller] of portfolioControllers) if (!activeTickers.has(ticker)) {
@@ -108,6 +111,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
     // Позиции, закрытые пока запрос выполнялся, не получают запоздалую цену.
     for (const ticker of [...(lastPortfolioTickers ?? [])]) if (!activeTickers.has(ticker)) positionManager.clearPortfolioMarket(ticker as Instrument['ticker']);
     lastPortfolioTickers = activeTickers;
+    positionManager.setPortfolioMarketError();
   }
   let lastPortfolioTickers: Set<string> | undefined;
 

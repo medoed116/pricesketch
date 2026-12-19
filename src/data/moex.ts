@@ -25,6 +25,13 @@ export interface MoexCandle {
   volume: number;
 }
 
+export class RepeatedCandlePageError extends Error {
+  constructor(readonly partialCandles: MoexCandle[]) {
+    super('MOEX ISS повторила страницу свечей.');
+    this.name = 'RepeatedCandlePageError';
+  }
+}
+
 export interface MoexSecurity {
   ticker: string;
   shortName: string;
@@ -173,7 +180,9 @@ export async function getCandles(
     const table = await fetchTable(url, 'candles');
     if (table.data.length === 0) break;
     const signature = JSON.stringify(table.data);
-    if (pagesSeen.has(signature)) throw new Error('MOEX ISS повторила страницу свечей.');
+    if (pagesSeen.has(signature)) {
+      throw new RepeatedCandlePageError([...candles.values()].sort((a, b) => a.time - b.time));
+    }
     pagesSeen.add(signature);
 
     const [begin, open, high, low, close, volume] = ['begin', 'open', 'high', 'low', 'close', 'volume']
@@ -203,7 +212,9 @@ export async function getCandles(
       }
     }
 
-    if (candles.size === previousCount && invalid < table.data.length) throw new Error('MOEX ISS повторила страницу свечей.');
+    if (candles.size === previousCount && invalid < table.data.length) {
+      throw new RepeatedCandlePageError([...candles.values()].sort((a, b) => a.time - b.time));
+    }
     start += table.data.length;
   }
 

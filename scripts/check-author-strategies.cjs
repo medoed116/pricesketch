@@ -7,11 +7,11 @@ try{
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{localStorage.setItem('replicatw.market.preferences',JSON.stringify({ticker:'SBER',timeframe:'1h'}));localStorage.setItem('author-drawing-sentinel','preserved');});
  await page.route('**/*',async r=>{const url=new URL(r.request().url());if(url.origin!==base)return r.abort();
-  if(url.pathname.endsWith('/manifest.json'))return r.fulfill({json:{dataVersion:3}});
+  if(url.pathname.endsWith('/manifest.json'))return r.fulfill({json:{dataVersion:5}});
   if(/\/data\/market\/.*\.json$/.test(url.pathname)){
    requests.push(url.pathname);const f=url.pathname.split('/').at(-2),seconds={'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'3h':10800,'4h':14400,D:86400,W:604800,M:2592000}[f]||3600;
    const end=1760000000,start=end-260*seconds,candles=Array.from({length:261},(_,i)=>{const close=100+i*.03+Math.sin(i*.4)*2;return {time:start+i*seconds,open:close-.02,high:close+.1,low:close-.1,close,volume:1000};});
-   return r.fulfill({json:{dataVersion:3,updatedAt:new Date().toISOString(),pages:1,closed:true,minuteGridVersion:2,candles}});
+   return r.fulfill({json:{dataVersion:5,updatedAt:new Date().toISOString(),pages:1,closed:true,minuteGridVersion:2,candles}});
   }return r.continue();
  });
  await page.goto(base+'/pricesketch/');await page.waitForSelector('#gerchik-author-options input',{state:'attached'});
