@@ -29,17 +29,17 @@ const modalMarkup = `
     <section data-position-panel="entry">
       <form id="position-entry-form" class="position-form">
         <div class="position-grid">
-          <label>Тикер <output id="position-ticker">—</output></label>
-          <label>Направление<select id="position-direction"><option value="long">Long</option><option value="short">Short</option></select></label>
-          <label>Цена входа<input id="position-entry-price" type="number" min="0" step="any" inputmode="decimal" required></label>
-          <label>Дата и время входа <small id="position-timezone"></small><input id="position-opened-at" type="datetime-local" step="1" required></label>
-          <label>Количество контрактов / лотов<input id="position-qty" type="number" min="1" step="1" inputmode="numeric" required></label>
-          <label>Шаг цены<input id="position-tick-size" type="number" min="0" step="any" inputmode="decimal" required></label>
-          <label>Стоимость шага, ₽<input id="position-tick-value" type="number" min="0" step="any" inputmode="decimal" required></label>
-          <label>Размер лота (справочно)<input id="position-lot-size" type="number" min="0" step="any" inputmode="decimal" required></label>
-          <label>ГО на контракт / лот, ₽<input id="position-go" type="number" min="0" step="any" inputmode="decimal" placeholder="Не задано"></label>
-          <label>Комиссия брокера, % за сторону<input id="position-broker-pct" type="number" min="0" max="99.999" step="any" inputmode="decimal" value="0"></label>
-          <label>Комиссия биржи, ₽ за сторону<input id="position-exchange-fee" type="number" min="0" step="any" inputmode="decimal" value="0"></label>
+          <label><span class="position-field-caption">Тикер</span><output id="position-ticker">—</output></label>
+          <label><span class="position-field-caption">Направление</span><select id="position-direction"><option value="long">Long</option><option value="short">Short</option></select></label>
+          <label><span class="position-field-caption">Цена входа</span><input id="position-entry-price" type="number" min="0" step="any" inputmode="decimal" required></label>
+          <label><span class="position-field-caption">Дата и время входа</span><small id="position-timezone"></small><input id="position-opened-at" type="datetime-local" step="1" required></label>
+          <label><span class="position-field-caption">Количество контрактов / лотов</span><input id="position-qty" type="number" min="1" step="1" inputmode="numeric" required></label>
+          <label><span class="position-field-caption">Шаг цены</span><input id="position-tick-size" type="number" min="0" step="any" inputmode="decimal" required></label>
+          <label><span class="position-field-caption">Стоимость шага, ₽</span><input id="position-tick-value" type="number" min="0" step="any" inputmode="decimal" required></label>
+          <label><span class="position-field-caption">Размер лота (справочно)</span><input id="position-lot-size" type="number" min="0" step="any" inputmode="decimal" required></label>
+          <label><span class="position-field-caption">ГО на контракт / лот, ₽</span><input id="position-go" type="number" min="0" step="any" inputmode="decimal" placeholder="Не задано"></label>
+          <label><span class="position-field-caption">Комиссия брокера, % за сторону</span><input id="position-broker-pct" type="number" min="0" max="99.999" step="any" inputmode="decimal" value="0"></label>
+          <label><span class="position-field-caption">Комиссия биржи, ₽ за сторону</span><input id="position-exchange-fee" type="number" min="0" step="any" inputmode="decimal" value="0"></label>
         </div>
         <fieldset class="position-link-options"><legend>Линия данных на графике</legend>
           <label class="position-check"><input id="position-link-line" type="checkbox" checked> Создать связанную линию данных</label>
