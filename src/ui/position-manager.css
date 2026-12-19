@@ -109,9 +109,18 @@
 .position-manager > .position-footer { order: 3; }
 .position-manager > .position-status, .position-manager > .position-panels { order: 1; }
 .position-manager > .position-footer .debug-close { width: 34px; height: 34px; min-width: 34px; min-height: 34px; border-radius: 50%; font-size: 20px; }
-.position-grid > label { grid-template-rows: minmax(34px, auto) 42px; align-content: start; }
-.position-grid > label:has(#position-opened-at) { grid-template-rows: minmax(34px, auto) 42px; }
-.position-grid > label:has(#position-opened-at) small { display: inline; }
+#position-entry-form > .position-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 9px; align-items: stretch; }
+#position-entry-form > .position-grid > label {
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; min-width: 0;
+}
+#position-entry-form .position-field-caption { display: block; line-height: 1.25; }
+#position-entry-form .position-field-caption small { display: inline; font-size: inherit; white-space: nowrap; }
+#position-entry-form > .position-grid > label > :is(input, select, output) {
+  flex: none; box-sizing: border-box; height: 42px; min-height: 42px; max-width: 100%; width: 100%;
+}
+@media (max-width: 320px) {
+  #position-entry-form > .position-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .position-grid input, .position-grid select { height: 42px; min-height: 42px; }
 .position-grid #position-opened-at { -webkit-appearance: none; appearance: none; width: 100%; max-width: 100%; min-width: 0; overflow: hidden; text-align: left; font-size: 12px; padding: 4px; }
 .position-grid #position-opened-at::-webkit-date-and-time-value { text-align: left; min-width: 0; }
