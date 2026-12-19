@@ -2,7 +2,8 @@ const tokenKey = 'replicatw.github.actions-token';
 const dispatchKey = 'replicatw.github.last-dispatch';
 const dispatchUrl = 'https://api.github.com/repos/medoed116/pricesketch/actions/workflows/pages.yml/dispatches';
 const cooldown = 3 * 60_000;
-const waitLimit = 6 * 60_000;
+const waitLimit = 15 * 60_000;
+const runListUrl = 'https://api.github.com/repos/medoed116/pricesketch/actions/workflows/pages.yml/runs?event=workflow_dispatch&per_page=10';
 // Запрос с токеном проходит мимо перехватчика сетевых запросов для 🐞.
 const dispatchFetch = window.fetch.bind(window);
 
@@ -33,7 +34,7 @@ export function installMarketCollection(currentSnapshot: () => string | undefine
   const status = document.querySelector<HTMLElement>('#market-collection-status')!;
   let countdownTimer: number | undefined;
   let sending = false;
-  let waiting: { baseline: number; timer: number } | undefined;
+  let waiting: { baseline: number; started: number; timer: number; poll: number; runId?: number } | undefined;
 
   function render(): void {
     const available = Boolean(readToken());
@@ -47,19 +48,50 @@ export function installMarketCollection(currentSnapshot: () => string | undefine
     }
     const seconds = Math.ceil(remaining / 1000);
     start.disabled = sending || waiting !== undefined || seconds > 0;
-    start.textContent = seconds > 0
-      ? `Повторно через ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-      : waiting ? 'Сборка выполняется…' : sending ? 'Запускаем сборку…' : 'Собрать свежие данные';
+    start.textContent = waiting ? 'Сборка выполняется…' : sending ? 'Запускаем сборку…'
+      : seconds > 0 ? `Повторно через ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+      : 'Собрать свежие данные';
     if (countdownTimer !== undefined) window.clearTimeout(countdownTimer);
     countdownTimer = available && seconds > 0 ? window.setTimeout(render, 1000) : undefined;
   }
 
   function finish(message: string): void {
-    if (waiting) window.clearTimeout(waiting.timer);
+    if (waiting) {
+      window.clearTimeout(waiting.timer);
+      window.clearInterval(waiting.poll);
+    }
     waiting = undefined;
     setRapid(false);
     status.textContent = message;
     render();
+  }
+
+  async function checkRun(): Promise<void> {
+    const state = waiting;
+    const token = readToken();
+    if (!state || !token) return;
+    try {
+      const response = await dispatchFetch(runListUrl, {
+        credentials: 'omit',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) return;
+      const payload = await response.json() as { workflow_runs?: Array<{ id: number; created_at: string; status: string; conclusion: string | null; html_url: string }> };
+      if (waiting !== state) return;
+      const run = payload.workflow_runs?.find(item => state.runId ? item.id === state.runId : Date.parse(item.created_at) >= state.started - 30_000);
+      if (!run) return;
+      state.runId = run.id;
+      if (run.status !== 'completed') {
+        status.textContent = 'GitHub Actions: сборка выполняется. Ожидаем публикацию данных…';
+      } else if (run.conclusion !== 'success') {
+        finish(`Сборка GitHub Actions завершилась: ${run.conclusion ?? 'ошибка'}. Данные не опубликованы. Проверьте Actions, запуск #${run.id}.`);
+      } else {
+        status.textContent = 'GitHub Actions завершилась успешно. Ожидаем появления опубликованного снимка…';
+      }
+    } catch {
+      // A transient GitHub API/network error must not leave the UI stuck indefinitely.
+    }
   }
 
   function observeSnapshot(updatedAt: string): void {
@@ -140,10 +172,11 @@ export function installMarketCollection(currentSnapshot: () => string | undefine
         status.textContent = dispatchError(response.status);
         return;
       }
-      waiting = { baseline, timer: window.setTimeout(() => {
-        finish('За 6 минут новый снимок не появился. Проверьте запуск во вкладке Actions на GitHub.');
-      }, waitLimit) };
-      status.textContent = 'Сборка запущена, данные появятся через 2–4 мин';
+      waiting = { baseline, started: Date.now(), timer: window.setTimeout(() => {
+        finish('За 15 минут новый снимок не появился. Проверьте запуск во вкладке Actions на GitHub.');
+      }, waitLimit), poll: window.setInterval(() => { void checkRun(); }, 15_000) };
+      void checkRun();
+      status.textContent = 'Запрос принят GitHub. Проверяем состояние Actions и публикацию снимка…';
       setRapid(true);
       const latest = currentSnapshot();
       if (latest) observeSnapshot(latest);
