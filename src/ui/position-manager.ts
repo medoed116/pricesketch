@@ -272,6 +272,8 @@ export function installPositionManager(chart: ChartBridge): {
     try {
       if (file.size > 5_000_000) throw new Error('Файл превышает допустимый размер 5 МБ.');
       const raw: unknown = JSON.parse(await file.text());
+      if (raw && typeof raw === 'object' && 'drawings' in raw && 'settings' in raw && !('trades' in raw))
+        throw new Error('Это резервная копия PriceSketch. Откройте «О приложении» → «Импортировать из JSON». Восстановление заменяет сохранённые данные; сначала экспортируйте текущее состояние.');
       const plan = planLocalPortfolioImport(raw);
       const ids = new Set([...state.positions.map(position => position.id), ...state.journal.map(slice => slice.positionId), ...(state.settings.importedTradeIds ?? [])]);
       importExistingIds = ids;
@@ -521,16 +523,7 @@ export function installPositionManager(chart: ChartBridge): {
       if (action.kind === 'hide') {
         const current = state.positions.find(position => position.id === action.positionId && position.ticker === action.ticker);
         if (!current) throw new Error('Связанная финансовая позиция не найдена');
-        if (!persist({ ...state, positions: state.positions.map(position => position.id === current.id
-          ? { ...position, drawingVisibility: 'hidden' as const, drawingSyncStatus: 'pending' as const } : position) })) return 'not_saved';
-        const synced = await syncProjection(current.ticker);
-        const statusSaved = persist({ ...state, positions: state.positions.map(position => position.id === current.id
-          ? { ...position, drawingSyncStatus: synced ? 'synced' as const : 'error' as const } : position) });
-        if (!synced || !statusSaved) {
-          announce('Настройка позиции сохранена; визуальная линия ожидает синхронизации.', true);
-          return 'saved_pending_projection';
-        }
-        return 'saved';
+        return setPositionVisibility(current, 'hidden');
       }
       if (action.kind === 'close') {
         const position = state.positions.find(item => item.id === action.positionId && item.ticker === action.ticker);
@@ -645,6 +638,32 @@ export function installPositionManager(chart: ChartBridge): {
   chart.subscribePositionDrawings(syncDrawingSnapshot);
   chart.subscribePositionLineActions(handlePositionLineAction);
 
+  // Меняем только визуальные метаданные существующей позиции, не создаём финансовую запись.
+  async function setPositionVisibility(position: PositionRecord, visibility: 'visible' | 'hidden'): Promise<PositionLineActionResult> {
+    const current = state.positions.find(item => item.id === position.id && item.ticker === position.ticker);
+    if (!current) return 'not_saved';
+    if (!persist({ ...state, positions: state.positions.map(item => item.id === current.id
+      ? { ...item, drawingVisibility: visibility, drawingSyncStatus: 'pending' as const } : item) })) return 'not_saved';
+    const synced = await syncProjection(current.ticker);
+    const statusSaved = persist({ ...state, positions: state.positions.map(item => item.id === current.id
+      ? { ...item, ...(synced && visibility === 'visible' ? { drawingId: item.drawingId ?? `financial-position:${item.id}` } : {}),
+        drawingSyncStatus: synced ? 'synced' as const : 'error' as const } : item) });
+    const pending = !synced || !statusSaved;
+    announce(pending ? 'Настройка сохранена; линия ожидает синхронизации. Повторите восстановление.'
+      : visibility === 'visible' ? 'Линия позиции восстановлена.' : 'Линия скрыта. Позиция и журнал сохранены.', pending);
+    render();
+    return pending ? 'saved_pending_projection' : 'saved';
+  }
+  async function togglePositionVisibility(position: PositionRecord, visibility: 'visible' | 'hidden'): Promise<void> {
+    try {
+      await withOperationLock(`position:${position.id}`, async () => {
+        const current = state.positions.find(item => item.id === position.id);
+        if (!current) return 'not_saved';
+        return setPositionVisibility(current, visibility);
+      });
+    } catch (error) { announce(error instanceof Error ? error.message : 'Не удалось изменить отображение позиции.', true); }
+  }
+
   async function togglePositionSettings(position: PositionRecord, element: HTMLInputElement | HTMLSelectElement): Promise<void> {
     const existing = state.positions.find(item => item.id === position.id);
     if (!existing) return;
@@ -667,7 +686,9 @@ export function installPositionManager(chart: ChartBridge): {
       position = latest;
       const slices = state.journal.filter(slice => slice.positionId === position.id);
       let rollback = false;
-      if (slices.length) rollback = window.confirm(`У позиции ${position.ticker} есть ${slices.length} записей закрытия.\n\nОК — удалить их из журнала и отменить их влияние на депозит.\nОтмена — удалить позицию, оставить закрытия как историю.`);
+      if (slices.length && !window.confirm(`Действительно удалить позицию ${position.ticker} · ${position.direction === 'long' ? 'Long' : 'Short'} · ${position.openLots} из ${position.initialLots} лот?\nОтмена — ничего не изменять.`)) return 'not_saved';
+      if (slices.length) rollback = window.confirm(`У позиции ${position.ticker} есть ${slices.length} записей закрытия.\n\nОК — включить их удаление из журнала и отмену их влияния на депозит.\nОтмена — оставить записи как историю.\nНичего не удаляется до следующего подтверждения.`);
+      if (!window.confirm(`Действительно удалить позицию ${position.ticker} · ${position.direction === 'long' ? 'Long' : 'Short'} · ${position.openLots} из ${position.initialLots} лот?\n\n${rollback ? 'Записи закрытия также будут удалены, депозит пересчитан.' : 'Записи закрытия сохранятся в журнале.'}\nОтмена — ничего не изменять.`)) return 'not_saved';
       const importedTradeIds = state.settings.importedTradeIds ?? [];
       const next = { ...state, settings: { ...state.settings, importedTradeIds: importedTradeIds.includes(position.id) ? importedTradeIds : [...importedTradeIds, position.id] },
         positions: state.positions.filter(item => item.id !== position.id),
@@ -931,7 +952,14 @@ export function installPositionManager(chart: ChartBridge): {
       });
       const edit = button('Редактировать', () => startEdit(position));
       const remove = button('Удалить позицию', () => removePosition(position), 'position-danger');
-      controls.append(toggleLink, edit, remove); item.append(controls);
+      const visibilityPending = position.drawingSyncStatus === 'error' || position.drawingSyncStatus === 'pending';
+      const hidden = position.drawingVisibility === 'hidden';
+      const visibilityLabel = visibilityPending ? (hidden ? 'Повторить скрытие' : 'Восстановить линию')
+        : hidden ? 'Показать на графике' : 'Скрыть на графике';
+      const targetVisibility = visibilityPending ? (hidden ? 'hidden' : 'visible') : hidden ? 'visible' : 'hidden';
+      const visibility = button(visibilityLabel, () => void togglePositionVisibility(position, targetVisibility));
+      visibility.dataset.positionVisibility = position.drawingVisibility ?? 'visible';
+      controls.append(toggleLink, visibility, edit, remove); item.append(controls);
       if (position.status !== 'closed' && position.openLots > 0) {
       const closeForm = document.createElement('form'); closeForm.className = 'position-close-form';
       const closeQty = document.createElement('input'); closeQty.type = 'number'; closeQty.min = '1'; closeQty.step = '1'; closeQty.max = String(position.openLots); closeQty.value = String(position.openLots); closeQty.required = true; closeQty.setAttribute('aria-label', 'Количество лотов для закрытия');
@@ -940,7 +968,18 @@ export function installPositionManager(chart: ChartBridge): {
       closeForm.append(closeQty, closePrice, closeButton);
       closeForm.onsubmit = async event => {
         event.preventDefault(); closeButton.disabled = true;
-        try { await withOperationLock(`position:${position.id}`, async () => performClose(position, closeQty.valueAsNumber, closePrice.valueAsNumber)); render(); }
+        try {
+          const lots = closeQty.valueAsNumber, price = closePrice.valueAsNumber;
+          const result = await withOperationLock(`position:${position.id}`, async () => {
+            const latest = state.positions.find(item => item.id === position.id);
+            if (!latest || latest.status === 'closed' || !Number.isSafeInteger(lots) || lots <= 0 || lots > latest.openLots || !Number.isFinite(price) || price <= 0) {
+              announce('Проверьте объём и цену закрытия.', true); return 'not_saved';
+            }
+            if (!window.confirm(`Действительно закрыть ${lots} из ${latest.openLots} лот позиции ${latest.ticker} · ${latest.direction === 'long' ? 'Long' : 'Short'} по цене ${price}?\n\nЗакрытие будет записано в журнал и изменит расчёт баланса.\nОтмена — ничего не изменять.`)) return 'not_saved';
+            return performClose(latest, lots, price);
+          });
+          if (result !== 'not_saved') render();
+        }
         catch (error) { announce(error instanceof Error ? error.message : 'Не удалось закрыть позицию.', true); }
         finally { closeButton.disabled = false; }
       };
