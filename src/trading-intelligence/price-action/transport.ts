@@ -1,4 +1,4 @@
-import { priceAction, priceActionParameters } from './patterns';
+import { priceAction, priceActionParameters, patternKinds } from './patterns';
 import type { PatternKind, PriceActionOptions, PriceActionSignal } from './patterns';
 import { validateInput } from '../smc/contracts';
 import type { SmcInput } from '../smc/contracts';
@@ -28,7 +28,7 @@ export function preflightPriceAction(input: SmcInput, jobs: PaJob[]) {
     if (input.bars.length > priceActionLimits.bars)
         throw new RangeError(`Price Action: лимит ${priceActionLimits.bars} свечей; уменьшите историю`);
     validateInput(input);
-    if (jobs.length > 7 || new Set(jobs.map(j => j.kind)).size !== jobs.length)
+    if (jobs.length > patternKinds.length || new Set(jobs.map(j => j.kind)).size !== jobs.length)
         throw new RangeError('Invalid PA jobs');
     for (const job of jobs) {
         priceActionParameters({ ...job.options, patterns: [job.kind] }, input.tickSize);
