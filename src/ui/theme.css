@@ -49,10 +49,15 @@ input[type=checkbox], input[type=radio] { accent-color: #ccccd2; }
 .journal-swipe .alert-row { position: relative; background: #232325; border-bottom: 0; touch-action: pan-y; transition: transform 120ms; }
 .journal-delete { position: absolute; right: 0; top: 0; bottom: 0; width: 90px; border: 0; background: #b63747; color: #fff; cursor: pointer; }
 .journal-swipe[data-reveal] .alert-row { transform: translateX(-90px); }
-#ticker-button, #timeframe-button { touch-action: none; user-select: none; -webkit-touch-callout: none; }
+#ticker-button, #timeframe-button { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .wheel-picker {
   width: min(210px, 64.5vw); height: 302px; padding: 24px 8px; overflow: hidden;
   background: #242426; color: #dddde2; border: 1px solid #48484d; border-radius: 26px; box-shadow: 0 8px 32px #0008;
+}
+.wheel-picker[data-touch-hold=true] {
+  position: fixed; inset: 0; margin: auto; z-index: 10000;
+  box-shadow: 0 0 0 100vmax #0003, 0 8px 32px #0008;
+  pointer-events: none;
 }
 .wheel-picker::backdrop { background: #0003; }
 .wheel-list {
