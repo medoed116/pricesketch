@@ -8,6 +8,8 @@ import { degrees } from './degree';
 import { isWave } from './elliott';
 import { isAnnotation } from './model';
 import { fibonacciLevels, isFibonacci, parseLevels } from './fibonacci';
+import { captureTools, isCaptureTool } from './candle-capture';
+import type { CaptureTool } from './candle-capture';
 import { drawingTools, parseMagnetMode } from './model';
 import type { BadgeAnchor, Drawing, DrawingTool, LineStyle, MagnetMode } from './model';
 import type { PositionLineActionResult } from './position-line-actions';
@@ -28,7 +30,7 @@ interface Actions {
   duplicate(): void;
   lock(): void;
   style(value: Partial<LineStyle>): void;
-  choose(tool: DrawingTool): void;
+  choose(tool: DrawingTool | CaptureTool): void;
   editNote(): void;
   label(text: string): void;
   levels(values: number[]): void;
@@ -49,7 +51,7 @@ interface ToolState {
   undo: boolean;
   redo: boolean;
   selected?: Drawing;
-  tool: DrawingTool;
+  tool: DrawingTool | CaptureTool;
   hint: string;
 }
 
@@ -339,13 +341,13 @@ export function installDrawingTools(actions: Actions) {
     render(state: ToolState): void {
       toolButton.disabled = !state.available;
       toolButton.toggleAttribute('data-active', state.enabled);
-      toolButton.title = state.enabled ? drawingTools[state.tool] : 'Инструменты рисования';
+      toolButton.title = state.enabled ? ({ ...drawingTools, ...captureTools })[state.tool] : 'Инструменты рисования';
       for (const option of magnetOptions) option.checked = option.value === state.magnet;
       hud.hidden = !state.enabled;
       hint.textContent = state.hint;
       markTool(state.tool);
-      if (!note.open) get('drawing-note-title').textContent = drawingTools[state.selected?.type ?? state.tool];
-      get('place-coordinates').hidden = !state.placing || ['path', 'brush'].includes(state.tool) || isAnnotation(state.tool);
+      if (!note.open) get('drawing-note-title').textContent = ({ ...drawingTools, ...captureTools })[state.selected?.type ?? state.tool];
+      get('place-coordinates').hidden = !state.placing || ['path', 'brush'].includes(state.tool) || isCaptureTool(state.tool) || isAnnotation(state.tool);
       get('finish-path').hidden = !state.placing || state.tool !== 'path' || state.anchorCount < 2;
       undo.disabled = !state.undo;
       redo.disabled = !state.redo;

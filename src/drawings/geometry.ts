@@ -73,7 +73,7 @@ export function createProjection(chart: IChartApi, series: ISeriesApi<'Candlesti
       return { count: Math.abs(index(to) - index(from)), estimated };
     }
 
-    return { point, priceY, unproject, snapBarTime, candleSpan, formatPriceLabel, tickSize, pointValue, ticker, bars, size: chart.paneSize() };
+    return { point, priceY, unproject, snapBarTime, candleSpan, formatPriceLabel, tickSize, pointValue, ticker, bars, barSpacing: spacing, size: chart.paneSize() };
   }
 
   return {
