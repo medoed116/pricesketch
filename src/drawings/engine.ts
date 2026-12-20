@@ -71,6 +71,7 @@ export function mountDrawingEngine(
     afterMinute: alerts.latestMinute(ticker) ?? null, frame: currentFrame });
   const alertEditor = installAlertEditor({
     select(id) {
+      clearCapture();
       input.cancel();
       selected = id; anchors = []; placing = false; editingOnly = true;
       setMode(true);
@@ -360,7 +361,7 @@ export function mountDrawingEngine(
     let hint = editingOnly ? 'Коснитесь рисунка для редактирования' : steps[tool][tool === 'path' ? 0 : anchors.length];
     if (captureMode) hint = captureError || (captureMode === 'capture-three' ? 'Коснитесь центральной свечи' : captureFirst === undefined ? 'Коснитесь первой свечи' : 'Коснитесь последней свечи');
     if (line) hint = line.locked ? 'Рисунок заблокирован' : 'Перетащите рисунок';
-    if (magnet !== 'off') hint += magnet === 'strong' ? ' · Сильный магнит' : ' · Слабый магнит';
+    if (!captureMode && magnet !== 'off') hint += magnet === 'strong' ? ' · Сильный магнит' : ' · Слабый магнит';
     if (workspace?.saveFailed) hint = 'Рисунок в памяти. Сохранение недоступно.';
     tools.render({
       placing, anchorCount: anchors.length, available: !!workspace?.ready, saveFailed: workspace?.saveFailed, enabled, selected: displayedLine, hint, tool: captureMode ?? tool, magnet: captureMode ? 'off' : magnet,
@@ -451,6 +452,7 @@ export function mountDrawingEngine(
   }
   function history(direction: 'undo' | 'redo'): void {
     if (!workspace?.ready) return;
+    if (captureMode) { clearCapture(); setMode(false); return; }
     input.cancel();
     tools.closeNote();
     anchors = [];
@@ -489,6 +491,7 @@ export function mountDrawingEngine(
   return {
     volumeGuide, alertSnapshot: alerts.snapshot, checkAlerts: alerts.checkNow,
     setMarket(data: readonly MoexCandle[], frame?: Timeframe, ticker?: Ticker): void {
+      const cancelCaptureMode = !!captureMode && (ticker !== workspace?.ticker || frame !== currentFrame);
       if (ticker !== workspace?.ticker || frame !== currentFrame) clearCapture();
       projection.setData(data, frame);
       if (ticker !== workspace?.ticker) {
@@ -497,6 +500,7 @@ export function mountDrawingEngine(
         if (workspace?.ready) publishPositionDrawings(workspace);
         setMode(false);
       } else if (frame !== currentFrame) {
+        if (cancelCaptureMode) setMode(false);
         input.cancel();
         tools.closeNote();
         anchors = [];
