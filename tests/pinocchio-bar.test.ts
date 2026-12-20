@@ -16,7 +16,7 @@ function check(rows: Ohlc[], quality: 'ideal'|'medium'|undefined) {
         if (!quality) { expect(r).toEqual([]); continue; }
         expect(r.length).toBe(1);
         expect(r[0]).toMatchObject({kind:'pinocchio',quality,direction:reflected?'bullish':'bearish',index:2,anchorIndex:1,time:60,
-            price:reflected?-112:112,confirmedAt:180,availableAt:180,sourceIndices:[0,1,2]});
+            price:reflected?-rows[1][1]:rows[1][1],confirmedAt:180,availableAt:180,sourceIndices:[0,1,2]});
     }
 }
 test('Идеал: точная треть, глаза ровно 50%, произвольный диапазон глаз и зеркальность',()=>{
