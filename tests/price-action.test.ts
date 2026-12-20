@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { priceAction, priceActionParameters, patternKinds } from '../src/trading-intelligence/price-action/patterns';
 import { calculatePriceAction, preflightPriceAction, priceActionLimits } from '../src/trading-intelligence/price-action/transport';
-import { defaultPaConfig, restorePaConfig } from '../src/chart/price-action-settings';
+import { defaultPaConfig, restorePaConfig, pinPresets, pinFractionToPercent, pinPercentToFraction } from '../src/chart/price-action-settings';
 import { falseBreak, geometry, input, manual, mirror, options, pivot } from './fixtures/price-action/manual';
 import type { Ohlc } from './fixtures/price-action/manual';
 import type { SmcInput } from '../src/trading-intelligence/smc/contracts';
@@ -178,4 +178,25 @@ test('Budget failure is explicit and atomic, not silent truncation of dense sign
     expect(r.ok).toBe(false);
     expect(r).not.toHaveProperty('signals');
     expect(calculatePriceAction({ requestId: 43, input: input(manual[3].rows), jobs: [{ kind: 'railroad', options: geometry, direction: 'all' }] }).ok).toBe(true);
+});
+
+
+test('Pin Bar: пользовательские пресеты валидны, проценты не меняют контракт ядра', () => {
+    expect(pinPresets.balanced).toEqual({ left: 2, right: 2, minTailBody: 2.5, maxNoseFraction: .1, bodyZoneFraction: .3 });
+    for (const p of Object.values(pinPresets)) {
+        const pin = { minTailBody: p.minTailBody, maxNoseFraction: pinPercentToFraction(pinFractionToPercent(p.maxNoseFraction)), bodyZoneFraction: pinPercentToFraction(pinFractionToPercent(p.bodyZoneFraction)) };
+        expect(pin.maxNoseFraction).toBe(p.maxNoseFraction);
+        expect(pin.bodyZoneFraction).toBe(p.bodyZoneFraction);
+        const options = { patterns: ['pin'] as const, pin, pivot: { ...pivot, left: p.left, right: p.right } };
+        expect(() => priceActionParameters(options)).not.toThrow();
+        expect(priceAction(input(manual[0].rows), options)).toEqual(priceAction(input(manual[0].rows), { ...options, pin: { minTailBody: p.minTailBody, maxNoseFraction: p.maxNoseFraction, bodyZoneFraction: p.bodyZoneFraction } }));
+    }
+    for (const f of [0, .05, .1, .123456, .29, .3, .499999, 1e-8]) expect(pinPercentToFraction(pinFractionToPercent(f))).toBe(f);
+    expect(pinPercentToFraction(30)).toBe(.3);
+    expect(pinFractionToPercent(.29)).toBe(29);
+    for (const v of [-1, 50, 100, Infinity, NaN]) {
+        expect(() => priceActionParameters({ patterns: ['pin'], pin: { minTailBody: 2.5, maxNoseFraction: pinPercentToFraction(v), bodyZoneFraction: .3 } })).toThrow();
+    }
+    const saved = { ...defaultPaConfig(), options: { pin: { minTailBody: 2.7, maxNoseFraction: .123456, bodyZoneFraction: .29 } } };
+    expect(restorePaConfig(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
 });
