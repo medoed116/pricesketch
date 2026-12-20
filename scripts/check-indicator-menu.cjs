@@ -64,6 +64,22 @@ const origin=process.env.MENU_URL||'http://127.0.0.1:4220/pricesketch/';
    await page.keyboard.press('Escape');await page.locator('#strategies > .debug-heading .debug-close').click();
    rows.push({viewport,orientation:landscape?'landscape':'portrait',groups:true,settings:true,scroll:true,touch44:true,footer:true});
   }
+  // Таймфреймы: нижнее выравнивание, все 11 вариантов и прокрутка короткого экрана.
+  for(const viewport of [{width:320,height:640},{width:390,height:844},{width:844,height:390}]){
+   await page.setViewportSize(viewport);
+   await page.locator('#timeframe-button').click();
+   await footer('#timeframe-picker');
+   const list=page.locator('#timeframes');
+   const info=await list.evaluate(el=>{
+    const r=el.getBoundingClientRect(),header=el.parentElement.querySelector('.debug-heading').getBoundingClientRect();
+    return {gap:header.top-r.bottom,overflow:el.scrollWidth>el.clientWidth+1,scroll:el.scrollHeight>el.clientHeight,frames:[...el.querySelectorAll('button')].map(b=>b.dataset.frame),touch:[...el.querySelectorAll('button')].every(b=>b.getBoundingClientRect().height>=44)};
+   });
+   assert(Math.abs(info.gap)<=2&&!info.overflow&&info.touch,JSON.stringify(info));
+   assert.deepEqual(info.frames,['1m','5m','10m','15m','30m','1h','3h','4h','D','W','M']);
+   if(viewport.height===390)assert(info.scroll);
+   await page.locator('#timeframes [data-frame=M]').scrollIntoViewIfNeeded();
+   await page.locator('#timeframe-picker .debug-close').click();
+  }
   await page.setViewportSize({width:390,height:844});await page.locator('#indicators-toggle').click();await page.screenshot({path:'work/menu-indicators.png'});
   await page.locator('[data-kind=RSI] > label').click();await page.locator('[data-settings-open=settings-rsi]').click();assert(!(await page.locator('#rsi-divergence').isDisabled()));await page.locator('#rsi-divergence').check();await page.keyboard.press('Escape');
   await page.locator('[data-settings-open=settings-wolfe]').click();await page.locator('#settings-wolfe [name=length]').fill('17');await page.locator('#settings-wolfe [name=length]').press('Tab');await page.keyboard.press('Escape');
