@@ -1,9 +1,13 @@
 import { drawingTools } from './model';
+import { captureTools } from './candle-capture';
+import type { CaptureTool } from './candle-capture';
 import type { DrawingTool } from './model';
 
-const groups: Record<string, DrawingTool[]> = {
+type CatalogTool = DrawingTool | CaptureTool;
+const names = { ...drawingTools, ...captureTools };
+const groups: Record<string, CatalogTool[]> = {
   'Избранное': [],
-  'Инструменты': ['ruler'],
+  'Инструменты': ['ruler', 'capture-three', 'capture-range'],
   'Линии тренда': ['trend-line', 'ray', 'info-line', 'extended-line', 'trend-angle', 'horizontal-line', 'horizontal-ray', 'vertical-line', 'channel', 'pitchfork'],
   'Ганн и Фибоначчи': ['fib-retracement', 'fib-extension'],
   'Паттерны': ['elliott-impulse', 'elliott-correction', 'elliott-triangle', 'elliott-double', 'elliott-triple'],
@@ -12,7 +16,9 @@ const groups: Record<string, DrawingTool[]> = {
   'Комментирование': ['text', 'text-note', 'price-note', 'comment'],
 };
 
-const icons: Record<DrawingTool, string> = {
+const icons: Record<CatalogTool, string> = {
+  'capture-three': 'M3 3h19v19H3z M7 6v12m5 -14v17m5 -13v9',
+  'capture-range': 'M2 3h21v19H2z M6 9h13M6 13h13M6 17h13',
   'trend-line': 'M5 20L21 4 M3 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M19 4a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
   ray: 'M4 21L23 2 M10 15a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
   'info-line': 'M2 20L20 2 M13 15h10v7H13z',
@@ -37,20 +43,20 @@ const icons: Record<DrawingTool, string> = {
   'elliott-double': 'M1 4l7 15 6 -10 8 10', 'elliott-triple': 'M1 3l5 16 5 -10 4 8 4 -7 4 12',
 };
 
-export function installCatalog(choose: (tool: DrawingTool) => void) {
+export function installCatalog(choose: (tool: CatalogTool) => void) {
   const list = document.getElementById('drawing-tool-list')!;
   const tabs = document.getElementById('drawing-groups')!;
   const search = document.querySelector<HTMLInputElement>('#drawing-search')!;
   const prefs = 'replicatw.drawings.favorites';
-  let favorites = new Set<DrawingTool>();
+  let favorites = new Set<CatalogTool>();
   try { favorites = new Set(JSON.parse(localStorage.getItem(prefs) || '[]')); } catch { /* Настройки по умолчанию. */ }
   let group = 'Линии тренда';
-  let selected: DrawingTool;
+  let selected: CatalogTool;
   function render() {
     const query = search.value.trim().toLocaleLowerCase('ru');
     for (const tab of tabs.querySelectorAll('button')) tab.setAttribute('aria-pressed', String(!query && tab.textContent === group));
     document.getElementById('drawing-utilities')!.hidden = !!query || group !== 'Инструменты';
-    const tools = query ? Object.values(groups).flat().filter(t => drawingTools[t].toLocaleLowerCase('ru').includes(query))
+    const tools = query ? Object.values(groups).flat().filter(t => names[t].toLocaleLowerCase('ru').includes(query))
       : group === 'Избранное' ? Object.values(groups).flat().filter(t => favorites.has(t)) : groups[group];
     list.replaceChildren();
     for (const tool of tools) {
@@ -59,9 +65,9 @@ export function installCatalog(choose: (tool: DrawingTool) => void) {
       button.className = 'drawing-dialog-button tool-tile';
       button.dataset.tool = tool;
       button.setAttribute('aria-pressed', String(tool === selected));
-      button.title = drawingTools[tool] + ' · Удерживайте для избранного';
+      button.title = names[tool] + ' · Удерживайте для избранного';
       button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 25 25"><path d="' + icons[tool] + '"/></svg><span></span>';
-      button.lastElementChild!.textContent = drawingTools[tool];
+      button.lastElementChild!.textContent = names[tool];
       button.toggleAttribute('data-star', favorites.has(tool));
       const toggle = () => {
         if (favorites.has(tool)) favorites.delete(tool); else favorites.add(tool);
@@ -86,7 +92,7 @@ export function installCatalog(choose: (tool: DrawingTool) => void) {
   }
   search.oninput = render;
   render();
-  return (tool: DrawingTool) => {
+  return (tool: CatalogTool) => {
     selected = tool;
     for (const item of list.querySelectorAll<HTMLElement>('[data-tool]')) item.setAttribute('aria-pressed', String(item.dataset.tool === tool));
   };
