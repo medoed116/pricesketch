@@ -1,5 +1,6 @@
 import { priceActionParameters } from '../trading-intelligence/price-action/patterns';
 import type { PatternKind, PriceActionOptions } from '../trading-intelligence/price-action/patterns';
+import { mountPinGeometry } from './pin-geometry-settings';
 export const priceActionNames: Record<PatternKind, string> = { pin: 'Pin Bar', inside: 'Inside Bar', outside: 'Outside Bar', railroad: 'Рельсы / Railroad Tracks', reversal: 'Reversal Bar', engulfing: 'Engulfing', 'false-breakout': 'Ложный пробой уровня' };
 // Пользовательские пресеты геометрии, не авторские торговые правила.
 export const pinPresets = {
@@ -78,13 +79,13 @@ export function paSettingsFields(kind: PatternKind, config: PaConfig, root: HTML
         const saved = config.options.pin;
         const initial = saved ?? pinPresets.balanced;
         select('pinPreset', 'Пресет Pin Bar', 'custom', [['custom', 'Ручной'], ['soft', 'Мягкий'], ['balanced', 'Сбалансированный'], ['strict', 'Строгий']]);
-        num('minTailBody', 'Мин. отношение длинной тени к телу', initial.minTailBody, 1);
-        num('maxNoseFraction', 'Макс. доля короткой тени (%)', pinFractionToPercent(initial.maxNoseFraction), 0, 49.9999);
+        num('minTailBody', 'Нос — минимум от тела (%)', pinFractionToPercent(initial.minTailBody), 100);
+        num('maxNoseFraction', 'Хвост — максимум от свечи (%)', pinFractionToPercent(initial.maxNoseFraction), 0, 49.9999);
         num('bodyZoneFraction', 'Допустимая зона тела от края свечи (%)', pinFractionToPercent(initial.bodyZoneFraction), 0, 49.9999);
         const preset = selects.get('pinPreset')!;
         const values = (key: PinPreset): Record<string, number> => {
             const p = pinPresets[key];
-            return { left: p.left, right: p.right, minTailBody: p.minTailBody,
+            return { left: p.left, right: p.right, minTailBody: pinFractionToPercent(p.minTailBody),
                 maxNoseFraction: pinFractionToPercent(p.maxNoseFraction), bodyZoneFraction: pinFractionToPercent(p.bodyZoneFraction) };
         };
         const keys = Object.keys(values('balanced'));
@@ -92,10 +93,14 @@ export function paSettingsFields(kind: PatternKind, config: PaConfig, root: HTML
             preset.value = (Object.keys(pinPresets) as PinPreset[]).find(key =>
                 keys.every(field => numbers.get(field)!.value !== '' && Number(numbers.get(field)!.value) === values(key)[field])) ?? 'custom';
         };
+        const refreshGeometry = mountPinGeometry(root, {
+            nose: numbers.get('minTailBody')!, tail: numbers.get('maxNoseFraction')!, zone: numbers.get('bodyZoneFraction')!,
+        });
         preset.onchange = () => {
             const key = preset.value;
             if (key !== 'soft' && key !== 'balanced' && key !== 'strict') return;
             for (const [field, value] of Object.entries(values(key))) numbers.get(field)!.value = String(value);
+            refreshGeometry();
         };
         for (const key of keys) numbers.get(key)!.addEventListener('input', refreshPreset);
         refreshPreset();
@@ -118,14 +123,14 @@ export function paSettingsFields(kind: PatternKind, config: PaConfig, root: HTML
             throw new RangeError('Некорректное число: ' + key); return value; };
         const options: PriceActionOptions = { ...config.options, pivot: { left: n('left')!, right: n('right')!, scale: 'swing', equalPolicy: 'reject' }, trend: selects.get('trend')!.value as PriceActionOptions['trend'], proximityTicks: n('proximityTicks', true) };
         if (kind === 'pin') {
-            const fraction = (key: 'maxNoseFraction' | 'bodyZoneFraction') => {
+            const fraction = (key: 'minTailBody' | 'maxNoseFraction' | 'bodyZoneFraction') => {
                 const value = n(key)!;
                 const previous = config.options.pin?.[key];
                 // Нет изменений поля — сохраняем исходную дробь без округления.
                 return previous !== undefined && Number.isFinite(previous) && value === pinFractionToPercent(previous)
                     ? previous : pinPercentToFraction(value);
             };
-            options.pin = { minTailBody: n('minTailBody')!, maxNoseFraction: fraction('maxNoseFraction'), bodyZoneFraction: fraction('bodyZoneFraction') };
+            options.pin = { minTailBody: fraction('minTailBody'), maxNoseFraction: fraction('maxNoseFraction'), bodyZoneFraction: fraction('bodyZoneFraction') };
         }
         if (kind === 'railroad')
             options.railroad = { minBodyFraction: n('minBodyFraction')!, endpointTicks: n('endpointTicks')! };
