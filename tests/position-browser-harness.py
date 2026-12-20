@@ -116,6 +116,10 @@ def main() -> None:
             page.set_viewport_size({"width":390,"height":844})
             result["checks"]["mobile_viewport_width_overflow_pinned_tabs_portrait_landscape"] = True
             page.locator('[data-position-tab="open"]').click()
+            page.locator("#position-import-file").set_input_files({"name":"synthetic-backup.json","mimeType":"application/json","buffer":json.dumps({"version":1,"drawings":{},"settings":{}}).encode()})
+            expect(page.locator("#position-import-preview")).to_contain_text("О приложении")
+            assert page.locator("#position-import-preview .position-primary").count() == 0
+            result["checks"]["wrong_import_route_explains_backup"] = True
             import_file = {"schema":"pricesketch.local-portfolio","version":1,"deposit":60000,
               "defaults":{"autoFollow":True,"followOffsetBars":5},"trades":[{
                 "id":"fixture-import-001","ticker":"GLDRUBF","direction":"short","quantity":3,"entryPrice":1002,
@@ -204,6 +208,13 @@ def main() -> None:
             result["checks"]["portfolio_return_stays_stable_across_chart_timeframes"] = True
             page.locator("#positions-open").click()
             deleted_card = page.locator('#open-position-list article[data-position-id="fixture-deleted-002"]')
+            before_cancel = page.evaluate("() => Object.fromEntries(['pricesketch.open-positions.v1','pricesketch.trade-journal.v1','pricesketch.position-calc.v1'].map(k=>[k,localStorage.getItem(k)]))")
+            page.once("dialog", lambda d: d.dismiss())
+            deleted_card.get_by_role("button", name="Удалить позицию").click()
+            expect(deleted_card).to_be_visible()
+            assert page.evaluate("keys => Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]))", list(before_cancel)) == before_cancel
+            result["checks"]["cancel_delete_preserves_all_financial_buckets"] = True
+            page.once("dialog", lambda d: d.accept())
             deleted_card.get_by_role("button", name="Удалить позицию").click()
             page.wait_for_function("""() => !JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data
               .some(position=>position.id==='fixture-deleted-002') && JSON.parse(localStorage.getItem('pricesketch.position-calc.v1')).data
@@ -224,6 +235,12 @@ def main() -> None:
             imported_card = page.locator('#open-position-list article[data-position-id="fixture-import-001"]')
             imported_card.locator("form.position-close-form input").nth(0).fill("1")
             imported_card.locator("form.position-close-form input").nth(1).fill("1000")
+            before_cancel = page.evaluate("() => Object.fromEntries(['pricesketch.open-positions.v1','pricesketch.trade-journal.v1','pricesketch.position-calc.v1'].map(k=>[k,localStorage.getItem(k)]))")
+            page.once("dialog", lambda d: d.dismiss())
+            imported_card.locator("form.position-close-form button[type=submit]").click()
+            assert page.evaluate("keys => Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]))", list(before_cancel)) == before_cancel
+            result["checks"]["cancel_close_preserves_all_financial_buckets"] = True
+            page.once("dialog", lambda d: d.accept())
             imported_card.locator("form.position-close-form button[type=submit]").click()
             page.wait_for_function("""() => {
               const p=JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(x=>x.id==='fixture-import-001');
@@ -280,6 +297,25 @@ def main() -> None:
             assert len(doc["undo"]) == len(initial_doc["undo"]), "recovery must not add a user Undo action"
             result["checks"]["real_chart_idb_projection_keeps_legacy_and_adds_owned_line"] = True
             result["checks"]["projection_does_not_extend_undo_history"] = True
+            # Скрытие и восстановление не изменяют финансовые поля и не добавляют дубль.
+            financial_snapshot = """id => {
+              const p=JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data.find(p=>p.id===id);
+              const {drawingVisibility,drawingSyncStatus,drawingId,...finance}=p;
+              return {finance,journal:localStorage.getItem('pricesketch.trade-journal.v1')};
+            }"""
+            before_visibility = page.evaluate(financial_snapshot, position_id)
+            card.get_by_role("button", name="Скрыть на графике", exact=True).click()
+            expect(card.get_by_role("button", name="Показать на графике", exact=True)).to_be_visible(timeout=15_000)
+            hidden_doc = page.evaluate(async_storage, "GLDRUBF")
+            assert not any((line.get("positionLink") or {}).get("positionId")==position_id for line in hidden_doc["lines"])
+            assert page.evaluate(financial_snapshot, position_id) == before_visibility
+            card.get_by_role("button", name="Показать на графике", exact=True).click()
+            expect(card.get_by_role("button", name="Скрыть на графике", exact=True)).to_be_visible(timeout=15_000)
+            restored_doc = page.evaluate(async_storage, "GLDRUBF")
+            assert sum((line.get("positionLink") or {}).get("positionId")==position_id for line in restored_doc["lines"]) == 1
+            assert page.evaluate(financial_snapshot, position_id) == before_visibility
+            assert len(restored_doc["undo"]) == len(initial_doc["undo"])
+            result["checks"]["hide_show_preserves_finance_and_recreates_one_line"] = True
 
             page.keyboard.press("Escape")
             page.locator("#drawing-toggle").click()
@@ -313,6 +349,7 @@ def main() -> None:
             close_form = first_card.locator("form.position-close-form")
             close_form.locator("input").nth(0).fill("4")
             close_form.locator("input").nth(1).fill("1005")
+            page.once("dialog", lambda d: d.accept())
             close_form.locator("button[type=submit]").click()
             page.wait_for_function("""(id) => {
               const j=JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')||'{}').data||[];
@@ -322,6 +359,7 @@ def main() -> None:
             first_card = page.locator(f'#open-position-list article[data-position-id="{position_id}"]')
             first_card.locator("form.position-close-form input").nth(0).fill("6")
             first_card.locator("form.position-close-form input").nth(1).fill("1010")
+            page.once("dialog", lambda d: d.accept())
             first_card.locator("form.position-close-form button[type=submit]").click()
             page.wait_for_function("""(id) => JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')||'{}').data
               .filter(x=>x.positionId===id).length===2""", arg=position_id, timeout=15_000)
@@ -356,6 +394,7 @@ def main() -> None:
             first_card = page.locator(f'#open-position-list article[data-position-id="{position_id}"]')
             first_card.locator("form.position-close-form input").nth(0).fill("8")
             first_card.locator("form.position-close-form input").nth(1).fill("1015")
+            page.once("dialog", lambda d: d.accept())
             first_card.locator("form.position-close-form button[type=submit]").click()
             page.wait_for_function("""(id) => JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')||'{}').data
               .filter(x=>x.positionId===id).length===2""", arg=position_id, timeout=15_000)
