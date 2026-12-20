@@ -654,13 +654,12 @@ export function installPositionManager(chart: ChartBridge): {
     render();
     return pending ? 'saved_pending_projection' : 'saved';
   }
-  async function togglePositionVisibility(position: PositionRecord): Promise<void> {
+  async function togglePositionVisibility(position: PositionRecord, visibility: 'visible' | 'hidden'): Promise<void> {
     try {
       await withOperationLock(`position:${position.id}`, async () => {
         const current = state.positions.find(item => item.id === position.id);
         if (!current) return 'not_saved';
-        return setPositionVisibility(current, current.drawingVisibility === 'hidden' || current.drawingSyncStatus === 'error' || current.drawingSyncStatus === 'pending'
-          ? 'visible' : 'hidden');
+        return setPositionVisibility(current, visibility);
       });
     } catch (error) { announce(error instanceof Error ? error.message : 'Не удалось изменить отображение позиции.', true); }
   }
@@ -687,6 +686,7 @@ export function installPositionManager(chart: ChartBridge): {
       position = latest;
       const slices = state.journal.filter(slice => slice.positionId === position.id);
       let rollback = false;
+      if (slices.length && !window.confirm(`Действительно удалить позицию ${position.ticker} · ${position.direction === 'long' ? 'Long' : 'Short'} · ${position.openLots} из ${position.initialLots} лот?\nОтмена — ничего не изменять.`)) return 'not_saved';
       if (slices.length) rollback = window.confirm(`У позиции ${position.ticker} есть ${slices.length} записей закрытия.\n\nОК — включить их удаление из журнала и отмену их влияния на депозит.\nОтмена — оставить записи как историю.\nНичего не удаляется до следующего подтверждения.`);
       if (!window.confirm(`Действительно удалить позицию ${position.ticker} · ${position.direction === 'long' ? 'Long' : 'Short'} · ${position.openLots} из ${position.initialLots} лот?\n\n${rollback ? 'Записи закрытия также будут удалены, депозит пересчитан.' : 'Записи закрытия сохранятся в журнале.'}\nОтмена — ничего не изменять.`)) return 'not_saved';
       const importedTradeIds = state.settings.importedTradeIds ?? [];
@@ -952,9 +952,12 @@ export function installPositionManager(chart: ChartBridge): {
       });
       const edit = button('Редактировать', () => startEdit(position));
       const remove = button('Удалить позицию', () => removePosition(position), 'position-danger');
-      const visibilityLabel = position.drawingVisibility === 'hidden' ? 'Показать на графике'
-        : position.drawingSyncStatus === 'error' || position.drawingSyncStatus === 'pending' ? 'Восстановить линию' : 'Скрыть на графике';
-      const visibility = button(visibilityLabel, () => void togglePositionVisibility(position));
+      const visibilityPending = position.drawingSyncStatus === 'error' || position.drawingSyncStatus === 'pending';
+      const hidden = position.drawingVisibility === 'hidden';
+      const visibilityLabel = visibilityPending ? (hidden ? 'Повторить скрытие' : 'Восстановить линию')
+        : hidden ? 'Показать на графике' : 'Скрыть на графике';
+      const targetVisibility = visibilityPending ? (hidden ? 'hidden' : 'visible') : hidden ? 'visible' : 'hidden';
+      const visibility = button(visibilityLabel, () => void togglePositionVisibility(position, targetVisibility));
       visibility.dataset.positionVisibility = position.drawingVisibility ?? 'visible';
       controls.append(toggleLink, visibility, edit, remove); item.append(controls);
       if (position.status !== 'closed' && position.openLots > 0) {
