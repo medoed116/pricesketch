@@ -102,6 +102,61 @@ const origin=process.env.MENU_URL||'http://127.0.0.1:4220/pricesketch/';
    await page.mouse.up();await wheel.waitFor({state:'hidden'});
    await page.waitForFunction(({selector,before})=>document.querySelector(selector).textContent!==before,{selector,before});
   }
+  // Сенсорный путь — отдельно от mouse/pointer, с настоящими CDP touch events.
+  const cdp=await context.newCDPSession(page);
+  for(const selector of ['#timeframe-button','#ticker-button']){
+   const opener=page.locator(selector),wheel=page.locator('dialog.wheel-picker[open]');
+   const key=selector==='#ticker-button'?'ticker':'timeframe';
+   const current=()=>page.evaluate(k=>JSON.parse(localStorage.getItem('replicatw.market.preferences'))?.[k],key);
+   const before=await current(),box=await opener.boundingBox();assert(box);
+   const x=Math.round(box.x+box.width/2),y=Math.round(box.y+box.height/2);
+   const touch=(type,dy=0)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'||type==='touchCancel'?[]:[{x,y:y+dy,id:1}]});
+   await touch('touchStart');await wheel.waitFor({state:'visible'});
+   assert.equal(await wheel.evaluate(el=>el.matches(':modal')),false);
+   const list=wheel.locator('.wheel-list'),start=await list.evaluate(el=>el.scrollTop);
+   await touch('touchMove',-17);
+   await page.waitForFunction(start=>Math.abs(document.querySelector('dialog.wheel-picker[open] .wheel-list').scrollTop-start-17)<=1,start);
+   await touch('touchCancel');await wheel.waitFor({state:'hidden'});assert.equal(await current(),before);
+   await touch('touchStart');await wheel.waitFor({state:'visible'});
+   await touch('touchMove',-42);await touch('touchEnd');await wheel.waitFor({state:'hidden'});
+   await page.waitForFunction(({key,before})=>JSON.parse(localStorage.getItem('replicatw.market.preferences'))?.[key]!==before,{key,before});
+   const selected=await current();
+   // Удержание без движения сохраняет колесо для обычного выбора.
+   await touch('touchStart');await wheel.waitFor({state:'visible'});await touch('touchEnd');
+   await page.waitForTimeout(350);
+   assert(await wheel.isVisible());assert.equal(await wheel.evaluate(el=>el.matches(':modal')),true);
+   await wheel.locator('.wheel-close').click();assert.equal(await current(),selected);
+   // Короткое касание открывает обычный список, а не колесо.
+   await opener.tap();
+   const sheet=page.locator(selector==='#ticker-button'?'#ticker-search':'#timeframe-picker');
+   await sheet.waitFor({state:'visible'});assert.equal(await wheel.count(),0);
+   await sheet.locator('.debug-close').click();
+  }
+  // Нижнее управление тикерами: одинаковые кнопки и независимая прокрутка списка.
+  for(const viewport of [{width:320,height:640},{width:390,height:844},{width:844,height:390}]){
+   await page.setViewportSize(viewport);await page.locator('#ticker-button').click();
+   const sheet=page.locator('#ticker-search');
+   const geometry=()=>sheet.evaluate(el=>{
+    const rect=e=>e.getBoundingClientRect();
+    const list=el.querySelector('#ticker-results'),query=el.querySelector('#ticker-query'),toolbar=el.querySelector('.ticker-order-toolbar'),footer=el.querySelector('.debug-heading');
+    const buttons=[...toolbar.querySelectorAll('button')].filter(b=>getComputedStyle(b).display!=='none').map(rect);
+    return {ordered:rect(list).bottom<=rect(toolbar).top+1&&rect(toolbar).bottom<=rect(footer).top+1,
+     searchHidden:getComputedStyle(query).display==='none',
+     searchOrdered:rect(list).bottom<=rect(query).top+1&&rect(query).bottom<=rect(toolbar).top+1,
+     equal:buttons.length===2&&Math.abs(buttons[0].width-buttons[1].width)<=1&&Math.abs(buttons[0].height-buttons[1].height)<=1&&Math.abs(buttons[0].top-buttons[1].top)<=1&&buttons.every(b=>b.height>=44),
+     overflow:el.scrollWidth>el.clientWidth+1,scroll:list.scrollHeight>list.clientHeight};
+   });
+   let g=await geometry();assert(g.ordered&&g.searchOrdered&&!g.searchHidden&&g.equal&&!g.overflow&&g.scroll,JSON.stringify(g));
+   await sheet.getByRole('button',{name:'Изменить порядок',exact:true}).click();
+   g=await geometry();assert(g.ordered&&g.searchHidden&&g.equal&&!g.overflow,JSON.stringify(g));
+   await sheet.getByRole('button',{name:'Готово',exact:true}).click();
+   await sheet.locator('#ticker-query').fill('SBER');
+   assert.equal(await sheet.locator('#ticker-results li[data-ticker]').count(),1);
+   await sheet.locator('#ticker-query').fill('');
+   await sheet.locator('#favorite-filter').click();
+   assert.equal(await sheet.locator('#favorite-filter').getAttribute('aria-pressed'),'true');
+   await sheet.locator('.debug-close').click();
+  }
   await page.setViewportSize({width:390,height:844});await page.locator('#indicators-toggle').click();await page.screenshot({path:'work/menu-indicators.png'});
   await page.locator('[data-kind=RSI] > label').click();await page.locator('[data-settings-open=settings-rsi]').click();assert(!(await page.locator('#rsi-divergence').isDisabled()));await page.locator('#rsi-divergence').check();await page.keyboard.press('Escape');
   await page.locator('[data-settings-open=settings-wolfe]').click();await page.locator('#settings-wolfe [name=length]').fill('17');await page.locator('#settings-wolfe [name=length]').press('Tab');await page.keyboard.press('Escape');

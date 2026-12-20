@@ -107,7 +107,7 @@
   padding: 16px 3px;
 }
 
-.ticker-order-toolbar { display: flex; gap: 8px; padding: 4px 14px; flex-wrap: wrap; }
+.ticker-order-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 4px 14px 8px; }
 .ticker-order-toolbar button, .ticker-drag { min-height: 44px; border: 1px solid #444448; border-radius: 8px; background: #343437; color: #edf2fa; }
 .ticker-drag { flex: 0 0 44px; touch-action: none; user-select: none; cursor: grab; }
 .ticker-results .dragging { background: #394556; }
@@ -119,7 +119,17 @@
 
 #ticker-search.ticker-search { width: min(380px, 94vw); max-height: 80dvh; }
 #ticker-search.editing-order #ticker-query, #ticker-search.editing-order #favorite-filter { display: none; }
-.ticker-order-toolbar { flex-shrink: 0; }
+#ticker-search > #ticker-results { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
+#ticker-search > #ticker-query { box-sizing: border-box; flex: none; min-width: 0; min-height: 44px; margin: 4px 14px; }
+#ticker-search > .ticker-order-toolbar { flex: none; }
+#ticker-search .ticker-order-toolbar > button {
+  box-sizing: border-box; display: grid; place-items: center; align-self: stretch;
+  width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: 4px 6px;
+  font: inherit; font-size: 14px; line-height: 1.15; text-align: center; overflow-wrap: anywhere;
+}
+#ticker-search .ticker-order-toolbar > button[hidden],
+#ticker-search.editing-order .ticker-order-toolbar > #favorite-filter { display: none; }
+#ticker-search .ticker-order-toolbar > #favorite-filter[aria-pressed="true"] { border-color: #285448; color: var(--accent); }
 
 .instrument-spec-dialog { width: min(360px, 90vw); max-height: 80dvh; overflow: auto; background: #242426; color: #edf2fa; border: 1px solid #434347; border-radius: 16px; padding: 16px; }
 .instrument-spec-dialog::backdrop { background: #0009; }

@@ -118,7 +118,7 @@ button.alert-row { cursor: pointer; }
 #timeframes [aria-pressed=true], #ticker-results li:has([aria-current=true]) { background: #414145; color: white; border-radius: 15px; }
 #ticker-results .ticker-choice[aria-current=true] { color: white; }
 #timeframe-picker .debug-heading, #ticker-search .debug-heading { padding: 5px 8px; border: 0; }
-#ticker-search input, #ticker-search .favorite-filter { margin: 4px 8px; min-height: 34px; background: #343437; border-color: #444448; }
+#ticker-search input, #ticker-search .favorite-filter { background: #343437; border-color: #444448; }
 @media (max-height: 500px) {
   #drawing-picker { height: 90dvh; }
   #degree-dialog .debug-heading { position: sticky; top: 0; z-index: 1; background: #232325; }
