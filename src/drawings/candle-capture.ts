@@ -52,6 +52,21 @@ export function captureStamp(time: number): string {
   return local.replace('T', ' ') + ' ' + suffix;
 }
 
+/** При обновлении рынка сверяем исходные метки и OHLC, без подмены соседями. */
+export function captureMatches(snapshot: CandleCapture, bars: readonly MoexCandle[]): boolean {
+  if (!snapshot.bars.length) return false;
+  let lo = 0, hi = bars.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (bars[mid].time < snapshot.bars[0].time) lo = mid + 1; else hi = mid;
+  }
+  return snapshot.bars.every((saved, i) => {
+    const bar = bars[lo + i];
+    return !!bar && bar.time === saved.time && bar.open === saved.open && bar.high === saved.high
+      && bar.low === saved.low && bar.close === saved.close;
+  });
+}
+
 /** Перепроецируем те же временные метки на каждом кадре, не пересчитывая выбор. */
 export function captureBounds(snapshot: CandleCapture, transform: Transform) {
   const { bars } = snapshot;
@@ -75,7 +90,7 @@ export function captureBounds(snapshot: CandleCapture, transform: Transform) {
 export function paintCandleCapture(context: CanvasRenderingContext2D, snapshot: CandleCapture, transform: Transform): void {
   const { width, height } = transform.size;
   if (width < 40 || height < 30) return;
-  const color = '#f8bc62', bounds = captureBounds(snapshot, transform);
+  const color = '#f8bc62', matches = captureMatches(snapshot, transform.bars), bounds = matches ? captureBounds(snapshot, transform) : undefined;
   context.save();
   context.setLineDash([]);
   context.font = '12px ui-monospace, Menlo, monospace';
@@ -103,8 +118,9 @@ export function paintCandleCapture(context: CanvasRenderingContext2D, snapshot: 
   };
   add(snapshot.ticker + ' · ' + snapshot.frame + ' · ' + displayTimezoneTag(), color);
   add('OHLC · свечей: ' + snapshot.bars.length, color);
-  if (!bounds) add('Исходные свечи отсутствуют в истории', color);
-  else if (!visible) add('Выделение вне экрана', color);
+  if (!matches) add('Данные изменились: повторите захват', color);
+  else if (!bounds) add('Исходные свечи отсутствуют в истории', color);
+  else if (!visible || bounds.left < 0 || bounds.right > width || bounds.top < 0 || bounds.bottom > height) add('Не все свечи видны целиком', color);
   for (const [i, bar] of snapshot.bars.entries()) {
     add((i + 1) + ' | ' + captureStamp(bar.time), color);
     add('O ' + bar.open + ' H ' + bar.high + ' L ' + bar.low + ' C ' + bar.close);
@@ -122,7 +138,7 @@ export function paintCandleCapture(context: CanvasRenderingContext2D, snapshot: 
   const cardHeight = rows.length * lineHeight + 2 * inset;
   // Ставим карточку с противоположной стороны от выделенных свечей, если возможно.
   const top = 4, bottom = Math.max(4, height - cardHeight - 4);
-  const y = visible && bounds!.top < cardHeight + 20 && bottom > bounds!.bottom ? bottom : top;
+  const y = visible && bounds!.top - top < cardHeight + 15 && height - bounds!.bottom > bounds!.top ? bottom : top;
   const x = 4;
   context.fillStyle = '#101721f5'; context.fillRect(x, y, cardWidth, cardHeight);
   context.strokeStyle = color; context.lineWidth = 1; context.strokeRect(x, y, cardWidth, cardHeight);
