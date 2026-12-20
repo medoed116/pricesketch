@@ -16,6 +16,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
   let hold: number | undefined, settle: number | undefined;
   let startY = 0, origin = 0, pointer: number | undefined, moved = false;
   let touchId: number | undefined, touchAborted = false;
+  let idlePosition = 0;
   const holding = () => pointer !== undefined || touchId !== undefined;
   const height = 42;
   let dragFrame: number | undefined, pendingY: number | undefined;
@@ -63,6 +64,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     else dialog.showModal();
     index = values.length * 4 + Math.max(0, values.findIndex(v => v.value === current()));
     list.scrollTop = origin = index * height; highlight();
+    idlePosition = list.scrollTop;
     requestAnimationFrame(() => { opening = false; });
   }
   opener.addEventListener('pointerdown', event => {
@@ -139,6 +141,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
         opening = true;
         dialog.close(); delete dialog.dataset.touchHold; dialog.showModal();
         list.scrollTop = position; highlight();
+        idlePosition = list.scrollTop;
         requestAnimationFrame(() => { opening = false; });
       }
     }
@@ -158,7 +161,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
   }, true);
   list.addEventListener('scroll', () => {
     highlight(); clearTimeout(settle);
-    if (!dialog.open || opening || holding()) return;
+    if (!dialog.open || opening || holding() || Math.abs(list.scrollTop - idlePosition) < 1) return;
     settle = window.setTimeout(commit, 220);
   });
   dialog.addEventListener('close', () => { if (dialog.open) return; clearTimeout(settle); cancelDrag(); delete dialog.dataset.touchHold; window.setTimeout(() => { if (!dialog.open && !holding()) suppress = false; }, 500); });
