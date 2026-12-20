@@ -80,6 +80,28 @@ const origin=process.env.MENU_URL||'http://127.0.0.1:4220/pricesketch/';
    await page.locator('#timeframes [data-frame=M]').scrollIntoViewIfNeeded();
    await page.locator('#timeframe-picker .debug-close').click();
   }
+  // Удержание: промежуточная позиция не округляется до строки, отмена не меняет выбор.
+  await page.setViewportSize({width:390,height:844});
+  for(const selector of ['#timeframe-button','#ticker-button']){
+   const opener=page.locator(selector),before=await opener.textContent();
+   const box=await opener.boundingBox();assert(box);
+   const x=box.x+box.width/2,y=box.y+box.height/2;
+   await page.mouse.move(x,y);await page.mouse.down();
+   const wheel=page.locator('dialog.wheel-picker[open]');
+   await wheel.waitFor({state:'visible'});
+   const list=wheel.locator('.wheel-list');
+   const origin=await list.evaluate(el=>el.scrollTop);
+   await page.mouse.move(x,y-17,{steps:3});
+   await page.waitForFunction(start=>Math.abs(document.querySelector('dialog.wheel-picker[open] .wheel-list').scrollTop-start-17)<=1,origin);
+   assert.equal(await list.evaluate(el=>getComputedStyle(el).scrollSnapType),'none');
+   await page.mouse.up();
+   await wheel.waitFor({state:'hidden'});
+   assert.equal(await opener.textContent(),before);
+   await page.mouse.move(x,y);await page.mouse.down();await wheel.waitFor({state:'visible'});
+   await page.mouse.move(x,y-42,{steps:5});
+   await page.mouse.up();await wheel.waitFor({state:'hidden'});
+   await page.waitForFunction(({selector,before})=>document.querySelector(selector).textContent!==before,{selector,before});
+  }
   await page.setViewportSize({width:390,height:844});await page.locator('#indicators-toggle').click();await page.screenshot({path:'work/menu-indicators.png'});
   await page.locator('[data-kind=RSI] > label').click();await page.locator('[data-settings-open=settings-rsi]').click();assert(!(await page.locator('#rsi-divergence').isDisabled()));await page.locator('#rsi-divergence').check();await page.keyboard.press('Escape');
   await page.locator('[data-settings-open=settings-wolfe]').click();await page.locator('#settings-wolfe [name=length]').fill('17');await page.locator('#settings-wolfe [name=length]').press('Tab');await page.keyboard.press('Escape');
