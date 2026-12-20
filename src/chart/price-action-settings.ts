@@ -1,7 +1,8 @@
 import { priceActionParameters } from '../trading-intelligence/price-action/patterns';
 import type { PatternKind, PriceActionOptions } from '../trading-intelligence/price-action/patterns';
+import { defaultPinocchioOptions } from '../trading-intelligence/price-action/pinocchio';
 import { mountPinGeometry } from './pin-geometry-settings';
-export const priceActionNames: Record<PatternKind, string> = { pin: 'Pin Bar', inside: 'Inside Bar', outside: 'Outside Bar', railroad: 'Рельсы / Railroad Tracks', reversal: 'Reversal Bar', engulfing: 'Engulfing', 'false-breakout': 'Ложный пробой уровня' };
+export const priceActionNames: Record<PatternKind, string> = { pin: 'Pin Bar', pinocchio: 'Пиноккио Бар', inside: 'Inside Bar', outside: 'Outside Bar', railroad: 'Рельсы / Railroad Tracks', reversal: 'Reversal Bar', engulfing: 'Engulfing', 'false-breakout': 'Ложный пробой уровня' };
 // Пользовательские пресеты геометрии, не авторские торговые правила.
 export const pinPresets = {
     soft: { left: 2, right: 2, minTailBody: 2, maxNoseFraction: .2, bodyZoneFraction: .4 },
@@ -105,6 +106,25 @@ export function paSettingsFields(kind: PatternKind, config: PaConfig, root: HTML
         for (const key of keys) numbers.get(key)!.addEventListener('input', refreshPreset);
         refreshPreset();
     }
+    if (kind === 'pinocchio') {
+        const p = config.options.pinocchio ?? defaultPinocchioOptions();
+        for (const [key, text] of [['ideal', 'Идеальное качество'], ['medium', 'Среднее качество']] as const) {
+            const c = document.createElement('input'); c.type = 'checkbox'; c.name = key; c.checked = p[key]; checks.set(key, c); label(text, c);
+        }
+        const explanation = document.createElement('p');
+        explanation.textContent = 'Идеал: тело + хвост ≤ 1/3 свечи, выступ тела левого глаза 0%, глаза до 50% носа. Правый глаз может не достигать носа. Закрытие правого глаза за хвостом обязательно. Доджи допустим. Категории не пересекаются.';
+        root.append(explanation);
+        const heading = document.createElement('p'); heading.textContent = 'Среднее качество — настраиваемые допуски (%)'; root.append(heading);
+        for (const [key, title, min, max] of [
+            ['minNoseBody', 'Нос — минимум от тела', 100, 200],
+            ['maxTailFraction', 'Хвост — максимум от диапазона', 100/3, 50],
+            ['maxBodyTailFraction', 'Тело + хвост — максимум от диапазона', 100/3, 99.9999],
+            ['maxLeftEye', 'Левый глаз — максимум от носа', 50, 99.9999],
+            ['maxRightEye', 'Правый глаз — максимум от носа', 50, 99.9999],
+            ['leftBodyAllowance', 'Выступ тела левого глаза от носа', 0, 50],
+            ['leftShortAllowance', 'Недостижение носа левым глазом', 0, 50],
+        ] as const) num(key, title + ' (%)', pinFractionToPercent(p[key]), min, max);
+    }
     if (kind === 'railroad') {
         num('minBodyFraction', 'Мин. тело/диапазон — задайте', config.options.railroad?.minBodyFraction, 0, 1);
         num('endpointTicks', 'Допуск концов тел, тики — задайте', config.options.railroad?.endpointTicks, 0);
@@ -131,6 +151,17 @@ export function paSettingsFields(kind: PatternKind, config: PaConfig, root: HTML
                     ? previous : pinPercentToFraction(value);
             };
             options.pin = { minTailBody: fraction('minTailBody'), maxNoseFraction: fraction('maxNoseFraction'), bodyZoneFraction: fraction('bodyZoneFraction') };
+        }
+        if (kind === 'pinocchio') {
+            const previous = config.options.pinocchio ?? defaultPinocchioOptions();
+            const fraction = (key: 'minNoseBody' | 'maxTailFraction' | 'maxBodyTailFraction' | 'maxLeftEye' | 'maxRightEye' | 'leftBodyAllowance' | 'leftShortAllowance') => {
+                const value = n(key)!;
+                return value === pinFractionToPercent(previous[key]) ? previous[key] : pinPercentToFraction(value);
+            };
+            options.pinocchio = { ideal: checks.get('ideal')!.checked, medium: checks.get('medium')!.checked,
+                minNoseBody: fraction('minNoseBody'), maxTailFraction: fraction('maxTailFraction'),
+                maxBodyTailFraction: fraction('maxBodyTailFraction'), maxLeftEye: fraction('maxLeftEye'), maxRightEye: fraction('maxRightEye'),
+                leftBodyAllowance: fraction('leftBodyAllowance'), leftShortAllowance: fraction('leftShortAllowance') };
         }
         if (kind === 'railroad')
             options.railroad = { minBodyFraction: n('minBodyFraction')!, endpointTicks: n('endpointTicks')! };

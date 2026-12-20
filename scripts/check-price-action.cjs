@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
     await page.goto('http://127.0.0.1:4233/pricesketch/tests/worker-smoke/index.html?price-action=1');
     await page.waitForFunction(() => !!window.paTest); assert.equal(workers, 0);
     const verification = await page.evaluate(() => window.paTest.verify()), results = [];
-    for (const kind of ['pin', 'inside', 'outside', 'railroad', 'reversal', 'engulfing', 'false-breakout']) {
+    for (const kind of ['pin', 'pinocchio', 'inside', 'outside', 'railroad', 'reversal', 'engulfing', 'false-breakout']) {
       await page.evaluate(k => window.paTest.use(k), kind);
       await page.locator(`[data-price-action="${kind}"] >button`).click();
       const dialog = page.locator('#pa-settings-' + kind);
@@ -25,6 +25,11 @@ const assert = require('node:assert/strict');
         await dialog.locator('[name=maxNoseFraction]').fill('10');
         await dialog.locator('[name=bodyZoneFraction]').fill('25');
       }
+      if (kind === 'pinocchio') {
+        assert.equal(await dialog.locator('[name=ideal]').isChecked(), true);
+        assert.equal(await dialog.locator('[name=medium]').isChecked(), false);
+        await dialog.locator('[name=medium]').check();
+      }
       if (kind === 'railroad') { await dialog.locator('[name=minBodyFraction]').fill('0.7'); await dialog.locator('[name=endpointTicks]').fill('0'); }
       await dialog.locator('.method-open').click();
       if (kind === 'pin') {
@@ -40,6 +45,16 @@ const assert = require('node:assert/strict');
       await page.waitForFunction(k => document.querySelector(`[data-price-action="${k}"] output`).textContent.includes('форм'), kind);
       const status = await page.locator(`[data-price-action="${kind}"] >output`).textContent();
       assert(status.startsWith(kind === 'false-breakout' ? '2 форм' : '1 форм'), kind + ' ' + status);
+      if (kind === 'pinocchio') {
+        await page.locator('[data-price-action=pinocchio] >button').click();
+        await dialog.locator('[name=ideal]').uncheck();
+        await dialog.locator('.method-open').click();
+        await page.waitForFunction(() => document.querySelector('[data-price-action=pinocchio] >output').textContent.startsWith('0 форм'));
+        await page.locator('[data-price-action=pinocchio] >button').click();
+        await dialog.locator('[name=ideal]').check();
+        await dialog.locator('.method-open').click();
+        await page.waitForFunction(() => document.querySelector('[data-price-action=pinocchio] >output').textContent.startsWith('1 форм'));
+      }
       results.push({ kind, status }); await page.locator(`[data-price-action="${kind}"] >label input`).uncheck();
     }
     await page.locator('[data-price-action=inside] >label input').check();
@@ -58,7 +73,7 @@ const assert = require('node:assert/strict');
     for (const width of [320, 360, 375, 390, 414, 430]) for (const landscape of [false, true]) {
       const viewport = landscape ? { width: Math.round(width * 1.9), height: width } : { width, height: Math.round(width * 1.9) };
       await ui.setViewportSize(viewport); await ui.locator('#indicators-toggle').click();
-      for (const kind of ['pin', 'inside', 'outside', 'railroad', 'reversal', 'engulfing', 'false-breakout']) {
+      for (const kind of ['pin', 'pinocchio', 'inside', 'outside', 'railroad', 'reversal', 'engulfing', 'false-breakout']) {
         const gear = ui.locator(`[data-price-action="${kind}"] >button`); await gear.click();
         if (width === 320 && !landscape && kind === 'pin') await ui.screenshot({ path: '/tmp/price-action-mobile.png' });
         const bounds = await ui.locator('#pa-settings-' + kind).evaluate(e => {
