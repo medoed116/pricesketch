@@ -16,10 +16,24 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
   let hold: number | undefined, settle: number | undefined;
   let startY = 0, origin = 0, pointer: number | undefined, moved = false;
   const height = 42;
+  let dragFrame: number | undefined, pendingY: number | undefined;
+  function drawDrag() {
+    dragFrame = undefined;
+    if (pendingY === undefined || !dialog.open || pointer === undefined) return;
+    list.scrollTop = origin + startY - pendingY;
+    pendingY = undefined;
+    highlight();
+  }
+  function cancelDrag() {
+    if (dragFrame !== undefined) cancelAnimationFrame(dragFrame);
+    dragFrame = pendingY = undefined;
+    delete list.dataset.dragging;
+  }
   function highlight() {
-    index = Math.round(list.scrollTop / height);
+    const position = list.scrollTop / height;
+    index = Math.max(0, Math.min(list.children.length - 1, Math.round(position)));
     for (const [i, row] of [...list.children].entries()) {
-      const distance = Math.abs(i - index);
+      const distance = Math.abs(i - position);
       (row as HTMLElement).style.opacity = String(Math.max(0.15, 1 - distance * 0.24));
       row.setAttribute('aria-selected', String(i === index));
     }
@@ -39,6 +53,8 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
       button.onclick = () => { index = i; commit(); };
       list.append(button);
     }
+    // Во время удержания отключаем snap: колесо следует за пальцем, а не прыгает по строкам.
+    list.dataset.dragging = 'true';
     dialog.showModal();
     index = values.length * 4 + Math.max(0, values.findIndex(v => v.value === current()));
     list.scrollTop = origin = index * height; highlight();
@@ -54,23 +70,39 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     if (event.pointerId !== pointer) return;
     if (!dialog.open) { if (Math.abs(event.clientY - startY) > 8) clearTimeout(hold); return; }
     moved ||= Math.abs(event.clientY - startY) > 8;
-    list.scrollTop = origin + startY - event.clientY; highlight();
+    pendingY = event.clientY;
+    if (dragFrame === undefined) dragFrame = requestAnimationFrame(drawDrag);
   });
   function end(event: PointerEvent) {
     if (event.pointerId !== pointer) return;
-    clearTimeout(hold); pointer = undefined;
-    if (dialog.open && moved) commit();
+    clearTimeout(hold);
+    if (dialog.open) {
+      moved ||= Math.abs(event.clientY - startY) > 8;
+      if (moved) {
+        // Последняя позиция учитывается синхронно: без инерции и ожидания settle.
+        if (dragFrame !== undefined) cancelAnimationFrame(dragFrame);
+        pendingY = event.clientY;
+        drawDrag();
+        commit();
+      }
+    }
+    pointer = undefined;
+    cancelDrag();
   }
   opener.addEventListener('pointerup', end);
-  opener.addEventListener('pointercancel', event => { clearTimeout(hold); pointer = undefined; if (dialog.open) dialog.close(); });
+  opener.addEventListener('pointercancel', event => {
+    if (event.pointerId !== pointer) return;
+    clearTimeout(hold); pointer = undefined; cancelDrag();
+    if (dialog.open) dialog.close();
+  });
   opener.addEventListener('contextmenu', event => event.preventDefault());
   opener.addEventListener('click', event => {
     if (suppress) { event.preventDefault(); event.stopImmediatePropagation(); suppress = false; }
   }, true);
   list.addEventListener('scroll', () => {
     highlight(); clearTimeout(settle);
-    if (opening || pointer !== undefined) return;
+    if (!dialog.open || opening || pointer !== undefined) return;
     settle = window.setTimeout(commit, 220);
   });
-  dialog.addEventListener('close', () => { clearTimeout(settle); window.setTimeout(() => { suppress = false; }, 500); });
+  dialog.addEventListener('close', () => { clearTimeout(settle); cancelDrag(); window.setTimeout(() => { suppress = false; }, 500); });
 }

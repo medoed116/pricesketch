@@ -13,9 +13,29 @@ const assert = require('node:assert/strict');
       await page.locator(`[data-price-action="${kind}"] >button`).click();
       const dialog = page.locator('#pa-settings-' + kind);
       await dialog.locator('[name=left]').fill('1'); await dialog.locator('[name=right]').fill('1');
-      if (kind === 'pin') { await dialog.locator('[name=minTailBody]').fill('2'); await dialog.locator('[name=maxNoseFraction]').fill('0.1'); await dialog.locator('[name=bodyZoneFraction]').fill('0.25'); }
+      if (kind === 'pin') {
+        await dialog.locator('[name=pinPreset]').selectOption('strict');
+        assert.equal(await dialog.locator('[name=minTailBody]').inputValue(), '300');
+        assert.equal(await dialog.locator('[data-pin-range=tail]').inputValue(), '5');
+        await dialog.locator('[data-pin-range=nose]').evaluate(el => { el.value = '450'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+        assert.equal(await dialog.locator('[name=minTailBody]').inputValue(), '450');
+        assert.equal(await dialog.locator('[name=pinPreset]').inputValue(), 'custom');
+        await dialog.locator('[name=left]').fill('1'); await dialog.locator('[name=right]').fill('1');
+        await dialog.locator('[name=minTailBody]').fill('200');
+        await dialog.locator('[name=maxNoseFraction]').fill('10');
+        await dialog.locator('[name=bodyZoneFraction]').fill('25');
+      }
       if (kind === 'railroad') { await dialog.locator('[name=minBodyFraction]').fill('0.7'); await dialog.locator('[name=endpointTicks]').fill('0'); }
       await dialog.locator('.method-open').click();
+      if (kind === 'pin') {
+        const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('pricesketch.price-action.v1.pin')).options.pin);
+        assert.deepEqual(saved, { minTailBody: 2, maxNoseFraction: .1, bodyZoneFraction: .25 });
+        await page.locator('[data-price-action=pin] >button').click();
+        assert.equal(await dialog.locator('[name=minTailBody]').inputValue(), '200');
+        await dialog.locator('[name=pinPreset]').selectOption('soft');
+        await dialog.locator('.debug-close').click();
+        assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('pricesketch.price-action.v1.pin')).options.pin), saved);
+      }
       await page.locator(`[data-price-action="${kind}"] >label input`).check();
       await page.waitForFunction(k => document.querySelector(`[data-price-action="${k}"] output`).textContent.includes('форм'), kind);
       const status = await page.locator(`[data-price-action="${kind}"] >output`).textContent();
@@ -43,7 +63,7 @@ const assert = require('node:assert/strict');
         if (width === 320 && !landscape && kind === 'pin') await ui.screenshot({ path: '/tmp/price-action-mobile.png' });
         const bounds = await ui.locator('#pa-settings-' + kind).evaluate(e => {
           const box = e.getBoundingClientRect(), header = e.querySelector('.debug-heading').getBoundingClientRect(), fields = e.querySelector('.settings-fields').getBoundingClientRect(), close = e.querySelector('.debug-close').getBoundingClientRect();
-          return { overflow: e.scrollWidth > e.clientWidth + 1, height: box.height, footer: header.top >= fields.bottom - 1, close: close.width >= 44 && close.height >= 44, touch: [...e.querySelectorAll('.pa-fields >label')].every(l => l.getBoundingClientRect().height >= 44) };
+          return { overflow: e.scrollWidth > e.clientWidth + 1, height: box.height, footer: header.top >= fields.bottom - 1, close: close.width >= 44 && close.height >= 44, touch: [...e.querySelectorAll('.pa-fields >label,.pin-geometry-control >label,.pin-geometry-control input[type=range]')].every(l => l.getBoundingClientRect().height >= 44) };
         });
         assert(!bounds.overflow); assert(bounds.height < viewport.height); assert(bounds.footer); assert(bounds.close); assert(bounds.touch);
         await ui.locator('#pa-settings-' + kind + ' .debug-close').click(); mobileChecks++;

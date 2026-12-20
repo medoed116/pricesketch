@@ -1,6 +1,22 @@
 import { priceActionParameters } from '../trading-intelligence/price-action/patterns';
 import type { PatternKind, PriceActionOptions } from '../trading-intelligence/price-action/patterns';
+import { mountPinGeometry } from './pin-geometry-settings';
 export const priceActionNames: Record<PatternKind, string> = { pin: 'Pin Bar', inside: 'Inside Bar', outside: 'Outside Bar', railroad: 'Рельсы / Railroad Tracks', reversal: 'Reversal Bar', engulfing: 'Engulfing', 'false-breakout': 'Ложный пробой уровня' };
+// Пользовательские пресеты геометрии, не авторские торговые правила.
+export const pinPresets = {
+    soft: { left: 2, right: 2, minTailBody: 2, maxNoseFraction: .2, bodyZoneFraction: .4 },
+    balanced: { left: 2, right: 2, minTailBody: 2.5, maxNoseFraction: .1, bodyZoneFraction: .3 },
+    strict: { left: 3, right: 3, minTailBody: 3, maxNoseFraction: .05, bodyZoneFraction: .25 },
+} as const;
+type PinPreset = keyof typeof pinPresets;
+// Сдвиг десятичного порядка вместо умножения с артефактами IEEE-754.
+function decimalShift(value: number, shift: number): number {
+    if (!Number.isFinite(value)) return value;
+    const [mantissa, exponent = '0'] = String(value).split('e');
+    return Number(mantissa + 'e' + (Number(exponent) + shift));
+}
+export const pinFractionToPercent = (value: number) => decimalShift(value, 2);
+export const pinPercentToFraction = (value: number) => decimalShift(value, -2);
 export interface PaConfig {
     enabled: boolean;
     labels: boolean;
@@ -60,16 +76,43 @@ export function paSettingsFields(kind: PatternKind, config: PaConfig, root: HTML
     if (kind === 'false-breakout')
         num('breakTicks', 'Минимальный прокол, тики (0: строго за уровень)', config.options.breakTicks ?? 0, 0);
     if (kind === 'pin') {
-        num('minTailBody', 'Мин. отношение хвост/тело — задайте', config.options.pin?.minTailBody, 1);
-        num('maxNoseFraction', 'Макс. нос/диапазон — задайте', config.options.pin?.maxNoseFraction, 0, .499999);
-        num('bodyZoneFraction', 'Зона тела от края, доля — задайте', config.options.pin?.bodyZoneFraction, 0, .499999);
+        const saved = config.options.pin;
+        const initial = saved ?? pinPresets.balanced;
+        select('pinPreset', 'Пресет Pin Bar', 'custom', [['custom', 'Ручной'], ['soft', 'Мягкий'], ['balanced', 'Сбалансированный'], ['strict', 'Строгий']]);
+        num('minTailBody', 'Нос — минимум от тела (%)', pinFractionToPercent(initial.minTailBody), 100);
+        num('maxNoseFraction', 'Хвост — максимум от свечи (%)', pinFractionToPercent(initial.maxNoseFraction), 0, 49.9999);
+        num('bodyZoneFraction', 'Допустимая зона тела от края свечи (%)', pinFractionToPercent(initial.bodyZoneFraction), 0, 49.9999);
+        const preset = selects.get('pinPreset')!;
+        const values = (key: PinPreset): Record<string, number> => {
+            const p = pinPresets[key];
+            return { left: p.left, right: p.right, minTailBody: pinFractionToPercent(p.minTailBody),
+                maxNoseFraction: pinFractionToPercent(p.maxNoseFraction), bodyZoneFraction: pinFractionToPercent(p.bodyZoneFraction) };
+        };
+        const keys = Object.keys(values('balanced'));
+        const refreshPreset = () => {
+            preset.value = (Object.keys(pinPresets) as PinPreset[]).find(key =>
+                keys.every(field => numbers.get(field)!.value !== '' && Number(numbers.get(field)!.value) === values(key)[field])) ?? 'custom';
+        };
+        const refreshGeometry = mountPinGeometry(root, {
+            nose: numbers.get('minTailBody')!, tail: numbers.get('maxNoseFraction')!, zone: numbers.get('bodyZoneFraction')!,
+        });
+        preset.onchange = () => {
+            const key = preset.value;
+            if (key !== 'soft' && key !== 'balanced' && key !== 'strict') return;
+            for (const [field, value] of Object.entries(values(key))) numbers.get(field)!.value = String(value);
+            refreshGeometry();
+        };
+        for (const key of keys) numbers.get(key)!.addEventListener('input', refreshPreset);
+        refreshPreset();
     }
     if (kind === 'railroad') {
         num('minBodyFraction', 'Мин. тело/диапазон — задайте', config.options.railroad?.minBodyFraction, 0, 1);
         num('endpointTicks', 'Допуск концов тел, тики — задайте', config.options.railroad?.endpointTicks, 0);
     }
     const note = document.createElement('p');
-    note.textContent = 'Формы — не готовые торговые сигналы. Контекст: подтверждённые swing pivots и предыдущая структура. Последний бар исключён. Pin Bar и Рельсы требуют явных порогов; авторские значения не угадываются.';
+    note.textContent = 'Формы — не готовые торговые сигналы. Контекст: подтверждённые swing pivots и предыдущая структура. Последний бар исключён.' +
+        (kind === 'pin' ? ' Пресеты — пользовательские пороги, не авторские правила. Проценты вводятся числом: 30 означает 30%. Тело целиком в указанной зоне у края свечи. Настройки вступают в силу после «Применить».' :
+        kind === 'railroad' ? ' Рельсы требуют явных порогов; авторские значения не угадываются.' : '');
     root.append(note);
     return () => {
         const n = (key: string, optional = false) => { const c = numbers.get(key); if (!c || c.value.trim() === '') {
@@ -79,8 +122,16 @@ export function paSettingsFields(kind: PatternKind, config: PaConfig, root: HTML
         } const value = Number(c.value); if (!Number.isFinite(value))
             throw new RangeError('Некорректное число: ' + key); return value; };
         const options: PriceActionOptions = { ...config.options, pivot: { left: n('left')!, right: n('right')!, scale: 'swing', equalPolicy: 'reject' }, trend: selects.get('trend')!.value as PriceActionOptions['trend'], proximityTicks: n('proximityTicks', true) };
-        if (kind === 'pin')
-            options.pin = { minTailBody: n('minTailBody')!, maxNoseFraction: n('maxNoseFraction')!, bodyZoneFraction: n('bodyZoneFraction')! };
+        if (kind === 'pin') {
+            const fraction = (key: 'minTailBody' | 'maxNoseFraction' | 'bodyZoneFraction') => {
+                const value = n(key)!;
+                const previous = config.options.pin?.[key];
+                // Нет изменений поля — сохраняем исходную дробь без округления.
+                return previous !== undefined && Number.isFinite(previous) && value === pinFractionToPercent(previous)
+                    ? previous : pinPercentToFraction(value);
+            };
+            options.pin = { minTailBody: fraction('minTailBody'), maxNoseFraction: fraction('maxNoseFraction'), bodyZoneFraction: fraction('bodyZoneFraction') };
+        }
         if (kind === 'railroad')
             options.railroad = { minBodyFraction: n('minBodyFraction')!, endpointTicks: n('endpointTicks')! };
         if (kind === 'false-breakout')

@@ -64,6 +64,16 @@ dialog.elder-sheet[open] > .debug-heading { padding-right: 82px !important; }
   /* Прижимаем короткое содержимое к нижней панели. Если содержимое
      выше доступной области, auto-отступ становится нулевым и работает прокрутка. */
   #chart-types[open] > .chart-types-list { flex: 0 1 auto; margin-top: auto; }
+  /* Список таймфреймов непосредственно над нижней панелью, без пустого
+     промежутка; на коротком экране доступна прокрутка всех интервалов. */
+  #timeframe-picker[open] > #timeframes {
+    flex: 0 1 auto; margin-top: auto; padding: 6px 10px;
+    grid-auto-rows: minmax(44px, auto);
+  }
+  #timeframe-picker[open] #timeframes > button {
+    min-height: 44px; outline-offset: -3px;
+  }
+  #timeframe-picker[open] > .debug-heading { margin-top: 0 !important; }
   #chart-types[open] > .footprint-help { flex: 0 1 auto; overflow-y: auto; }
   #chart-types[open] > .display-timezone { flex: none; }
   /* Общий контейнер всех категорий, включая поиск и раздел служебных инструментов. */
