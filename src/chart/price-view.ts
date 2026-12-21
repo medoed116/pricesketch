@@ -89,7 +89,11 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     }
     if (copy.candles.length) {
       if (range) scale.setVisibleLogicalRange(range);
-      else scale.fitContent();
+      else {
+        // Keep recent candles legible in narrow split-screen panes.
+        const count = Math.max(10, Math.min(65, Math.floor(chart.paneSize().width / 6)));
+        scale.setVisibleLogicalRange({ from: Math.max(0, copy.candles.length - count), to: copy.candles.length + 2 });
+      }
     }
     return true;
   }

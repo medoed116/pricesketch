@@ -25,12 +25,16 @@
               <strong id="market-price">—</strong>
               <span id="market-change">—</span>
             </div>
+            <button id="workspace-layout-button" type="button" aria-label="Расположение графиков" title="Расположение графиков" aria-haspopup="dialog" aria-controls="workspace-layout-dialog" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M12 12h9"/></svg>
+            </button>
           </div>
           <div class="chart-footprint">
             <span id="footprint-info" role="status" hidden></span>
             <button class="market-refresh" id="footprint-latest" type="button" hidden>К сделкам</button>
           </div>
         </header>
+        <div id="chart-workspace" data-layout="single">
         <div class="chart drawing-area" id="chart-area">
           <p class="market-status" id="market-status" role="status" hidden></p>
           <div id="alert-notice" role="alert" hidden>
@@ -40,6 +44,7 @@
           <output id="bounce-chart" hidden></output>
           <output id="gerchik-metrics" hidden></output>
           <div id="chart" role="region" aria-label="Свечной график"></div>
+        </div>
         </div>
         <div class="drawing-hud" id="drawing-hud" role="group" aria-label="Инструменты рисования" hidden>
           <div id="drawing-quick" hidden aria-label="Быстрый стиль">
@@ -69,7 +74,7 @@
         </div>
         <div class="chart-bottom">
           <nav class="chart-toolbar" aria-label="Управление графиком">
-            <div class="toolbar-market">
+            <div class="toolbar-market" id="workspace-primary-controls" aria-label="Основной график">
               <button id="ticker-button" type="button" aria-label="Выбрать тикер" aria-describedby="current-ticker"
                 aria-haspopup="dialog" aria-controls="ticker-search">
                 <span id="current-ticker">IRUS.P</span>
@@ -101,6 +106,23 @@
         </div>
       </main>
     </div>
+    <dialog class="drawing-style" id="workspace-layout-dialog" aria-labelledby="workspace-layout-title">
+      <header class="debug-heading"><h2 id="workspace-layout-title">Расположение графиков</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
+      <div class="workspace-dialog-body">
+        <p>График A — основной. На B и C доступны котировки, выбор инструмента, таймфрейма и типа графика. Рисунки, индикаторы и позиции пока относятся только к A.</p>
+        <div id="workspace-layout-options" class="workspace-layout-options"></div>
+      </div>
+    </dialog>
+    <dialog class="drawing-style" id="workspace-pane-dialog" aria-labelledby="workspace-pane-title">
+      <header class="debug-heading"><h2 id="workspace-pane-title">Настройки графика</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
+      <form id="workspace-pane-form" class="workspace-dialog-body">
+        <label>Инструмент<select id="workspace-pane-ticker" required></select></label>
+        <label>Таймфрейм<select id="workspace-pane-timeframe" required></select></label>
+        <label>Тип графика<select id="workspace-pane-mode" required><option value="candles">Свечи</option><option value="bars">Бары</option><option value="line">Линия</option></select></label>
+        <button class="drawing-dialog-button" type="submit">Применить</button>
+        <p>Данные из опубликованных снимков MOEX. Доступна последняя страница свечей.</p>
+      </form>
+    </dialog>
     <template id="drawing-dialogs"></template>
     <dialog class="drawing-style menu-sheet" id="indicators" aria-labelledby="indicators-title">
       <header class="debug-heading"><h2 id="indicators-title">Индикаторы</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
