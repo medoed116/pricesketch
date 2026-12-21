@@ -232,6 +232,20 @@ def main():
                     print(engine.name + ": " + result, flush=True)
                     assert page.locator("body").get_attribute("data-test") == "pass", result
                     context.close()
+                    context = browser.new_context(viewport={"width": 390, "height": 844},
+                                                  is_mobile=True, has_touch=True, service_workers="block")
+                    try:
+                        page = context.new_page()
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.goto(BASE + "tests/chart-views-browser-harness.html")
+                        page.wait_for_selector("body[data-test]", state="attached", timeout=30000)
+                        result = page.locator("#harness-result").inner_text()
+                        print(engine.name + ": " + result, flush=True)
+                        assert page.locator("body").get_attribute("data-test") == "pass", result
+                        assert not errors, errors
+                    finally:
+                        context.close()
                     chart_smoke(browser)
                 finally:
                     browser.close()

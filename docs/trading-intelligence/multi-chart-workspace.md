@@ -28,3 +28,10 @@ Stable slots a/b/c with independent instrument, timeframe, type and active pane.
 7. iPhone Safari/PWA layout, rotation, touch gestures, repeated switching, slow network and memory/Worker cleanup.
 
 Each runtime phase requires unit tests, production build, Worker smoke, exact-HEAD CI and UI acceptance before publication.
+
+## Phase 2a — disposable read-only price view
+
+Shared visual options extracted verbatim into price-chart.ts and reused by the original controller.
+price-view.ts renders an independent candle, bar or line series, receives validated snapshots from its caller, keeps mode changes local, and preserves the logical range on type changes and snapshots with unchanged market/version/first timestamp. An empty snapshot clears data. No history fetch, chart UI, persistence, drawings, finance, alerts or indicators are installed. No footprint until it can be safely isolated. Tick precision follows existing instrument metadata. The display timezone is shared, with an unsubscribed listener on disposal. A container has one owner; dispose is idempotent, removes the library chart, and rejects later callbacks. This is not a full replacement for mountChart and not yet mounted by the application.
+
+An isolated browser harness exercises three simultaneous actual chart views, type and market changes, daily/intraday axes, range preservation, empty snapshots, repeated disposal/remount and shared timezone changes. It runs in the existing Chromium/WebKit CI job at 390px, before the unchanged full application regression scenario. No private or real market data. Physical iPhone and memory profiling remain outstanding. Next: independent market request ownership and visible layout shell, then centrally owned editable drawings.
