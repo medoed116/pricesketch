@@ -195,9 +195,9 @@ html.ios-standalone { overflow: hidden; background: #29292c; }
 
 /* В iOS PWA системный жест у нижней границы отменяет удержание колеса.
    Возвращаем панель вниз, но оставляем неинтерактивную защитную полосу.
-   Минимум 44 CSS px — начальная консервативная величина для приёмки на iPhone,
+   Минимум 34 CSS px — уменьшенный отступ для приёмки на iPhone,
    а не гарантия размера системной зоны. Safari в обычной вкладке не меняется. */
 .ios-standalone .chart-bottom {
-  padding-bottom: max(44px, calc(env(safe-area-inset-bottom, 0px) + 12px));
+  padding-bottom: max(34px, calc(env(safe-area-inset-bottom, 0px) + 2px));
   background: #29292c;
 }
