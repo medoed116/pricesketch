@@ -29,7 +29,9 @@ export function startWheelTrace(control: string, element: HTMLElement, y: number
     + ' touchAction=' + getComputedStyle(element).touchAction
     + ' callout=' + getComputedStyle(element).getPropertyValue('-webkit-touch-callout')
     + ' viewport=' + innerWidth + 'x' + innerHeight
-    + ' visual=' + round(visualViewport?.height ?? innerHeight));
+    + ' visual=' + round(visualViewport?.height ?? innerHeight)
+    + ' startY=' + round(y) + ' bottomDistance=' + round((visualViewport?.height ?? innerHeight) + (visualViewport?.offsetTop ?? 0) - y)
+    + ' toolbarPadding=' + (element.closest('.chart-bottom') ? getComputedStyle(element.closest('.chart-bottom')!).paddingBottom : '-'));
 }
 export function markWheelTraceOpened(control: string) {
   if (active?.control !== control) return;
