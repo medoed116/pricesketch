@@ -80,62 +80,54 @@ const origin=process.env.MENU_URL||'http://127.0.0.1:4220/pricesketch/';
    await page.locator('#timeframes [data-frame=M]').scrollIntoViewIfNeeded();
    await page.locator('#timeframe-picker .debug-close').click();
   }
-  // Удержание: промежуточная позиция не округляется до строки, отмена не меняет выбор.
+  // Колесо: логическая координата, точный сосед, отсутствие выбора во время удержания.
   await page.setViewportSize({width:390,height:844});
-  for(const selector of ['#timeframe-button','#ticker-button']){
-   const opener=page.locator(selector),before=await opener.textContent();
-   const box=await opener.boundingBox();assert(box);
-   const x=box.x+box.width/2,y=box.y+box.height/2;
-   await page.mouse.move(x,y);await page.mouse.down();
-   const wheel=page.locator('dialog.wheel-picker[open]');
-   await wheel.waitFor({state:'visible'});
-   const list=wheel.locator('.wheel-list');
-   const origin=await list.evaluate(el=>el.scrollTop);
-   await page.mouse.move(x,y-17,{steps:3});
-   await page.waitForFunction(start=>Math.abs(document.querySelector('dialog.wheel-picker[open] .wheel-list').scrollTop-start-17)<=1,origin);
-   assert.equal(await list.evaluate(el=>getComputedStyle(el).scrollSnapType),'none');
-   await page.mouse.up();
-   await wheel.waitFor({state:'hidden'});
-   assert.equal(await opener.textContent(),before);
-   await page.mouse.move(x,y);await page.mouse.down();await wheel.waitFor({state:'visible'});
-   await page.mouse.move(x,y-42,{steps:5});
-   await page.mouse.up();await wheel.waitFor({state:'hidden'});
-   await page.waitForFunction(({selector,before})=>document.querySelector(selector).textContent!==before,{selector,before});
-  }
-  // Сенсорный путь — отдельно от mouse/pointer, с настоящими CDP touch events.
   const cdp=await context.newCDPSession(page);
   for(const selector of ['#timeframe-button','#ticker-button']){
-   const opener=page.locator(selector),wheel=page.locator('dialog.wheel-picker[open]');
+   const opener=page.locator(selector),wheel=page.locator('dialog.wheel-picker[open]'),list=wheel.locator('.wheel-list');
    const key=selector==='#ticker-button'?'ticker':'timeframe';
-   const current=()=>page.evaluate(k=>JSON.parse(localStorage.getItem('replicatw.market.preferences'))?.[k],key);
-   const before=await current(),box=await opener.boundingBox();assert(box);
+   const selected=()=>page.evaluate(k=>JSON.parse(localStorage.getItem('replicatw.market.preferences'))?.[k],key);
+   const dialog=page.locator(key==='ticker'?'#ticker-search':'#timeframe-picker');
+   // Начинаем заведомо не с первого элемента.
+   await opener.click();
+   await dialog.locator(key==='ticker'?'li[data-ticker="SBER"] .ticker-choice':'[data-frame="1h"]').click();
+   const initial=key==='ticker'?'SBER':'1h';
+   await page.waitForFunction(({key,initial})=>JSON.parse(localStorage.getItem('replicatw.market.preferences'))?.[key]===initial,{key,initial});
+   const box=await opener.boundingBox();assert(box);
    const x=Math.round(box.x+box.width/2),y=Math.round(box.y+box.height/2);
    const touch=(type,dy=0)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'||type==='touchCancel'?[]:[{x,y:y+dy,id:1}]});
-   await touch('touchStart');await wheel.waitFor({state:'visible'});
-   assert.equal(await wheel.evaluate(el=>el.matches(':modal')),false);
-   const list=wheel.locator('.wheel-list'),start=await list.evaluate(el=>el.scrollTop);
-   await touch('touchMove',-17);
-   await page.waitForFunction(start=>Math.abs(document.querySelector('dialog.wheel-picker[open] .wheel-list').scrollTop-start-17)<=1,start);
-   await touch('touchCancel');
+   const position=()=>list.evaluate(el=>Number(el.dataset.position));
+   const waitPosition=v=>page.waitForFunction(v=>Math.abs(Number(document.querySelector('dialog.wheel-picker[open] .wheel-list')?.dataset.position)-v)<.01,v);
+   const label=offset=>wheel.locator('[data-offset="'+offset+'"]').innerText();
+   const start=async()=>{await touch('touchStart');await wheel.waitFor({state:'visible'});assert.equal(await wheel.evaluate(el=>el.matches(':modal')),false);};
+   const confirmValue=async(expected)=>{await page.waitForFunction(({key,expected})=>JSON.parse(localStorage.getItem('replicatw.market.preferences'))?.[key]===expected,{key,expected});};
+   await start();const origin=await position();assert(origin>0);
+   const before=await selected();
+   await touch('touchMove',-17);await waitPosition(origin+17/42);
+   await list.evaluate(el=>{el.scrollTop=0;el.dispatchEvent(new Event('scroll'));});
+   await page.waitForTimeout(350);assert.equal(await selected(),before);assert(await wheel.isVisible());
+   await touch('touchEnd');await wheel.waitFor({state:'hidden'});assert.equal(await selected(),before);
+   for(const direction of [1,-1]){
+    await start();const base=await position(),prev=await selected();
+    const expected=key==='ticker'?await label(direction):['1m','5m','10m','15m','30m','1h','3h','4h','D','W','M'][((base+direction)%11+11)%11];
+    await touch('touchMove',-42*direction);await waitPosition(base+direction);
+    await page.waitForTimeout(350);assert.equal(await selected(),prev);
+    await touch('touchEnd');await wheel.waitFor({state:'hidden'});await confirmValue(expected);
+   }
+   assert.equal(await selected(),initial);
+   await start();const base=await position();
+   await touch('touchMove',-84);await waitPosition(base+2);await touch('touchCancel');
    await page.waitForFunction(()=>document.querySelector('dialog.wheel-picker[open]')?.matches(':modal'));
-   await page.waitForTimeout(350);
-   assert(await wheel.isVisible());assert.equal(await current(),before);
+   await waitPosition(base);assert.equal(await selected(),initial);
    await wheel.locator('.wheel-close').click();await wheel.waitFor({state:'hidden'});
-   assert.equal(await current(),before);
-   await touch('touchStart');await wheel.waitFor({state:'visible'});
-   await touch('touchMove',-42);await touch('touchEnd');await wheel.waitFor({state:'hidden'});
-   await page.waitForFunction(({key,before})=>JSON.parse(localStorage.getItem('replicatw.market.preferences'))?.[key]!==before,{key,before});
-   const selected=await current();
-   // Удержание без движения сохраняет колесо для обычного выбора.
-   await touch('touchStart');await wheel.waitFor({state:'visible'});await touch('touchEnd');
-   await page.waitForTimeout(350);
+   await start();await touch('touchEnd');await page.waitForTimeout(350);
    assert(await wheel.isVisible());assert.equal(await wheel.evaluate(el=>el.matches(':modal')),true);
-   await wheel.locator('.wheel-close').click();assert.equal(await current(),selected);
-   // Короткое касание открывает обычный список, а не колесо.
-   await opener.tap();
-   const sheet=page.locator(selector==='#ticker-button'?'#ticker-search':'#timeframe-picker');
-   await sheet.waitFor({state:'visible'});assert.equal(await wheel.count(),0);
-   await sheet.locator('.debug-close').click();
+   await wheel.locator('.wheel-close').click();await wheel.waitFor({state:'hidden'});
+   await opener.tap();await dialog.waitFor({state:'visible'});await dialog.locator('.debug-close').click();
+   await page.mouse.move(x,y);await page.mouse.down();await wheel.waitFor({state:'visible'});
+   const mouseBase=await position();await page.mouse.move(x,y-42,{steps:5});await waitPosition(mouseBase+1);
+   await page.mouse.up();await wheel.waitFor({state:'hidden'});
+   await page.waitForFunction(({key,initial})=>JSON.parse(localStorage.getItem('replicatw.market.preferences'))?.[key]!==initial,{key,initial});
   }
   // Нижнее управление тикерами: одинаковые кнопки и независимая прокрутка списка.
   for(const viewport of [{width:320,height:640},{width:390,height:844},{width:844,height:390}]){
