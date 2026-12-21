@@ -8,6 +8,7 @@ import { priceStep } from '../drawings/price-labels';
 import { createPriceChart } from './price-chart';
 import { installPriceScaleControls } from './price-scale';
 import { installCandleCountdown } from './candle-countdown';
+import { mountReadOnlyDrawings } from '../drawings/read-only-view';
 
 export type BasicChartMode = Exclude<ChartMode, 'footprint'>;
 export interface PriceSnapshot {
@@ -32,6 +33,7 @@ function addRenderer(chart: IChartApi, mode: BasicChartMode) {
       format: (minMove: number, precision: number) => series.applyOptions({ priceFormat: { type: 'price', minMove, precision } }),
       count: () => series.data().length,
       attachCountdown: (container: HTMLElement) => installCandleCountdown(container, chart, series),
+      attachDrawings: () => mountReadOnlyDrawings(chart, series),
       remove: () => chart.removeSeries(series),
     };
   }
@@ -45,6 +47,7 @@ function addRenderer(chart: IChartApi, mode: BasicChartMode) {
     format: (minMove: number, precision: number) => series.applyOptions({ priceFormat: { type: 'price', minMove, precision } }),
     count: () => series.data().length,
     attachCountdown: (container: HTMLElement) => installCandleCountdown(container, chart, series),
+      attachDrawings: () => mountReadOnlyDrawings(chart, series),
     remove: () => {
       // The chart API's generic removeSeries cannot infer a union series type.
       if (series.seriesType() === 'Bar') chart.removeSeries(series as import('lightweight-charts').ISeriesApi<'Bar'>);
@@ -71,6 +74,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   try { renderer = addRenderer(chart, mode); }
   catch (error) { chart.remove(); throw error; }
   let countdown = renderer.attachCountdown(container);
+  let drawings = renderer.attachDrawings();
   const priceControls = installPriceScaleControls(chart);
   chart.applyOptions({ handleScale: { pinch: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true } } });
   let snapshot: PriceSnapshot | undefined;
@@ -128,6 +132,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     formatRenderer(renderer, copy.ticker);
     renderer.setData(copy.candles);
     snapshot = copy;
+    drawings.setMarket(copy.candles, copy.timeframe, copy.candles.length ? copy.ticker : undefined);
     scale.applyOptions({ timeVisible: !['D', 'W', 'M'].includes(copy.timeframe) });
     if (!sameMarket) {
       chart.clearCrosshairPosition();
@@ -157,9 +162,12 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
       }
     } catch (error) { replacement.remove(); throw error; }
     countdown.dispose();
+    drawings.dispose();
     renderer.remove();
     renderer = replacement;
     countdown = renderer.attachCountdown(container);
+    drawings = renderer.attachDrawings();
+    if (snapshot) drawings.setMarket(snapshot.candles, snapshot.timeframe, snapshot.candles.length ? snapshot.ticker : undefined);
     mode = next;
     if (range && snapshot?.candles.length) scale.setVisibleLogicalRange(range);
     syncCountdown();
@@ -173,6 +181,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     nearStart = undefined;
     priceControls.dispose();
     countdown.dispose();
+    drawings.dispose();
     snapshot = undefined;
     try { chart.remove(); }
     finally { mounted.delete(container); }
@@ -186,7 +195,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
       const scroll = chart.options().handleScroll;
       return {
         mode, ticker: snapshot?.ticker, timeframe: snapshot?.timeframe, dataVersion: snapshot?.dataVersion,
-        renderedBars: renderer.count(), range: scale.getVisibleLogicalRange(),
+        renderedBars: renderer.count(), drawingCount: drawings.count(), range: scale.getVisibleLogicalRange(),
         timeVisible: scale.options().timeVisible,
         verticalTouchDrag: typeof scroll === 'boolean' ? scroll : scroll.vertTouchDrag,
         priceAutoScale: chart.priceScale('right').options().autoScale,

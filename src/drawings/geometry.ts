@@ -14,7 +14,7 @@ export interface Pixel {
 export const hitRadius = 14;
 const weakMagnetRadius = 14;
 
-export function createProjection(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
+export function createProjection(chart: IChartApi, series: Pick<ISeriesApi<'Candlestick'>, 'priceToCoordinate' | 'coordinateToPrice'>) {
   let bars: readonly MoexCandle[] = [];
   let frame: Timeframe = '1h';
   let formatPriceLabel = createPriceLabelFormatter();

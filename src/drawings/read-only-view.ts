@@ -1,0 +1,66 @@
+import type { IChartApi, ISeriesApi } from 'lightweight-charts';
+import type { Instrument, Timeframe } from '../data/instruments';
+import type { MoexCandle } from '../data/moex';
+import { onDrawingsChange, readDrawings } from '../storage/drawings';
+import { createProjection } from './geometry';
+import { createDrawingPrimitive } from './primitive';
+import type { Drawing } from './model';
+import { isHidden, onLayerChange } from './visibility';
+import { onDisplayTimezoneChange } from '../chart/display-time';
+
+type Series = ISeriesApi<'Candlestick'> | ISeriesApi<'Bar'> | ISeriesApi<'Line'>;
+
+/** Non-editable, non-financial projection of committed user drawings.
+ * Does not mount the input, tool dialogs, alert engine or portfolio writer. */
+export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
+  const projection = createProjection(chart, series);
+  let ticker: Instrument['ticker'] | undefined;
+  let frame: Timeframe = '1h';
+  let lines: readonly Drawing[] = [];
+  let disposed = false;
+  let generation = 0;
+  const visible = () => isHidden('drawings') ? [] : lines.filter(line =>
+    line.type !== 'long-position' && line.type !== 'short-position' &&
+    !(line.type === 'info-line' && line.positionLink) &&
+    (!line.appearance?.frames || line.appearance.frames.includes(frame)));
+  const drawing = createDrawingPrimitive(projection, () => ({ lines: visible(), anchors: [] }));
+  series.attachPrimitive(drawing.primitive);
+  function reload() {
+    const id = ++generation;
+    const requested = ticker;
+    if (!requested || disposed) return;
+    void readDrawings(requested).then(document => {
+      if (disposed || generation !== id || ticker !== requested) return;
+      lines = document?.lines ?? [];
+      drawing.redraw();
+    });
+  }
+  const unsubscribe = onDrawingsChange(changed => {
+    if (ticker && (changed === undefined || changed === ticker)) reload();
+  });
+  const unlayer = onLayerChange(drawing.redraw);
+  const untime = onDisplayTimezoneChange(drawing.redraw);
+  return {
+    setMarket(bars: readonly MoexCandle[], nextFrame: Timeframe, nextTicker?: Instrument['ticker']): void {
+      if (disposed) return;
+      frame = nextFrame;
+      projection.setData(bars, frame);
+      if (ticker !== nextTicker) {
+        ticker = nextTicker;
+        lines = [];
+        projection.setTicker(ticker);
+        reload();
+      }
+      drawing.redraw();
+    },
+    count: () => disposed ? 0 : visible().length,
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      generation++;
+      unsubscribe(); unlayer(); untime();
+      lines = [];
+      series.detachPrimitive(drawing.primitive);
+    },
+  };
+}
