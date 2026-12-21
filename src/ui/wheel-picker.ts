@@ -1,4 +1,4 @@
-import { installWheelTrace, startWheelTrace, wheelTrace } from './wheel-diagnostics';
+import { installWheelTrace, startWheelTrace, wheelTrace, markWheelTraceOpened, endWheelTrace, traceWheelPaint } from './wheel-diagnostics';
 
 export interface WheelItem { value: string; label: string }
 
@@ -30,7 +30,6 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     if (!values.length || !dialog.open) return;
     const center = Math.round(position);
     list.dataset.position = String(position);
-    trace('paint position=' + position.toFixed(2));
     rows.forEach((row, i) => {
       const offset = i - 4, distance = center + offset - position;
       row.textContent = values[wrap(center + offset)].label;
@@ -38,6 +37,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
       row.style.opacity = String(Math.max(.15, 1 - Math.abs(distance) * .24));
       row.setAttribute('aria-selected', String(offset === 0));
     });
+    traceWheelPaint(opener.id, position, list, rows[4]);
   }
   function redraw() { if (frame === undefined) frame = requestAnimationFrame(paint); }
   function flush() { if (frame !== undefined) cancelAnimationFrame(frame); paint(); }
@@ -54,6 +54,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     values = items(); if (!values.length) { g.aborted = true; return; }
     position = Math.max(0, values.findIndex(v => v.value === current())); g.origin = position;
     suppressClick = true;
+    markWheelTraceOpened(opener.id);
     trace('open index=' + position + ' count=' + values.length);
     // Не меняем фокус и не включаем modal top layer во время контакта.
     dialog.dataset.touchHold = 'true'; dialog.setAttribute('open', ''); flush();
@@ -89,9 +90,11 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     if (cancelled) {
       suppressClick = true;
       if (opened) { position = g.origin; flush(); modal(); }
+      endWheelTrace(opener.id, 'cancelled');
       return;
     }
     if (!opened) {
+      endWheelTrace(opener.id, 'before-open');
       if (g.input === 'touch' && !g.aborted) { suppressClick = false; opener.click(); }
       return;
     }
@@ -99,6 +102,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     if (g.moved) { flush(); commit(); }
     else if (g.source === 'list' && g.row !== undefined) commit(Math.round(g.origin) + g.row);
     else { position = g.origin; flush(); modal(); }
+    endWheelTrace(opener.id, g.moved ? 'release-moved' : 'release-still');
   }
   const rowOffset = (target: EventTarget | null) => {
     const row = target instanceof Element ? target.closest<HTMLButtonElement>('[data-offset]') : null;
@@ -139,7 +143,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); position = Math.round(position) + (event.key === 'ArrowDown' ? 1 : -1); flush(); }
     else if (event.key === 'Enter' && event.target !== close) { event.preventDefault(); commit(); }
   });
-  close.addEventListener('click', hide);
-  dialog.addEventListener('close', () => { trace('dialog close open=' + Number(dialog.open)); if (!dialog.open) stop(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && gesture) hide(); });
+  close.addEventListener('click', () => { hide(); endWheelTrace(opener.id, 'close-button'); });
+  dialog.addEventListener('close', () => { trace('dialog close open=' + Number(dialog.open)); if (!dialog.open) { stop(); endWheelTrace(opener.id, 'dialog-close'); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && gesture) { hide(); endWheelTrace(opener.id, 'hidden'); } });
 }
