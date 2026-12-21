@@ -198,6 +198,77 @@ def chart_smoke(browser):
         wait_document("doc?.lines?.length===8")
         assert page.evaluate(READ) == snapshot, "drawing document changed on reload"
         print("PASS application chart: eight catalog tools, anchor placement, levels, undo/redo, reload", flush=True)
+        # New split-screen shell: original application chart is kept alive.
+        def choose_layout(layout):
+            page.locator("#workspace-layout-button").click()
+            page.locator(f'#workspace-layout-options button[data-layout="{layout}"]').click()
+            expect(page.locator("#chart-workspace")).to_have_attribute("data-layout", layout)
+
+        def pane_ready(pane, ticker, frame):
+            element = page.locator(f'.workspace-pane[data-pane="{pane}"]')
+            expect(element).to_have_attribute("data-phase", "ready", timeout=15000)
+            expect(element).to_have_attribute("data-ticker", ticker)
+            expect(element).to_have_attribute("data-timeframe", frame)
+            assert element.locator("canvas").count() > 0
+            return element
+
+        expect(page.locator("#workspace-layout-button")).to_be_enabled()
+        choose_layout("three-top")
+        b = pane_ready("b", "GLDRUBF", "1h")
+        pane_ready("c", "GLDRUBF", "1h")
+
+        def check_split_geometry():
+            geometry = page.locator("#chart-workspace").evaluate("""host => {
+              const bounds=host.getBoundingClientRect();
+              const cells=[...host.children];
+              const rects=cells.map(el=>el.getBoundingClientRect());
+              const within=(r,b)=>r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1;
+              const disjoint=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1 ||
+                Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1;
+              const buttons=[...host.querySelectorAll('.workspace-pane-head button')];
+              const hit=el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));};
+              const expectedAreas={'two-rows':'"a" "b"','two-columns':'"a b"','three-rows':'"a" "b" "c"','three-columns':'"a b c"','three-top':'"a a" "b c"','three-left':'"a b" "a c"'};
+              const computed=getComputedStyle(host).gridTemplateAreas;
+              return {ok:computed===expectedAreas[host.dataset.layout]&&bounds.width>0&&bounds.height>0&&rects.every(r=>r.width>0&&r.height>0&&within(r,bounds))&&
+                rects.every((r,i)=>rects.slice(i+1).every(other=>disjoint(r,other)))&&
+                within(host.querySelector('#chart').getBoundingClientRect(),rects[0])&&buttons.every(hit),
+                layout:host.dataset.layout,areas:computed,bounds:bounds.toJSON(),rects:rects.map(r=>r.toJSON()),hits:buttons.map(hit)};
+            }""")
+            assert geometry["ok"], geometry
+
+        check_split_geometry()
+        b.locator(".workspace-pane-settings").click()
+        page.locator("#workspace-pane-ticker").select_option("SBER")
+        page.locator("#workspace-pane-timeframe").select_option("5m")
+        page.locator("#workspace-pane-mode").select_option("line")
+        page.locator("#workspace-pane-form button[type=submit]").click()
+        b = pane_ready("b", "SBER", "5m")
+        expect(b).to_have_attribute("data-mode", "line")
+        pane_ready("c", "GLDRUBF", "1h")
+        expect(page.locator("#current-ticker")).to_have_text("GLDRUBF")
+        expect(page.locator("#current-timeframe")).to_have_text("1h")
+        b.locator(".workspace-pane-refresh").click()
+        pane_ready("b", "SBER", "5m")
+        for width, height in ((320, 844), (390, 844), (430, 844), (844, 390)):
+            page.set_viewport_size({"width": width, "height": height})
+            for layout in ("two-rows", "two-columns", "three-rows", "three-columns", "three-top", "three-left"):
+                choose_layout(layout)
+                expected = 2 if layout.startswith("two") else 3
+                assert page.locator(".workspace-pane").count() == expected - 1
+                check_split_geometry()
+        choose_layout("single")
+        expect(page.locator(".workspace-pane")).to_have_count(0)
+        choose_layout("two-rows")
+        pane_ready("b", "SBER", "5m")
+        expect(page.locator('.workspace-pane[data-pane="b"]')).to_have_attribute("data-mode", "line")
+        choose_layout("single")
+        expect(page.locator(".workspace-pane")).to_have_count(0)
+        page.set_viewport_size({"width":390,"height":844})
+        assert page.evaluate(READ) == snapshot, "split-screen changed primary drawing history"
+        page.locator("#drawing-toggle").click()
+        expect(page.locator("#drawing-picker")).to_be_visible()
+        page.locator("#drawing-picker .debug-close").click()
+        print("PASS split-screen: seven layouts, independent controls, refresh, resize, cleanup, retained settings and original drawings", flush=True)
     finally:
         context.close()
 

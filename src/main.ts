@@ -19,6 +19,7 @@ import './ui/landscape.css';
 import './ui/candle-countdown.css';
 import './ui/drawing-sheets.css';
 import './ui/position-manager.css';
+import './ui/chart-workspace.css';
 import drawingDialogs from './ui/drawing-dialogs.html?raw';
 
 document.getElementById('drawing-dialogs')!.insertAdjacentHTML('afterend', drawingDialogs);
@@ -100,6 +101,7 @@ buildTime.textContent = new Intl.DateTimeFormat('ru-RU', {
 void import('./chart/candlesticks').then(({ mountChart }) => {
   installMarketScreen(mountChart(document.querySelector<HTMLElement>('#chart')!));
   installIndicatorMenu();
+  void import('./ui/chart-workspace').then(({ installChartWorkspace }) => installChartWorkspace());
 });
 
 import './ui/theme.css';
