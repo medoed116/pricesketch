@@ -36,7 +36,7 @@ export function createMarketPoller(onError: (error: unknown) => void) {
     let timedOut = false;
     const timeout = window.setTimeout(() => {
       timedOut = true;
-      controller.abort();
+      controller.abort(new DOMException('Истекло время ожидания.', 'TimeoutError'));
     }, requestTimeout);
     try {
       await poll(controller.signal);

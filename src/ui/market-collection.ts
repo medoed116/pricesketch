@@ -148,7 +148,7 @@ export function installMarketCollection(currentSnapshot: () => string | undefine
     sending = true;
     render();
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 15_000);
+    const timer = window.setTimeout(() => controller.abort(new DOMException('Истекло время ожидания.', 'TimeoutError')), 15_000);
     try {
       const reserved = navigator.locks ? await navigator.locks.request(dispatchKey, reserveDispatch) : reserveDispatch();
       if (!reserved) return;

@@ -73,7 +73,7 @@ async function requestTable(url: URL, name: IssTableName, attempt: number): Prom
   recordDebugEntry('network', `Запрос MOEX ISS · ${label}`);
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const timeout = setTimeout(() => controller.abort(new DOMException('Истекло время ожидания.', 'TimeoutError')), timeoutMs);
   let status: number | undefined;
   let rowCount = 0;
   let detail = '';

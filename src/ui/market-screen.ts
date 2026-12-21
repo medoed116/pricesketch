@@ -81,8 +81,9 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
       let job = portfolioRequests.get(instrument.ticker);
       if (!job) {
         const requestController = new AbortController();
-        const abortRequest = () => requestController.abort();
+        const abortRequest = () => requestController.abort(signal.reason);
         signal.addEventListener('abort', abortRequest, { once: true });
+        if (signal.aborted) abortRequest();
         portfolioControllers.set(instrument.ticker, requestController);
         job = (async () => {
           const cacheKey = `${instrument.ticker}/1m${usesMinuteGrid('1m') ? `@${minuteGridVersion}` : ''}`;
@@ -108,6 +109,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
       }
       await job;
     }));
+    if (signal.aborted) throw signal.reason;
     // Позиции, закрытые пока запрос выполнялся, не получают запоздалую цену.
     for (const ticker of [...(lastPortfolioTickers ?? [])]) if (!activeTickers.has(ticker)) positionManager.clearPortfolioMarket(ticker as Instrument['ticker']);
     lastPortfolioTickers = activeTickers;
@@ -227,7 +229,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
     setLoading(selection, true);
     refreshStamp.textContent = 'Обновляем…';
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 10_000);
+    const timeout = window.setTimeout(() => controller.abort(new DOMException('Истекло время ожидания.', 'TimeoutError')), 10_000);
     try {
       await refresh(selection, controller.signal, true);
       if (requested === selection) {
