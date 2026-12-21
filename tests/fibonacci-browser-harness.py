@@ -344,6 +344,39 @@ def chart_smoke(browser):
         canvas.click(position={"x":bounds["width"]*0.55,"y":bounds["height"]*0.60})
         assert page.evaluate(READ.replace("'GLDRUBF'", "'SBER'")) == saved_b
         print("PASS auxiliary drawing creation uses primary owner, shared undo and cancel", flush=True)
+        # Select the midpoint of the existing trend line and drag it.
+        page.locator("#workspace-aux-drawing").click()
+        page.locator('#workspace-drawing-options button[data-action="edit"]').click()
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Выберите рисунок")
+        bounds=canvas.bounding_box()
+        assert bounds
+        x=bounds["x"]+bounds["width"]*0.40
+        y=bounds["y"]+bounds["height"]*0.50
+        page.mouse.move(x,y)
+        page.mouse.down()
+        page.mouse.move(x+15,y+10,steps=8)
+        page.mouse.up()
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено", timeout=10000)
+        moved_b=page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))
+        assert moved_b["lines"][0]["id"] == saved_b["lines"][0]["id"]
+        assert moved_b["lines"][0]["points"] != saved_b["lines"][0]["points"]
+        for action, expected in (("undo",saved_b["lines"]),("redo",moved_b["lines"])):
+            page.locator("#workspace-aux-drawing").click()
+            page.locator(f'#workspace-drawing-options button[data-action="{action}"]').click()
+            expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+            assert page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))["lines"] == expected
+        page.locator("#workspace-aux-drawing").click()
+        page.locator('#workspace-drawing-options button[data-action="edit"]').click()
+        bounds=canvas.bounding_box()
+        canvas.click(position={"x":bounds["width"]*0.40+15,"y":bounds["height"]*0.50+10})
+        expect(page.locator("#workspace-delete-drawing")).to_be_enabled()
+        page.locator("#workspace-delete-drawing").click()
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+        assert page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))["lines"] == []
+        assert page.evaluate(READ) == snapshot
+        print("PASS auxiliary drawing move, delete, undo/redo and primary isolation", flush=True)
+        box = canvas.bounding_box()
+        assert box
         box = canvas.bounding_box()
         assert box
         # Drag toward older candles until the left history threshold is reached.

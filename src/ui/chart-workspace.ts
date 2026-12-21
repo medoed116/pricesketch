@@ -1,6 +1,6 @@
 import { auxiliaryTools, auxiliaryPointCount } from '../drawings/auxiliary-commands';
-import type { AuxiliaryTool } from '../drawings/auxiliary-commands';
-import type { DrawingPoint } from '../drawings/model';
+import type { AuxiliaryTool, AuxiliaryEditCommand } from '../drawings/auxiliary-commands';
+import type { Drawing, DrawingPoint } from '../drawings/model';
 import { validAnchors, steps } from '../drawings/placement';
 import { isHidden } from '../drawings/visibility';
 import type { mountChart } from '../chart/candlesticks';
@@ -39,7 +39,7 @@ function selectOptions(select: HTMLSelectElement, options: readonly { value: str
     option.value = item.value; option.textContent = item.label; select.append(option);
   }
 }
-export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>, 'createAuxiliaryDrawing' | 'endPrimaryDrawing'>): void {
+export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>, 'createAuxiliaryDrawing' | 'editAuxiliaryDrawing' | 'endPrimaryDrawing'>): void {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id)! as T;
   const host = $('chart-workspace');
   const primaryArea = $('chart-area');
@@ -94,6 +94,19 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     };
     drawingOptions.append(button);
   }
+  for (const [action, title] of [['edit','Редактировать'],['undo','Отменить'],['redo','Повторить']] as const) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'drawing-dialog-button'; button.dataset.action = action; button.textContent = title;
+    button.onclick = () => {
+      const id = workspace.active;
+      drawingDialog.close();
+      if (id === 'a') return;
+      const pane = mounted.get(id);
+      if (action === 'edit') pane?.beginEdit();
+      else pane?.applyEdit({ kind: action });
+    };
+    drawingOptions.append(button);
+  }
   auxDrawing.onclick = () => {
     const active = workspace.active;
     if (active === 'a') return;
@@ -104,7 +117,24 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   const notice = document.createElement('p');
   notice.id = 'workspace-active-notice'; notice.hidden = true;
   notice.setAttribute('role', 'status');
-  toolbar.before(notice);
+  const editStrip = document.createElement('div');
+  editStrip.id = 'workspace-edit-strip'; editStrip.hidden = true;
+  const deleteDrawing = document.createElement('button');
+  deleteDrawing.type = 'button'; deleteDrawing.id = 'workspace-delete-drawing'; deleteDrawing.textContent = 'Удалить';
+  deleteDrawing.onclick = () => {
+    const id = workspace.active;
+    if (id !== 'a') mounted.get(id)?.deleteSelected();
+  };
+  const finishEdit = document.createElement('button');
+  finishEdit.type = 'button'; finishEdit.id = 'workspace-finish-edit'; finishEdit.textContent = 'Готово';
+  finishEdit.onclick = () => {
+    const id = workspace.active;
+    if (id !== 'a') mounted.get(id)?.cancelDrawing();
+  };
+  editStrip.append(deleteDrawing, finishEdit);
+  const noticeRow = document.createElement('div'); noticeRow.id = 'workspace-notice-row'; noticeRow.hidden = true;
+  noticeRow.append(notice, editStrip);
+  toolbar.before(noticeRow);
   const currentTicker = $('current-ticker');
   const currentFrame = $('current-timeframe');
   function syncPrimaryLabel() {
@@ -147,6 +177,8 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     auxType.hidden = !auxiliary;
     auxDrawing.hidden = !auxiliary;
     notice.hidden = !auxiliary;
+    noticeRow.hidden = !auxiliary;
+    if (!auxiliary) editStrip.hidden = true;
     if (auxiliary) {
       const settings = workspace.panes[active];
       auxTicker.textContent = active.toUpperCase() + ' · ' + settings.ticker;
@@ -234,17 +266,23 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     let rendered: object | undefined;
     let active = false, saving = false, disposed = false;
     let tool: AuxiliaryTool | undefined;
+    let editingDrawing = false;
+    let selectedDrawing: Drawing | undefined;
     let anchors: DrawingPoint[] = [];
     let message: string | undefined;
-    function drawingHint() { return tool ? steps[tool][anchors.length] : message; }
+    function drawingHint() { return tool ? steps[tool][anchors.length] : message ?? (editingDrawing ? (selectedDrawing ? 'Перетащите рисунок' : 'Выберите рисунок') : undefined); }
     function updateDrawingHint() {
       if (!active) return;
       notice.textContent = 'График ' + id.toUpperCase() + ' · ' + (drawingHint() ?? 'Базовые рисунки доступны; индикаторы пока на A');
-      auxDrawing.setAttribute('aria-pressed', String(!!tool));
+      auxDrawing.setAttribute('aria-pressed', String(!!tool || editingDrawing));
+      editStrip.hidden = !editingDrawing;
+      deleteDrawing.disabled = !selectedDrawing || saving;
     }
     function cancelDrawing(): boolean {
-      const wasDrawing = !!tool;
+      const wasDrawing = !!tool || editingDrawing;
       tool = undefined; anchors = []; message = undefined;
+      editingDrawing = false; selectedDrawing = undefined;
+      view.setDrawingEditing();
       view.setDrawingPlacement(false);
       view.setDrawingAnchors([]);
       updateDrawingHint();
@@ -257,6 +295,33 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       tool = value;
       view.setDrawingPlacement(true);
       updateDrawingHint();
+    }
+    function beginEdit() {
+      if (!canDraw()) return;
+      cancelDrawing();
+      editingDrawing = true;
+      view.setDrawingEditing(line => {
+        if (!editingDrawing || !active || saving) return;
+        selectedDrawing = line; message = undefined; updateDrawingHint();
+      }, (expected, moved) => {
+        if (editingDrawing && active && !saving) applyEdit({kind:'move', expected, points:moved.points});
+      });
+      view.setDrawingPlacement(true);
+      updateDrawingHint();
+    }
+    function applyEdit(command: AuxiliaryEditCommand) {
+      if (!canDraw() || lastState.phase === 'idle') return;
+      const ticker = lastState.market.ticker;
+      cancelDrawing();
+      saving = true; message = 'Сохранение…'; updateDrawingHint();
+      void owner.editAuxiliaryDrawing(ticker, command).then(saved => {
+        if (!disposed) message = saved ? 'Изменение сохранено' : 'Действие недоступно или не сохранено';
+      }).catch(() => { if (!disposed) message = 'Ошибка сохранения рисунка'; }).finally(() => {
+        saving = false; if (!disposed) updateDrawingHint();
+      });
+    }
+    function deleteSelected() {
+      if (editingDrawing && selectedDrawing) applyEdit({kind:'delete',expected:selectedDrawing});
     }
     view.onDrawingPoint(point => {
       if (!active || !tool || !canDraw() || lastState.phase === 'idle') return;
@@ -339,7 +404,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     poller.setTask(pollTask);
     if (document.hidden) pause();
     return {
-      apply, beginDrawing, cancelDrawing, canDraw, drawingHint,
+      apply, beginDrawing, beginEdit, applyEdit, deleteSelected, cancelDrawing, canDraw, drawingHint,
       setActive(value: boolean) {
         if (active && !value) cancelDrawing();
         active = value;

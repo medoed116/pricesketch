@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { appendAuxiliaryDrawing } from '../src/drawings/auxiliary-commands';
+import { appendAuxiliaryDrawing, applyAuxiliaryEdit } from '../src/drawings/auxiliary-commands';
 import { createDrawing, emptyDocument, stepHistory } from '../src/drawings/model';
 import type { AuxiliaryDrawingCommand } from '../src/drawings/auxiliary-commands';
 
@@ -25,4 +25,30 @@ test('invalid anchors and unsupported financial tools cannot modify the document
     {tool:'info-line',points},
     {tool:'long-position',points},
   ]) expect(appendAuxiliaryDrawing(emptyDocument,command as AuxiliaryDrawingCommand)).toBeUndefined();
+});
+
+test('move, delete and shared undo/redo preserve IDs and unrelated drawings', () => {
+  const a=createDrawing('trend-line',points), b=createDrawing('rectangle',points);
+  const original={...emptyDocument,lines:[a,b]};
+  const moved=applyAuxiliaryEdit(original,{kind:'move',expected:a,points:[{time:110,price:11},points[1]]})!;
+  expect(moved.lines[0].id).toBe(a.id);
+  expect(moved.lines[1]).toBe(b);
+  expect(applyAuxiliaryEdit(moved,{kind:'delete',expected:a})).toBeUndefined();
+  const removed=applyAuxiliaryEdit(moved,{kind:'delete',expected:moved.lines[0]})!;
+  expect(removed.lines).toEqual([b]);
+  const undone=applyAuxiliaryEdit(removed,{kind:'undo'})!;
+  expect(undone.lines).toEqual(moved.lines);
+  expect(applyAuxiliaryEdit(undone,{kind:'redo'})!.lines).toEqual([b]);
+});
+test('locked, alert and financial history cannot be changed by auxiliary edit', () => {
+  const locked={...createDrawing('trend-line',points),locked:true};
+  const finance=createDrawing('info-line',points);
+  const ordinary=createDrawing('trend-line',points);
+  const base={...emptyDocument,lines:[locked,finance,ordinary]};
+  expect(applyAuxiliaryEdit(base,{kind:'delete',expected:locked})).toBeUndefined();
+  expect(applyAuxiliaryEdit(base,{kind:'delete',expected:finance})).toBeUndefined();
+  const unsafe={...base,undo:[[locked,ordinary]]};
+  expect(applyAuxiliaryEdit(unsafe,{kind:'undo'})).toBeUndefined();
+  const safe=applyAuxiliaryEdit(base,{kind:'delete',expected:ordinary})!;
+  expect(applyAuxiliaryEdit(safe,{kind:'undo'})!.lines).toEqual(base.lines);
 });

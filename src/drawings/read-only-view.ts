@@ -6,6 +6,9 @@ import { createProjection } from './geometry';
 import { createDrawingPrimitive } from './primitive';
 import type { Drawing, DrawingPoint } from './model';
 import type { Pixel } from './geometry';
+import { pickShape, translateDrawing } from './shapes';
+import type { DrawingTarget } from './shapes';
+import { canEditAuxiliaryDrawing } from './auxiliary-commands';
 import { isHidden, onLayerChange } from './visibility';
 import { onDisplayTimezoneChange } from '../chart/display-time';
 
@@ -19,13 +22,19 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
   let frame: Timeframe = '1h';
   let lines: readonly Drawing[] = [];
   let anchors: readonly DrawingPoint[] = [];
+  let selected: string | undefined;
+  let draft: Drawing | undefined;
   let disposed = false;
   let generation = 0;
   const visible = () => isHidden('drawings') ? [] : lines.filter(line =>
     line.type !== 'long-position' && line.type !== 'short-position' &&
     !(line.type === 'info-line' && line.positionLink) &&
     (!line.appearance?.frames || line.appearance.frames.includes(frame)));
-  const drawing = createDrawingPrimitive(projection, () => ({ lines: visible(), anchors: isHidden('drawings') ? [] : anchors }));
+  const drawing = createDrawingPrimitive(projection, () => {
+    const source = visible();
+    return { lines: draft ? source.map(line => line.id === draft?.id ? draft : line) : source,
+      selected, anchors: isHidden('drawings') ? [] : anchors };
+  });
   series.attachPrimitive(drawing.primitive);
   function reload() {
     const id = ++generation;
@@ -49,7 +58,7 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
       projection.setData(bars, frame);
       if (ticker !== nextTicker) {
         ticker = nextTicker;
-        lines = [];
+        lines = []; selected = undefined; draft = undefined;
         projection.setTicker(ticker);
         reload();
       }
@@ -66,6 +75,18 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
       anchors = value;
       drawing.redraw();
     },
+    pick(pixel: Pixel): DrawingTarget | undefined {
+      const transform = projection.transform();
+      if (disposed || !transform || isHidden('drawings')) return undefined;
+      return pickShape(visible().filter(canEditAuxiliaryDrawing), selected, pixel, transform);
+    },
+    move(target: DrawingTarget, dx: number, dy: number): Drawing | undefined {
+      const transform = projection.transform();
+      if (disposed || !transform || isHidden('drawings')) return undefined;
+      return translateDrawing(target, transform, dx, dy, readMagnetMode());
+    },
+    select(id?: string) { selected = id; drawing.redraw(); },
+    preview(value?: Drawing) { draft = value; drawing.redraw(); },
     count: () => disposed ? 0 : visible().length,
     dispose(): void {
       if (disposed) return;
