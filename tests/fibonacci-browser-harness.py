@@ -86,6 +86,55 @@ def chart_smoke(browser):
 
         page.goto(BASE, wait_until="domcontentloaded")
         ready()
+        # The existing About disclosure retains all three attribution/license links.
+        page.locator("#about-toggle").click()
+        about = page.locator("#about-dialog")
+        expect(about).to_be_visible()
+        # Rare actions are grouped, collapsed initially, and individually reachable.
+        service = about.locator("#about-service-tools")
+        service_summary = service.locator("summary")
+        expect(service_summary).to_have_text("Служебные инструменты")
+        buttons = ("clear-candle-cache", "backup-export", "backup-import",
+                   "moex-check-button", "debug-toggle")
+        for button in buttons:
+            expect(service.locator("#" + button)).not_to_be_visible()
+        service_summary.click()
+        for button in buttons:
+            control = service.locator("#" + button)
+            expect(control).to_be_visible()
+            rect = control.bounding_box()
+            assert rect and rect["height"] >= 43, button
+        assert service.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        service.locator("#debug-toggle").click()
+        debug = page.locator("#debug-panel")
+        expect(debug).to_be_visible()
+        debug.locator(".debug-close").click()
+        expect(debug).not_to_be_visible()
+        expect(about).to_be_visible()
+        service_summary.click()
+        for button in buttons:
+            expect(service.locator("#" + button)).not_to_be_visible()
+        disclosure = about.locator("#about-source-license")
+        summary = disclosure.locator("summary")
+        expect(summary).to_have_text("Источник данных и лицензия TradingView")
+        expect(disclosure).not_to_have_attribute("open", "")
+        expect(disclosure.get_by_text("TradingView Lightweight Charts™", exact=False)).not_to_be_visible()
+        summary.click()
+        expect(disclosure).to_have_attribute("open", "")
+        expect(disclosure.get_by_text("TradingView Lightweight Charts™", exact=False)).to_be_visible()
+        for label, href in (
+            ("www.tradingview.com", "https://www.tradingview.com/"),
+            ("Apache License 2.0", "./licenses/lightweight-charts-LICENSE.txt"),
+            ("NOTICE", "./licenses/lightweight-charts-NOTICE.txt"),
+        ):
+            link = disclosure.get_by_role("link", name=label, exact=True)
+            expect(link).to_be_visible()
+            expect(link).to_have_attribute("href", href)
+        summary.click()
+        expect(disclosure.get_by_text("TradingView Lightweight Charts™", exact=False)).not_to_be_visible()
+        about.locator(".debug-close").click()
+        expect(about).not_to_be_visible()
+        print("PASS About source and license disclosure", flush=True)
         # Both right-hand controls remain separately tappable and the title centered.
         for width in (320, 390, 430):
             page.set_viewport_size({"width": width, "height": 844})

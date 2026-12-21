@@ -121,14 +121,23 @@
     <dialog class="drawing-style" id="about-dialog" aria-labelledby="about-title">
       
       <div class="drawing-style-fields">
-      <button class="drawing-dialog-button" id="clear-candle-cache" type="button">Очистить кэш свечей</button>
-      <p id="clear-candle-cache-status" role="status"></p>
-      <button class="drawing-dialog-button" id="backup-export" type="button">Экспортировать разметку и настройки</button>
-      <button class="drawing-dialog-button" id="backup-import" type="button">Импортировать из JSON</button>
-      <input id="backup-file" type="file" accept="application/json,.json" hidden><p id="backup-status" role="status"></p>
-      <button class="moex-check-button" type="button" aria-controls="moex-check" id="moex-check-button">Проверить данные</button>
-      <button class="drawing-dialog-button" type="button" aria-label="Открыть отладку" aria-haspopup="dialog"
-        aria-controls="debug-panel" id="debug-toggle">🐞 Отладка</button>
+      <details id="about-service-tools" class="about-information about-information-collapsible">
+        <summary>Служебные инструменты</summary>
+        <div class="about-information-content about-service-grid">
+          <button class="drawing-dialog-button" id="clear-candle-cache" type="button">Очистить кэш свечей</button>
+          <p id="clear-candle-cache-status" role="status"></p>
+          <button class="drawing-dialog-button" id="backup-export" type="button">Экспортировать разметку и настройки</button>
+          <button class="drawing-dialog-button" id="backup-import" type="button">Импортировать из JSON</button>
+          <input id="backup-file" type="file" accept="application/json,.json" hidden><p id="backup-status" role="status"></p>
+          <button class="moex-check-button" type="button" aria-controls="moex-check" id="moex-check-button">Проверить данные</button>
+          <button class="drawing-dialog-button" type="button" aria-label="Открыть отладку" aria-haspopup="dialog"
+            aria-controls="debug-panel" id="debug-toggle">🐞 Отладка</button>
+          <section class="moex-check" id="moex-check" aria-label="Проверка MOEX" hidden>
+            <p class="moex-check-status" id="moex-check-status" role="status"></p>
+            <ul class="moex-check-candles" id="moex-check-candles"></ul>
+          </section>
+        </div>
+      </details>
       <section class="about-market-details" aria-label="Сведения о данных">
         <div class="market-times" aria-label="Время по Москве">
           <span>Начало свечи <time id="market-candle-time" title="Время начала выбранной свечи">—</time></span>
@@ -145,20 +154,14 @@
         <small class="build">Версия <span id="version"></span> <span aria-hidden="true">·</span>
           <time id="build-time" aria-label="Время сборки"></time></small>
       </section>
-      <details class="about-information about-information-collapsible">
-        <summary>Информация об источнике данных</summary>
+      <details id="about-source-license" class="about-information about-information-collapsible">
+        <summary>Источник данных и лицензия TradingView</summary>
         <div class="about-information-content">
           <p>Данные MOEX ISS публикуются снимками через GitHub. Возраст последней минуты на экране отражает доступные опубликованные данные и зависит от времени публикации снимка, а не от заявленной задержки биржи.</p>
+          <p>TradingView Lightweight Charts™<br>Copyright (с) 2025 TradingView, Inc. <a href="https://www.tradingview.com/">www.tradingview.com</a></p>
+          <p><a href="./licenses/lightweight-charts-LICENSE.txt">Apache License 2.0</a> · <a href="./licenses/lightweight-charts-NOTICE.txt">NOTICE</a></p>
         </div>
       </details>
-      <section class="about-information" aria-label="Лицензия графической библиотеки">
-        <p>TradingView Lightweight Charts™<br>Copyright (с) 2025 TradingView, Inc. <a href="https://www.tradingview.com/">www.tradingview.com</a></p>
-        <p><a href="./licenses/lightweight-charts-LICENSE.txt">Apache License 2.0</a> · <a href="./licenses/lightweight-charts-NOTICE.txt">NOTICE</a></p>
-      </section>
-      <section class="moex-check" id="moex-check" aria-label="Проверка MOEX" hidden>
-        <p class="moex-check-status" id="moex-check-status" role="status"></p>
-        <ul class="moex-check-candles" id="moex-check-candles"></ul>
-      </section>
       <section class="market-collection" aria-labelledby="market-collection-title">
         <h3 id="market-collection-title">Сбор данных</h3>
         <p id="data-report-status" role="status">Последняя сборка: загрузка отчёта…</p>
