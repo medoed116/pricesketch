@@ -1,0 +1,106 @@
+import { expect, test } from 'bun:test';
+import { createRequestPool } from '../src/data/request-pool';
+import { createPaneMarketController, createPaneMarketSource } from '../src/data/pane-market';
+import type { PaneMarket, PaneMarketState, PaneSnapshot } from '../src/data/pane-market';
+import type { MarketPage } from '../src/data/market';
+
+function deferred<T>() {
+  let resolve!: (value: T) => void, reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+const a: PaneMarket = { ticker: 'IRUS.P', timeframe: '1h' };
+const b: PaneMarket = { ticker: 'SBER', timeframe: '5m' };
+const page: MarketPage = { dataVersion: 7, updatedAt: '2026-01-01T00:00:00Z', pages: 1, minuteGridVersion: 2,
+  candles: [{ time: 1, open: 100, high: 102, low: 99, close: 101, volume: 10 }] };
+const snapshot = (market: PaneMarket, overrides: Partial<PaneSnapshot> = {}): PaneSnapshot => ({
+  ...market, dataVersion: 7, updatedAt: page.updatedAt, candles: page.candles, ...overrides,
+});
+
+test('shared request survives cancellation of one subscriber', async () => {
+  const gate = deferred<number>(); let calls = 0; let network!: AbortSignal;
+  const pool = createRequestPool<string, number>((_, signal) => { calls++; network = signal; return gate.promise; });
+  const first = new AbortController(), second = new AbortController();
+  const p = pool.request('x', first.signal), q = pool.request('x', second.signal);
+  const cancelled = expect(p).rejects.toBeDefined();
+  await tick();
+  first.abort();
+  await cancelled;
+  expect(calls).toBe(1); expect(network.aborted).toBe(false);
+  gate.resolve(42); expect(await q).toBe(42); expect(pool.pending()).toBe(0);
+});
+test('last subscriber cancellation aborts transport; late result cannot remove replacement', async () => {
+  const first = deferred<number>(), second = deferred<number>(); let calls = 0; let network!: AbortSignal;
+  const pool = createRequestPool<string, number>((_, signal) => {
+    if (++calls === 1) { network = signal; return first.promise; }
+    return second.promise;
+  });
+  const controller = new AbortController();
+  const p = pool.request('x', controller.signal); const cancelled = expect(p).rejects.toBeDefined();
+  await tick(); controller.abort(); await cancelled;
+  expect(network.aborted).toBe(true); expect(pool.pending()).toBe(0);
+  const q = pool.request('x'); await tick(); first.resolve(1); await tick();
+  expect(pool.pending()).toBe(1); second.resolve(2); expect(await q).toBe(2);
+});
+test('transport timeout rejects even when source ignores abort; retry works', async () => {
+  let calls = 0;
+  const pool = createRequestPool<string, number>(() => ++calls === 1 ? new Promise(() => {}) : Promise.resolve(2), 20);
+  await expect(pool.request('x')).rejects.toThrow('Истекло время ожидания');
+  expect(pool.pending()).toBe(0); expect(await pool.request('x')).toBe(2);
+});
+test('source shares manifest and equal market pages, not different markets; no stale response cache', async () => {
+  let manifests = 0, pages = 0;
+  const load = createPaneMarketSource({
+    version: async () => { manifests++; return 7; },
+    page: async () => { pages++; return page; },
+  });
+  const signal = new AbortController().signal;
+  const [x,y,z] = await Promise.all([load(a,signal),load(a,signal),load(b,signal)]);
+  expect(manifests).toBe(1); expect(pages).toBe(2);
+  expect(x).toBe(y); expect(z.ticker).toBe('SBER');
+  expect(Object.isFrozen(x.candles[0])).toBe(true);
+  await load(a,signal); expect(manifests).toBe(2); expect(pages).toBe(3);
+});
+test('source rejects mismatched version and minute grid', async () => {
+  const signal = new AbortController().signal;
+  for (const invalid of [{ ...page, dataVersion: 6 }, { ...page, minuteGridVersion: 1 }]) {
+    const load = createPaneMarketSource({ version: async () => 7, page: async () => invalid });
+    await expect(load(b,signal)).rejects.toThrow('Версия данных изменилась');
+  }
+});
+test('rapid market switch ignores late response even when transport ignores abort', async () => {
+  const old = deferred<PaneSnapshot>(), next = deferred<PaneSnapshot>();
+  const states: PaneMarketState[] = [];
+  const control = createPaneMarketController(m => m.ticker === a.ticker ? old.promise : next.promise, s => states.push(s));
+  const p = control.select(a); await tick(); const q = control.select(b); await tick();
+  next.resolve(snapshot(b)); await q; old.resolve(snapshot(a)); await p;
+  expect(control.state()).toMatchObject({phase:'ready',market:b,snapshot:snapshot(b)});
+  expect(states.filter(s => s.phase === 'ready').length).toBe(1);
+});
+test('refresh keeps same-market data on error and rejects older snapshots; new market clears it', async () => {
+  let calls = 0;
+  const control = createPaneMarketController(async m => {
+    calls++;
+    if(calls === 2) throw Error('offline');
+    if(calls === 3) return snapshot(m,{dataVersion:6});
+    if(calls === 4) return snapshot(m,{updatedAt:'2025-01-01T00:00:00Z'});
+    return snapshot(m);
+  }, () => {});
+  await control.select(a);
+  const first = control.refresh(); expect(control.refresh()).toBe(first); await first;
+  expect(control.state()).toMatchObject({phase:'error',snapshot:snapshot(a),error:'offline'});
+  await control.refresh(); expect(control.state()).toMatchObject({phase:'error',snapshot:snapshot(a)});
+  await control.refresh(); expect(control.state()).toMatchObject({phase:'error',snapshot:snapshot(a)});
+  const p=control.select(b);
+  expect(control.state()).toMatchObject({phase:'loading',market:b,snapshot:undefined});
+  await p; expect(control.state()).toMatchObject({phase:'ready',market:b});
+});
+test('dispose ignores late completion and future selections', async () => {
+  const gate = deferred<PaneSnapshot>(); let calls = 0, published = 0; let signal!: AbortSignal;
+  const control = createPaneMarketController((_,s) => { calls++; signal=s; return gate.promise; }, () => published++);
+  const p = control.select(a); await tick(); control.dispose(); control.dispose();
+  expect(signal.aborted).toBe(true);
+  gate.resolve(snapshot(a)); await p; await control.select(b); await control.refresh();
+  expect(calls).toBe(1); expect(published).toBe(1); expect(control.state()).toEqual({phase:'idle'});
+});
