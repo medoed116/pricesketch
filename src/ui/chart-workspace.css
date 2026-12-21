@@ -11,7 +11,7 @@
 /* Remove the previous full-size canvas from grid intrinsic sizing. The
    existing ResizeObserver now measures only the assigned primary grid cell. */
 #chart-workspace:not([data-layout="single"]) > #chart-area > #chart {
-  position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0;
+  position: absolute; inset: 36px 0 0; width: 100%; height: calc(100% - 36px); min-width: 0; min-height: 0;
 }
 #chart-workspace:not([data-layout="single"]) > * {
   min-width: 0; min-height: 0; align-self: stretch; justify-self: stretch;
@@ -96,3 +96,20 @@
   :is(#workspace-layout-dialog,#workspace-pane-dialog)[open] > .workspace-dialog-body { flex: 0 1 auto; margin-top: auto; }
   :is(#workspace-layout-dialog,#workspace-pane-dialog)[open] > .debug-heading { margin-top: 0 !important; }
 }
+
+/* Local labels and active-pane routing; original A controls stay in the bottom toolbar. */
+#workspace-primary-head[hidden],
+#workspace-primary-controls[hidden],
+#workspace-aux-controls[hidden],
+.chart-toolbar button[hidden],
+#workspace-active-notice[hidden] { display: none !important; }
+#workspace-primary-head:not([hidden]) { height: 36px; width: 100%; align-items: stretch; overflow: hidden; }
+#chart-workspace:not([data-layout="single"]) #market-status { top: 39px; }
+#chart-workspace:not([data-layout="single"]) > [data-active="true"] > .workspace-pane-head {
+  box-shadow: inset 0 -2px var(--accent);
+}
+#workspace-active-timeframe { border-inline-start: 1px solid #55555b; color: var(--accent); }
+#workspace-active-ticker { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#workspace-active-notice { margin: 0; padding: 3px 6px; background: #29292c; color: var(--muted); font-size: 11px; }
+.board[data-workspace-active="b"] :is(#drawing-hud,.hunter-card),
+.board[data-workspace-active="c"] :is(#drawing-hud,.hunter-card) { display: none !important; }
