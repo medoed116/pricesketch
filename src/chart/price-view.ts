@@ -68,7 +68,17 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   chart.applyOptions({ handleScale: { pinch: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true } } });
   let snapshot: PriceSnapshot | undefined;
   let disposed = false;
+  let applying = false;
+  let nearStart: (() => void) | undefined;
+  let lastFrom: number | undefined;
   const scale = chart.timeScale();
+  function visibleChanged(range: { from: number; to: number } | null) {
+    if (disposed || applying || !range) return;
+    const movedLeft = lastFrom !== undefined && range.from < lastFrom - 0.01;
+    lastFrom = range.from;
+    if (movedLeft && range.from < 20) nearStart?.();
+  }
+  scale.subscribeVisibleLogicalRangeChange(visibleChanged);
   const unsubscribe = onDisplayTimezoneChange(() => {
     if (disposed) return;
     const f = displayFormatters(displayTimezone());
@@ -79,8 +89,23 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   function setSnapshot(next: PriceSnapshot): boolean {
     if (disposed) return false;
     const sameMarket = snapshot?.ticker === next.ticker && snapshot.timeframe === next.timeframe;
-    const range = sameMarket && snapshot?.candles.length && next.candles.length && snapshot.candles[0].time === next.candles[0].time
-      ? scale.getVisibleLogicalRange() : null;
+    const oldRange = sameMarket && snapshot?.candles.length && next.candles.length ? scale.getVisibleLogicalRange() : null;
+    // Anchor the logical range to a shared candle, including when older
+    // pages prepend bars. Follow a new tail only if the user was at the end.
+    let range: { from: number; to: number } | null = oldRange;
+    if (oldRange && snapshot) {
+      const oldBars = snapshot.candles;
+      const index = Math.min(oldBars.length - 1, Math.max(0, Math.floor(oldRange.from)));
+      const anchor = oldBars[index].time;
+      const newIndex = next.candles.findIndex(candle => candle.time === anchor);
+      if (newIndex >= 0) {
+        const follow = oldRange.to >= oldBars.length - 1 && next.candles.at(-1)!.time > oldBars.at(-1)!.time;
+        const delta = follow ? next.candles.length - oldBars.length : newIndex - index;
+        range = { from: oldRange.from + delta, to: oldRange.to + delta };
+      } else range = null;
+    }
+    applying = true;
+    try {
     const copy = { ...next, candles: next.candles.map(c => ({ ...c })) };
     formatRenderer(renderer, copy.ticker);
     renderer.setData(copy.candles);
@@ -98,7 +123,8 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
         scale.setVisibleLogicalRange({ from: Math.max(0, copy.candles.length - count), to: copy.candles.length + 2 });
       }
     }
-    return true;
+      return true;
+    } finally { applying = false; lastFrom = scale.getVisibleLogicalRange()?.from; }
   }
   function setMode(next: BasicChartMode): boolean {
     if (disposed || !isBasicMode(next)) return false;
@@ -121,6 +147,8 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     if (disposed) return;
     disposed = true;
     unsubscribe();
+    scale.unsubscribeVisibleLogicalRangeChange(visibleChanged);
+    nearStart = undefined;
     priceControls.dispose();
     snapshot = undefined;
     try { chart.remove(); }
@@ -128,6 +156,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   }
   return {
     setSnapshot, setMode, dispose,
+    onNearStart(load: () => void) { nearStart = load; },
     /** Read-only diagnostic state; does not expose chart or series mutation. */
     state: () => {
       if (disposed) return undefined;

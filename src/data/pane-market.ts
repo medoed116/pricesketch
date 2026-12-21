@@ -1,6 +1,6 @@
 import { findInstrument, minuteGridVersion, usesMinuteGrid } from './instruments';
 import type { Instrument, Timeframe } from './instruments';
-import { loadDataVersion, loadMarketPage } from './market';
+import { combineCandles, loadDataVersion, loadMarketPage } from './market';
 import type { MarketPage } from './market';
 import { createRequestPool } from './request-pool';
 import type { PriceSnapshot } from '../chart/price-view';
@@ -13,39 +13,87 @@ export interface PaneSnapshot extends PriceSnapshot {
   readonly updatedAt: string;
   readonly lastMinute?: number;
   readonly closed?: boolean;
+  readonly pages?: number;
+  readonly nextPage?: number;
 }
-type Loader = (market: PaneMarket, signal: AbortSignal) => Promise<PaneSnapshot>;
+type Operation = 'refresh' | 'earlier';
+type Loader = (market: PaneMarket, signal: AbortSignal, previous?: PaneSnapshot, operation?: Operation) => Promise<PaneSnapshot>;
 interface Source {
   version(signal: AbortSignal): Promise<number>;
-  page(instrument: Instrument, frame: Timeframe, version: number, signal: AbortSignal): Promise<MarketPage>;
+  page(instrument: Instrument, frame: Timeframe, version: number, signal: AbortSignal, page: number | 'tail'): Promise<MarketPage>;
 }
 const defaultSource: Source = {
   version: loadDataVersion,
-  page: (instrument, frame, version, signal) => loadMarketPage(instrument, frame, 0, signal, 'no-cache', version),
+  page: (instrument, frame, version, signal, page) => loadMarketPage(instrument, frame, page, signal, 'no-cache', version),
 };
 
 /** Shared in-flight requests for auxiliary views only. No IndexedDB writes. */
 export function createPaneMarketSource(source: Source = defaultSource): Loader {
   const manifest = createRequestPool((_key: 'manifest', signal) => source.version(signal));
   const pages = createRequestPool(async (key: string, signal): Promise<PaneSnapshot> => {
-    const [versionString, ticker, frame] = key.split('/');
+    const [versionString, ticker, frame, pageString] = key.split('/');
     const version = Number(versionString);
     const instrument = findInstrument(ticker);
     if (!instrument) throw new Error('Неизвестный инструмент');
     const timeframe = frame as Timeframe;
-    const page = await source.page(instrument, timeframe, version, signal);
+    const index = pageString === 'tail' ? 'tail' : Number(pageString);
+    const page = await source.page(instrument, timeframe, version, signal, index);
     if (page.dataVersion !== version || (usesMinuteGrid(timeframe) && page.minuteGridVersion !== minuteGridVersion))
       throw new Error('Версия данных изменилась');
-    // Shared snapshots are immutable at runtime as well as at the type boundary.
     return Object.freeze({
       ticker: instrument.ticker, timeframe, dataVersion: version, updatedAt: page.updatedAt,
-      lastMinute: page.lastMinute, closed: page.closed,
+      lastMinute: page.lastMinute, closed: page.closed, pages: page.pages,
+      nextPage: index === 'tail' ? 1 : index + 1,
       candles: Object.freeze(page.candles.map(c => Object.freeze({ ...c }))),
     });
   });
-  return async (market, signal) => {
+  function merge(earlier: PaneSnapshot, later: PaneSnapshot, nextPage: number): PaneSnapshot {
+    return Object.freeze({ ...later, nextPage,
+      candles: Object.freeze(combineCandles([...earlier.candles], [...later.candles])) });
+  }
+  // Replace the authoritative overlapping suffix, rather than keeping candles
+  // removed from a revised publication.
+  function refreshWith(previous: PaneSnapshot, latest: PaneSnapshot): PaneSnapshot {
+    if (Date.parse(latest.updatedAt) < Date.parse(previous.updatedAt)) throw Error('Получен устаревший снимок');
+    if (Date.parse(latest.updatedAt) === Date.parse(previous.updatedAt)) return previous;
+    const first = latest.candles[0]?.time;
+    if (first === undefined || first > (previous.candles.at(-1)?.time ?? -Infinity)) return latest;
+    const prefix = previous.candles.filter(candle => candle.time < first);
+    return Object.freeze({ ...latest, nextPage: 1,
+      candles: Object.freeze([...prefix, ...latest.candles]) });
+  }
+  return async (market, signal, previous, operation = 'refresh') => {
     const version = await manifest.request('manifest', signal);
-    return pages.request(`${version}/${market.ticker}/${market.timeframe}`, signal);
+    const request = (page: number | 'tail') => pages.request(`${version}/${market.ticker}/${market.timeframe}/${page}`, signal);
+    if (!previous || previous.dataVersion !== version) return request(0);
+    if (operation === 'earlier') {
+      if (previous.nextPage === undefined || previous.pages === undefined || previous.nextPage >= previous.pages) return previous;
+      // After a fresh publication, pages can shift. Scan at most four
+      // overlapping pages per action and never join different publications.
+      let history = previous;
+      for (let attempt = 0; attempt < 4 && history.nextPage! < history.pages!; attempt++) {
+        const page = await request(history.nextPage!);
+        if (page.updatedAt !== history.updatedAt || page.pages !== history.pages)
+          throw Error('История обновилась. Сначала обновите котировки.');
+        const first = history.candles[0]?.time;
+        history = merge(page, history, history.nextPage! + 1);
+        if (history.candles[0]?.time < (first ?? Infinity)) break;
+      }
+      return history;
+    }
+    // Same-version refresh uses tail, with a page-zero recovery for gaps
+    // or an unavailable tail. A cancelled consumer never starts a fallback.
+    let latest: PaneSnapshot;
+    try {
+      latest = await request('tail');
+    } catch (error) {
+      if (signal.aborted) throw error;
+      latest = await request(0);
+      return refreshWith(previous, latest);
+    }
+    if ((latest.candles[0]?.time ?? Infinity) > (previous.candles.at(-1)?.time ?? -Infinity))
+      latest = await request(0);
+    return refreshWith(previous, latest);
   };
 }
 
@@ -69,7 +117,7 @@ export function createPaneMarketController(load: Loader, publish: (state: PaneMa
   function same(a: PaneMarket, b: PaneMarket) {
     return a.ticker === b.ticker && a.timeframe === b.timeframe;
   }
-  function begin(market: PaneMarket, previous?: PaneSnapshot): Promise<void> {
+  function begin(market: PaneMarket, previous?: PaneSnapshot, operation: Operation = 'refresh'): Promise<void> {
     cancel();
     const controller = new AbortController();
     current = controller;
@@ -78,7 +126,7 @@ export function createPaneMarketController(load: Loader, publish: (state: PaneMa
     emit({ phase: 'loading', market: selection, snapshot: previous });
     const work = Promise.resolve().then(() => {
       if (!active()) return undefined;
-      return load(selection, controller.signal);
+      return load(selection, controller.signal, previous, operation);
     }).then(snapshot => {
       if (!active() || !snapshot) return;
       if (!same(selection, snapshot)) throw new Error('Ответ для другого инструмента или таймфрейма');
@@ -109,6 +157,11 @@ export function createPaneMarketController(load: Loader, publish: (state: PaneMa
     refresh(): Promise<void> {
       if (disposed || state.phase === 'idle') return Promise.resolve();
       return running ?? begin(state.market, state.snapshot);
+    },
+    loadEarlier(): Promise<void> {
+      if (disposed || state.phase === 'idle' || !state.snapshot || state.snapshot.nextPage === undefined ||
+        state.snapshot.pages === undefined || state.snapshot.nextPage >= state.snapshot.pages) return Promise.resolve();
+      return running ?? begin(state.market, state.snapshot, 'earlier');
     },
     dispose(): void { if (!disposed) { disposed = true; cancel(); state = { phase: 'idle' }; } },
     state: () => state,

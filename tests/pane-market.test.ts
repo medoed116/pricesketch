@@ -119,3 +119,69 @@ test('dispose ignores late completion and future selections', async () => {
   gate.resolve(snapshot(a)); await p; await control.select(b); await control.refresh();
   expect(calls).toBe(1); expect(published).toBe(1); expect(control.state()).toEqual({phase:'idle'});
 });
+
+const makePage = (times: number[], stamp: string, count = 3, version = 7): MarketPage => ({
+  ...page, dataVersion: version, updatedAt: stamp, pages: count,
+  candles: times.map(time => ({ ...page.candles[0], time })),
+});
+const stamp1 = '2026-01-01T00:00:00Z', stamp2 = '2026-01-01T00:01:00Z';
+
+test('history prepends unique candles; refreshed tail retains history and replaces overlap', async () => {
+  let latest = false; const requests: (number | 'tail')[] = [];
+  const load = createPaneMarketSource({ version: async () => 7, page: async (_, __, ___, ____, index) => {
+    requests.push(index);
+    if (index === 'tail') return makePage([5,6], stamp2);
+    if (index === 1) return makePage([1,2,3], latest ? stamp2 : stamp1);
+    return makePage([3,4,5], stamp1);
+  }});
+  const c = createPaneMarketController(load, () => {});
+  await c.select(a); await c.loadEarlier();
+  const first = c.state(); if (first.phase === 'idle') throw Error('idle');
+  expect(first.snapshot?.candles.map(x=>x.time)).toEqual([1,2,3,4,5]);
+  latest = true; await c.refresh();
+  const next = c.state(); if (next.phase === 'idle') throw Error('idle');
+  expect(next.snapshot?.candles.map(x=>x.time)).toEqual([1,2,3,4,5,6]);
+  expect(next.snapshot?.nextPage).toBe(1);
+  expect(requests).toEqual([0,1,'tail']);
+  expect(Object.isFrozen(next.snapshot?.candles)).toBe(true);
+});
+test('tail gap falls back to page zero; new data version never joins old candles', async () => {
+  let version = 7, changed = false; const requests: (number | 'tail')[] = [];
+  const load = createPaneMarketSource({version: async()=>version,page:async (_,__,v,____,index)=>{
+    requests.push(index);
+    if(v===8)return makePage([30,31],stamp2,1,8);
+    return index==='tail'?makePage([20,21],stamp2):changed?makePage([18,19,20,21],stamp2):makePage([1,2,3],stamp1);
+  }});
+  const c=createPaneMarketController(load,()=>{});
+  await c.select(a);changed=true;await c.refresh();
+  let state=c.state(); if(state.phase==='idle')throw Error('idle');
+  expect(state.snapshot?.candles.map(x=>x.time)).toEqual([18,19,20,21]);
+  version=8;await c.refresh();state=c.state();if(state.phase==='idle')throw Error('idle');
+  expect(state.snapshot?.candles.map(x=>x.time)).toEqual([30,31]);
+  expect(requests).toEqual([0,'tail',0,0]);
+});
+test('history publication mismatch preserves current data and can recover with refresh',async()=>{
+  let fresh=false;
+  const load=createPaneMarketSource({version:async()=>7,page:async(_,__,___,____,index)=>{
+    if(index===1)return makePage([1,2,3],stamp2);
+    if(index==='tail')return makePage([4,5,6],stamp2);
+    return makePage([3,4,5],fresh?stamp2:stamp1);
+  }});
+  const c=createPaneMarketController(load,()=>{});
+  await c.select(a);await c.loadEarlier();
+  let state=c.state();if(state.phase==='idle')throw Error('idle');
+  expect(state.phase).toBe('error');expect(state.snapshot?.candles.map(x=>x.time)).toEqual([3,4,5]);
+  fresh=true;await c.refresh();await c.loadEarlier();state=c.state();if(state.phase==='idle')throw Error('idle');
+  expect(state.phase).toBe('ready');expect(state.snapshot?.candles.map(x=>x.time)).toEqual([1,2,3,4,5,6]);
+});
+test('closing during earlier-page load cancels transport and ignores late page',async()=>{
+  const gate=deferred<MarketPage>();let signal!:AbortSignal;
+  const load=createPaneMarketSource({version:async()=>7,page:async(_,__,___,s,index)=>{
+    if(index===1){signal=s;return gate.promise}
+    return makePage([3,4,5],stamp1);
+  }});
+  const c=createPaneMarketController(load,()=>{});
+  await c.select(a);const pending=c.loadEarlier();await tick();c.dispose();
+  expect(signal.aborted).toBe(true);gate.resolve(makePage([1,2],stamp1));await pending;
+  expect(c.state()).toEqual({phase:'idle'});
+});
