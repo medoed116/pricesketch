@@ -7,6 +7,7 @@ import { displayFormatters, displayTimezone, onDisplayTimezoneChange } from './d
 import { priceStep } from '../drawings/price-labels';
 import { createPriceChart } from './price-chart';
 import { installPriceScaleControls } from './price-scale';
+import { installCandleCountdown } from './candle-countdown';
 
 export type BasicChartMode = Exclude<ChartMode, 'footprint'>;
 export interface PriceSnapshot {
@@ -14,6 +15,9 @@ export interface PriceSnapshot {
   readonly timeframe: Timeframe;
   readonly dataVersion: number;
   readonly candles: readonly MoexCandle[];
+  readonly updatedAt?: string;
+  readonly lastMinute?: number;
+  readonly closed?: boolean;
 }
 const green = '#36c8a5', red = '#ef7083';
 const modes = ['candles', 'bars', 'line'] as const;
@@ -27,6 +31,7 @@ function addRenderer(chart: IChartApi, mode: BasicChartMode) {
       setData: (bars: readonly MoexCandle[]) => series.setData(bars.map(c => ({ time: c.time as UTCTimestamp, value: c.close }))),
       format: (minMove: number, precision: number) => series.applyOptions({ priceFormat: { type: 'price', minMove, precision } }),
       count: () => series.data().length,
+      attachCountdown: (container: HTMLElement) => installCandleCountdown(container, chart, series),
       remove: () => chart.removeSeries(series),
     };
   }
@@ -39,6 +44,7 @@ function addRenderer(chart: IChartApi, mode: BasicChartMode) {
     }))),
     format: (minMove: number, precision: number) => series.applyOptions({ priceFormat: { type: 'price', minMove, precision } }),
     count: () => series.data().length,
+    attachCountdown: (container: HTMLElement) => installCandleCountdown(container, chart, series),
     remove: () => {
       // The chart API's generic removeSeries cannot infer a union series type.
       if (series.seriesType() === 'Bar') chart.removeSeries(series as import('lightweight-charts').ISeriesApi<'Bar'>);
@@ -64,6 +70,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   let renderer: ReturnType<typeof addRenderer>;
   try { renderer = addRenderer(chart, mode); }
   catch (error) { chart.remove(); throw error; }
+  let countdown = renderer.attachCountdown(container);
   const priceControls = installPriceScaleControls(chart);
   chart.applyOptions({ handleScale: { pinch: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true } } });
   let snapshot: PriceSnapshot | undefined;
@@ -85,6 +92,17 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     chart.applyOptions({ localization: { timeFormatter: f.crosshair }, timeScale: { tickMarkFormatter: f.tick } });
   });
   mounted.add(container);
+
+  function syncCountdown(): void {
+    const last = snapshot?.candles.at(-1);
+    if (!snapshot || !last || !snapshot.updatedAt || !Number.isFinite(Date.parse(snapshot.updatedAt))) {
+      countdown.clear();
+      return;
+    }
+    countdown(last, snapshot.timeframe, {
+      updatedAt: snapshot.updatedAt, lastMinute: snapshot.lastMinute, closed: snapshot.closed,
+    });
+  }
 
   function setSnapshot(next: PriceSnapshot): boolean {
     if (disposed) return false;
@@ -123,6 +141,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
         scale.setVisibleLogicalRange({ from: Math.max(0, copy.candles.length - count), to: copy.candles.length + 2 });
       }
     }
+      syncCountdown();
       return true;
     } finally { applying = false; lastFrom = scale.getVisibleLogicalRange()?.from; }
   }
@@ -137,10 +156,13 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
         replacement.setData(snapshot.candles);
       }
     } catch (error) { replacement.remove(); throw error; }
+    countdown.dispose();
     renderer.remove();
     renderer = replacement;
+    countdown = renderer.attachCountdown(container);
     mode = next;
     if (range && snapshot?.candles.length) scale.setVisibleLogicalRange(range);
+    syncCountdown();
     return true;
   }
   function dispose(): void {
@@ -150,6 +172,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     scale.unsubscribeVisibleLogicalRangeChange(visibleChanged);
     nearStart = undefined;
     priceControls.dispose();
+    countdown.dispose();
     snapshot = undefined;
     try { chart.remove(); }
     finally { mounted.delete(container); }

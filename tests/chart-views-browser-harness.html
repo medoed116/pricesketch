@@ -6,7 +6,8 @@
 <style>
 body{margin:0;background:#101721;color:#fff}
 main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,220px);gap:4px}
-main>div{min-width:0;min-height:0}
+main>div{min-width:0;min-height:0;position:relative}
+.candle-countdown{position:absolute;right:0;pointer-events:none}
 </style>
 <main><div id="a"></div><div id="b"></div><div id="c"></div></main>
 <output id="harness-result">running</output>
@@ -54,10 +55,40 @@ async function run(){
   assert(a.state().ticker==='EDM7'&&a.state().renderedBars===20&&b.state().ticker==='SBER','market changes isolated');
   assert(a.setSnapshot({...one,candles:[]}),'empty snapshot');
   assert(a.state().renderedBars===0&&b.state().renderedBars===80,'empty does not leak prior market');
+  // Deterministic MOEX open session; no dependency on CI wall clock.
+  const clock = Date.now;
+  try {
+    Date.now = () => Date.parse('2026-12-03T15:21:00Z');
+    const begin = Date.parse('2026-12-03T15:20:00Z') / 1000;
+    const live = { ...two, updatedAt:'2026-12-03T15:21:00Z', lastMinute:begin+60,
+      candles:two.candles.map((bar,i)=>({...bar,time:begin-(two.candles.length-1-i)*300})) };
+    const badge=()=>hosts[1].querySelector('.candle-countdown');
+    const timer=()=>badge().querySelector('[role=timer]').textContent;
+    assert(b.setSnapshot(live),'open candle snapshot');
+    await frame();
+    assert(!badge().hidden&&timer()==='00:04:00','line countdown follows own candle');
+    assert(hosts[0].querySelector('.candle-countdown').hidden&&hosts[2].querySelector('.candle-countdown').hidden,'other timers unaffected');
+    for(const mode of ['bars','candles','line']){
+      assert(b.setMode(mode),'change timer renderer');
+      await frame();
+      assert(hosts[1].querySelectorAll('.candle-countdown').length===1,'one badge after mode change');
+      assert(!badge().hidden&&timer()==='00:04:00','countdown retained on '+mode);
+    }
+    Date.now = () => Date.parse('2026-12-03T15:25:00Z');
+    document.dispatchEvent(new Event('visibilitychange'));
+    assert(badge().hidden,'countdown stops at candle boundary');
+    Date.now = () => Date.parse('2026-12-03T15:21:00Z');
+    assert(b.setSnapshot({...live,closed:true})&&badge().hidden,'closed session hides countdown');
+    assert(b.setSnapshot(live),'resume open session');
+    await frame();
+    assert(!badge().hidden,'open session countdown resumes');
+    assert(b.setSnapshot({...live,candles:[]})&&badge().hidden,'empty data clears countdown');
+  } finally { Date.now=clock; }
   let rejected=false;try{mount(1,'line')}catch{rejected=true}
   assert(rejected,'double mount rejected');
   b.dispose();b.dispose();
-  assert(!hosts[1].querySelector('canvas')&&!b.state(),'dispose removes real chart');
+  assert(!hosts[1].querySelector('canvas')&&!hosts[1].querySelector('.candle-countdown')&&!b.state(),'dispose removes real chart and countdown');
+  document.dispatchEvent(new Event('visibilitychange'));
   assert(!b.setSnapshot(two)&&!b.setMode('bars'),'late updates ignored after disposal');
   setDisplayTimezone('fixed:4');await frame();
   assert(a.state()&&c.state(),'remaining charts survive timezone change');
