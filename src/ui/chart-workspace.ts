@@ -1,7 +1,7 @@
-import { auxiliaryTools, auxiliaryPointCount } from '../drawings/auxiliary-commands';
+import { auxiliaryTools, auxiliaryToolGroups, auxiliaryPointCount } from '../drawings/auxiliary-commands';
 import type { AuxiliaryTool, AuxiliaryEditCommand } from '../drawings/auxiliary-commands';
 import type { Drawing, DrawingPoint } from '../drawings/model';
-import { validAnchors, steps } from '../drawings/placement';
+import { steps } from '../drawings/placement';
 import { isHidden } from '../drawings/visibility';
 import type { mountChart } from '../chart/candlesticks';
 import { createWorkspace, setLayout, activatePane, updatePane, visiblePaneIds, layouts } from '../chart/workspace-model';
@@ -84,15 +84,20 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   $('drawing-toggle').before(auxDrawing);
   const drawingDialog = $<HTMLDialogElement>('workspace-drawing-dialog');
   const drawingOptions = $('workspace-drawing-options');
-  for (const [tool, title] of Object.entries(auxiliaryTools)) {
-    const button = document.createElement('button');
-    button.type = 'button'; button.className = 'drawing-dialog-button'; button.dataset.tool = tool; button.textContent = title;
-    button.onclick = () => {
-      const id = workspace.active;
-      drawingDialog.close();
-      if (id !== 'a') mounted.get(id)?.beginDrawing(tool as AuxiliaryTool);
-    };
-    drawingOptions.append(button);
+  for (const [group, tools] of Object.entries(auxiliaryToolGroups)) {
+    const heading = document.createElement('h3');
+    heading.className = 'workspace-drawing-group'; heading.textContent = group;
+    drawingOptions.append(heading);
+    for (const tool of tools) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'drawing-dialog-button'; button.dataset.tool = tool; button.textContent = auxiliaryTools[tool];
+      button.onclick = () => {
+        const id = workspace.active;
+        drawingDialog.close();
+        if (id !== 'a') mounted.get(id)?.beginDrawing(tool);
+      };
+      drawingOptions.append(button);
+    }
   }
   for (const [action, title] of [['edit','Редактировать'],['undo','Отменить'],['redo','Повторить']] as const) {
     const button = document.createElement('button');
@@ -184,7 +189,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       auxTicker.textContent = active.toUpperCase() + ' · ' + settings.ticker;
       auxFrame.textContent = settings.timeframe;
       auxType.title = 'Тип графика ' + active.toUpperCase() + ' · ' + modeLabels[basicMode(settings.mode)];
-      notice.textContent = 'График ' + active.toUpperCase() + ' · ' + (mounted.get(active)?.drawingHint() ?? 'Базовые рисунки доступны; индикаторы пока на A');
+      notice.textContent = 'График ' + active.toUpperCase() + ' · ' + (mounted.get(active)?.drawingHint() ?? 'Рисование доступно; индикаторы пока на A');
     }
   }
   function chooseActive(id: PaneId) {
@@ -273,7 +278,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     function drawingHint() { return tool ? steps[tool][anchors.length] : message ?? (editingDrawing ? (selectedDrawing ? 'Перетащите рисунок' : 'Выберите рисунок') : undefined); }
     function updateDrawingHint() {
       if (!active) return;
-      notice.textContent = 'График ' + id.toUpperCase() + ' · ' + (drawingHint() ?? 'Базовые рисунки доступны; индикаторы пока на A');
+      notice.textContent = 'График ' + id.toUpperCase() + ' · ' + (drawingHint() ?? 'Рисование доступно; индикаторы пока на A');
       auxDrawing.setAttribute('aria-pressed', String(!!tool || editingDrawing));
       editStrip.hidden = !editingDrawing;
       deleteDrawing.disabled = !selectedDrawing || saving;
@@ -325,11 +330,15 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     }
     view.onDrawingPoint(point => {
       if (!active || !tool || !canDraw() || lastState.phase === 'idle') return;
-      const selectedTool = tool, next = [...anchors, point];
+      const selectedTool = tool, anchor = view.prepareDrawingAnchor(selectedTool, point);
+      if (!anchor) return;
+      const next = [...anchors, anchor];
+      // Validate each intermediate anchor in the actual pane transform, as in A.
+      // Keep previous valid anchors so the user can retry an invalid point.
+      if (!view.validDrawingPoints(selectedTool, next)) return;
       if (next.length < auxiliaryPointCount(selectedTool)) {
         anchors = next; view.setDrawingAnchors(anchors); updateDrawingHint(); return;
       }
-      if (!validAnchors(selectedTool, next)) { cancelDrawing(); message = 'Некорректные точки'; updateDrawingHint(); return; }
       const ticker = lastState.market.ticker;
       cancelDrawing();
       saving = true; message = 'Сохранение…'; updateDrawingHint();

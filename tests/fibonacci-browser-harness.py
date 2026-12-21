@@ -375,8 +375,30 @@ def chart_smoke(browser):
         assert page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))["lines"] == []
         assert page.evaluate(READ) == snapshot
         print("PASS auxiliary drawing move, delete, undo/redo and primary isolation", flush=True)
-        box = canvas.bounding_box()
-        assert box
+        # The same fixed-anchor path handles the complex tool families.
+        for tool, positions in (
+            ("fib-extension",[(.18,.65),(.36,.32),(.54,.52)]),
+            ("channel",[(.18,.65),(.36,.42),(.54,.27)]),
+            ("elliott-correction",[(.16,.35),(.30,.67),(.44,.43),(.60,.72)]),
+        ):
+            page.locator("#workspace-aux-drawing").click()
+            expect(page.locator('#workspace-drawing-options button[data-tool]')).to_have_count(37)
+            page.locator(f'#workspace-drawing-options button[data-tool="{tool}"]').click()
+            for px,py in positions:
+                bounds=canvas.bounding_box()
+                assert bounds
+                canvas.tap(position={"x":bounds["width"]*px,"y":bounds["height"]*py})
+            expect(page.locator("#workspace-active-notice")).to_contain_text("Рисунок сохранён")
+            document_b=page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))
+            assert len(document_b["lines"]) == 1
+            assert document_b["lines"][0]["type"] == tool
+            assert len(document_b["lines"][0]["points"]) == len(positions)
+            page.locator("#workspace-aux-drawing").click()
+            page.locator('#workspace-drawing-options button[data-action="undo"]').click()
+            expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+            assert page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))["lines"] == []
+        assert page.evaluate(READ) == snapshot
+        print("PASS auxiliary Fibonacci, channel, Elliott creation and undo", flush=True)
         box = canvas.bounding_box()
         assert box
         # Drag toward older candles until the left history threshold is reached.

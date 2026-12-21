@@ -123,3 +123,12 @@
 #workspace-edit-strip { flex:none; display:flex; align-items:center; gap:3px; padding:0 3px; }
 #workspace-edit-strip button { min-height:25px; padding:2px 5px; font-size:11px; color:inherit; background:#353539; border:1px solid #555; border-radius:4px; }
 #workspace-edit-strip button:disabled { opacity:.45; }
+
+/* Keep the expanded catalog scrollable even on a narrow mobile sheet. */
+#workspace-drawing-options { grid-template-columns:repeat(2,minmax(0,1fr)); overflow-y:auto; }
+#workspace-drawing-options .workspace-drawing-group { grid-column:1/-1; margin:5px 0 0; font-size:12px; color:var(--muted); }
+#workspace-drawing-options button { min-width:0; min-height:38px; white-space:normal; overflow-wrap:anywhere; }
+@media(max-width:900px),(max-height:500px) {
+  #workspace-drawing-dialog[open] > .workspace-dialog-body { flex:0 1 auto; margin-top:auto; }
+  #workspace-drawing-dialog[open] > .debug-heading { margin-top:0!important; }
+}

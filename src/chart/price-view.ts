@@ -3,6 +3,7 @@ import type { IChartApi, UTCTimestamp } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
 import type { Drawing, DrawingPoint } from '../drawings/model';
 import type { DrawingTarget } from '../drawings/shapes';
+import type { AuxiliaryTool } from '../drawings/auxiliary-commands';
 import type { Instrument, Timeframe } from '../data/instruments';
 import type { ChartMode } from './workspace-model';
 import { displayFormatters, displayTimezone, onDisplayTimezoneChange } from './display-time';
@@ -282,6 +283,8 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
       drawings.select(); drawings.preview();
     },
     setDrawingAnchors(anchors: readonly DrawingPoint[]) { drawings.setAnchors(anchors); },
+    prepareDrawingAnchor(tool: AuxiliaryTool, point: DrawingPoint) { return drawings.prepareAnchor(tool, point); },
+    validDrawingPoints(tool: AuxiliaryTool, points: readonly DrawingPoint[]) { return drawings.validPoints(tool, points); },
     /** Read-only diagnostic state; does not expose chart or series mutation. */
     state: () => {
       if (disposed) return undefined;
