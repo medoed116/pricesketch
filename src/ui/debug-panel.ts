@@ -1,6 +1,5 @@
 import { debugEntryLimit, getDebugEntries, onDebugEntry, recordDebugEntry } from '../debug-log';
 import type { DebugEntry } from '../debug-log';
-import { wheelTraceReport } from './wheel-diagnostics';
 import { describeError, installNetworkLog } from './network-log';
 
 const clock = new Intl.DateTimeFormat('ru-RU', { timeStyle: 'medium' });
@@ -23,13 +22,6 @@ export function installDebugPanel(): void {
   const panel = document.querySelector<HTMLDialogElement>('#debug-panel')!;
   const list = document.querySelector<HTMLOListElement>('#debug-entries')!;
   const empty = document.querySelector<HTMLParagraphElement>('#debug-empty')!;
-  const trace = document.createElement('details');
-  trace.className = 'wheel-trace';
-  const summary = document.createElement('summary'); summary.textContent = 'Диагностика жестов тикеров и таймфреймов';
-  const output = document.createElement('textarea'); output.readOnly = true; output.rows = 10; output.setAttribute('aria-label', 'Журнал жестов');
-  const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Скопировать журнал жестов';
-  copy.onclick = async () => { output.value = wheelTraceReport(); try { await navigator.clipboard.writeText(output.value); copy.textContent = 'Скопировано'; } catch { output.focus(); output.select(); copy.textContent = 'Скопируйте выделенный текст'; } };
-  trace.append(summary, copy, output); list.before(trace);
   onDebugEntry((entry) => {
     if (panel.open) {
       empty.hidden = true;
@@ -39,7 +31,6 @@ export function installDebugPanel(): void {
   });
 
   trigger.addEventListener('click', () => {
-    output.value = wheelTraceReport(); copy.textContent = 'Скопировать журнал жестов';
     const entries = getDebugEntries();
     list.replaceChildren(...entries.map(renderEntry));
     list.scrollTop = 0;
