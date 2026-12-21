@@ -9,7 +9,7 @@ const groups: Record<string, CatalogTool[]> = {
   'Избранное': [],
   'Инструменты': ['ruler', 'capture-three', 'capture-range'],
   'Линии тренда': ['trend-line', 'ray', 'info-line', 'extended-line', 'trend-angle', 'horizontal-line', 'horizontal-ray', 'vertical-line', 'cross-line', 'channel', 'flat-channel', 'disjoint-channel', 'pitchfork', 'modified-schiff'],
-  'Ганн и Фибоначчи': ['fib-retracement', 'fib-extension', 'fib-time-zones', 'fib-trend-time', 'fib-fan', 'fib-channel', 'fib-circles', 'fib-arcs'],
+  'Ганн и Фибоначчи': ['fib-retracement', 'fib-extension', 'fib-channel', 'fib-time-zones', 'fib-fan', 'fib-trend-time', 'fib-circles', 'fib-arcs'],
   'Паттерны': ['elliott-impulse', 'elliott-correction', 'elliott-triangle', 'elliott-double', 'elliott-triple'],
   'Измерение и прогнозирование': ['long-position', 'short-position', 'price-range', 'date-range', 'date-price-range', 'range-volume'],
   'Геометрические фигуры': ['brush', 'arrow', 'rectangle', 'rotated-rectangle', 'path', 'circle', 'ellipse', 'triangle'],

@@ -9,7 +9,7 @@ Legend: existing = local implementation (parity not verified); new = first imple
 | Family | Existing | New | Pending |
 |---|---|---|---|
 | Trend | trendline, ray, info line, extended line, angle, horizontal line/ray, vertical line, parallel channel, classic pitchfork | crossline | regression trend, flat top/bottom, disjoint channel, inside/Schiff/modified Schiff pitchforks |
-| Fibonacci/Gann | retracement, trend-based extension | — | fib channel, time zone, speed fan, trend time, circles, spiral, arcs, wedge, pitchfan, Gann box, fixed square, square, fan |
+| Fibonacci/Gann | retracement, trend-based extension | fib channel, time zones, speed fan, trend time, circles, arcs | none within approved scope |
 | Patterns/cycles | five Elliott drawings | — | XABCD, Cypher, head and shoulders, ABCD, triangle pattern, three drives, cyclic lines, time cycles, sine line |
 | Forecast/measurement/volume | long/short position graphics, fixed range profile | — | forecast, bars pattern, ghost feed, sector/projection, anchored VWAP, anchored volume profile, price/date/combined ranges |
 | Shapes | rectangle, rotated rectangle, path, ellipse, brush | arrow, circle, triangle | polyline, arc, curve, double curve, highlighter, arrow marker, four arrow marks |
@@ -28,3 +28,7 @@ For every item, verify exact anchor count and order, projection and scale behavi
 References: [crossline](https://www.tradingview.com/support/solutions/43000477747-crossline-drawing-tool/), [arrow](https://www.tradingview.com/support/solutions/43000518134-arrow-drawing-tool/), [circle](https://www.tradingview.com/support/solutions/43000662172-circle-drawing-tool/), [triangle](https://www.tradingview.com/support/solutions/43000516814-triangle-drawing-tool/).
 
 Initial style uses existing PriceSketch stroke/fill options; independent fill color/opacity, crossline date/price scale labels, exact source defaults and other original settings are follow-up work. Do not label this as complete TradingView parity.
+
+## Approved Fibonacci/Gann scope (2026-12-21)
+
+Only eight tools are in scope, in this catalog order: retracement, trend-based extension, channel, time zones, speed resistance fan, trend-based time, circles and speed resistance arcs. Excluded by product owner: Fibonacci spiral, wedge, pitchfan, Gann box, fixed square, square and fan. Do not add these unless explicitly requested later. Existing radial market-coordinate geometry and regression tests remain unchanged. Mobile acceptance and exact TradingView parity are not implied by implementation.
