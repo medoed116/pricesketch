@@ -1,7 +1,11 @@
+import { installWheelTrace, startWheelTrace, wheelTrace } from './wheel-diagnostics';
+
 export interface WheelItem { value: string; label: string }
 
 // Координата колеса принадлежит приложению, а не нативному scrollTop WebKit.
 export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[], current: () => string, choose: (value: string) => void) {
+  installWheelTrace();
+  const trace = (message: string) => wheelTrace(opener.id, message);
   const dialog = document.createElement('dialog');
   dialog.className = 'wheel-picker';
   dialog.setAttribute('aria-label', opener.getAttribute('aria-label') || 'Выбор');
@@ -26,6 +30,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     if (!values.length || !dialog.open) return;
     const center = Math.round(position);
     list.dataset.position = String(position);
+    trace('paint position=' + position.toFixed(2));
     rows.forEach((row, i) => {
       const offset = i - 4, distance = center + offset - position;
       row.textContent = values[wrap(center + offset)].label;
@@ -41,6 +46,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
   function commit(index = Math.round(position)) {
     if (!dialog.open || !values.length) return;
     const value = values[wrap(index)].value;
+    trace('commit index=' + wrap(index) + ' changed=' + Number(value !== current()));
     hide(); if (value !== current()) choose(value);
   }
   function open(g: Gesture) {
@@ -48,6 +54,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     values = items(); if (!values.length) { g.aborted = true; return; }
     position = Math.max(0, values.findIndex(v => v.value === current())); g.origin = position;
     suppressClick = true;
+    trace('open index=' + position + ' count=' + values.length);
     // Не меняем фокус и не включаем modal top layer во время контакта.
     dialog.dataset.touchHold = 'true'; dialog.setAttribute('open', ''); flush();
   }
@@ -60,18 +67,22 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     suppressClick = false;
     const g: Gesture = { source, input, id, y, origin: position, moved: false, aborted: false, row };
     gesture = g;
+    if (source === 'opener') startWheelTrace(opener.id, opener, y);
+    trace('begin ' + source + ' ' + input + ' id=' + id);
     if (source === 'opener') hold = window.setTimeout(() => open(g), 400);
     return true;
   }
   function move(y: number) {
     const g = gesture; if (!g) return;
     const delta = g.y - y;
+    trace('move dy=' + delta.toFixed(2) + ' open=' + Number(dialog.open));
     if (!dialog.open) { if (Math.abs(delta) > slop) { clearTimeout(hold); g.aborted = true; suppressClick = true; } return; }
     g.moved ||= Math.abs(delta) > slop;
     position = g.origin + delta / rowHeight; redraw();
   }
   function finish(cancelled: boolean, y?: number) {
     const g = gesture; if (!g) return;
+    trace('finish cancelled=' + Number(cancelled) + ' dy=' + (y === undefined ? '-' : (g.y - y).toFixed(2)));
     if (!cancelled && y !== undefined) move(y);
     const opened = dialog.open;
     stop();
@@ -110,7 +121,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
   }
   wire(opener, 'opener'); wire(list, 'list');
   const changed = (event: TouchEvent) => gesture?.input === 'touch' ? Array.from(event.changedTouches).find(t => t.identifier === gesture?.id) : undefined;
-  window.addEventListener('touchmove', event => { const t = changed(event); if (t) { if (event.cancelable) event.preventDefault(); move(t.clientY); } }, { capture: true, passive: false });
+  window.addEventListener('touchmove', event => { const t = changed(event); if (t) { if (event.cancelable) event.preventDefault(); move(t.clientY); } else if (gesture) trace('touchmove unmatched input=' + gesture.input + ' id=' + gesture.id); }, { capture: true, passive: false });
   window.addEventListener('touchend', event => { const t = changed(event); if (t) { if (event.cancelable) event.preventDefault(); finish(false, t.clientY); } }, { capture: true, passive: false });
   window.addEventListener('touchcancel', event => {
     if (gesture?.input === 'touch' && (changed(event) || !Array.from(event.touches).some(t => t.identifier === gesture?.id))) finish(true);
@@ -129,6 +140,6 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     else if (event.key === 'Enter' && event.target !== close) { event.preventDefault(); commit(); }
   });
   close.addEventListener('click', hide);
-  dialog.addEventListener('close', () => { if (!dialog.open) stop(); });
+  dialog.addEventListener('close', () => { trace('dialog close open=' + Number(dialog.open)); if (!dialog.open) stop(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && gesture) hide(); });
 }
