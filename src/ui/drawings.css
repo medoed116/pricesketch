@@ -284,3 +284,10 @@
     margin: 0;
   }
 }
+
+#fib-options { display:grid; gap:8px; margin:10px 0; }
+#fib-level-styles { display:grid; gap:5px; }
+#fib-level-styles .fib-level-row { display:grid; grid-template-columns:minmax(40px,1fr) 24px 24px 38px minmax(48px,64px); align-items:center; gap:5px; }
+#fib-level-styles .fib-level-row input { min-width:0; width:100%; box-sizing:border-box; }
+#fib-level-styles .fib-level-row input[type=color] { height:30px; padding:2px; }
+#fib-options-save { margin-top:8px; }

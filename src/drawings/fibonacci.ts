@@ -21,3 +21,49 @@ export function parseLevels(text: string): number[] | undefined {
   if (numbers.some(number => !Number.isFinite(number) || Math.abs(number) > 1000)) return;
   return [...new Set(numbers)].sort((a, b) => a - b);
 }
+
+export interface FibonacciLevelStyle {
+  ratio: number;
+  visible: boolean;
+  color?: string;
+  opacity: number;
+}
+export interface FibonacciOptions {
+  reverse: boolean;
+  extendLeft: boolean;
+  extendRight: boolean;
+  showTrend: boolean;
+  showPrices: boolean;
+  showRatios: boolean;
+  percent: boolean;
+  fillOpacity: number;
+  styles: readonly FibonacciLevelStyle[];
+}
+export const defaultFibonacciOptions: FibonacciOptions = {
+  reverse: false, extendLeft: false, extendRight: false, showTrend: true,
+  showPrices: true, showRatios: true, percent: false, fillOpacity: 0, styles: [],
+};
+
+const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const alpha = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+export function validFibonacciOptions(value: unknown): value is FibonacciOptions {
+  if (!record(value) || !['reverse','extendLeft','extendRight','showTrend','showPrices','showRatios','percent'].every(k => typeof value[k] === 'boolean')
+    || !alpha(value.fillOpacity) || !Array.isArray(value.styles) || value.styles.length > 100) return false;
+  const seen = new Set<number>();
+  return value.styles.every(s => {
+    if (!record(s) || typeof s.ratio !== 'number' || !Number.isFinite(s.ratio) || Math.abs(s.ratio) > 1000 || seen.has(s.ratio)
+      || typeof s.visible !== 'boolean' || !alpha(s.opacity) || (s.color !== undefined && (typeof s.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.color)))) return false;
+    seen.add(s.ratio);
+    return true;
+  });
+}
+export function fibonacciOptions(drawing: Drawing): FibonacciOptions {
+  return validFibonacciOptions(drawing.fibonacci) ? drawing.fibonacci : defaultFibonacciOptions;
+}
+/** Native linear-price interpolation. Ratio zero stays at the projection origin for extensions. */
+export function fibonacciPrice(drawing: Drawing, ratio: number): number {
+  const [a,b,c] = drawing.points;
+  const reverse = fibonacciOptions(drawing).reverse;
+  if (drawing.type === 'fib-extension') return c.price + (reverse ? -1 : 1) * ratio * (b.price - a.price);
+  return reverse ? a.price + ratio * (b.price - a.price) : b.price + ratio * (a.price - b.price);
+}

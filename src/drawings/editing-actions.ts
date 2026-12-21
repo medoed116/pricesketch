@@ -1,3 +1,5 @@
+import { isFibonacci, validFibonacciOptions } from './fibonacci';
+import type { FibonacciOptions } from './fibonacci';
 import type { Appearance } from './appearance';
 import { degrees } from './degree';
 import { isWave } from './elliott';
@@ -36,6 +38,10 @@ export function editingActions(
     label(text: string) {
       const line = activeLine();
       if (line && !line.locked && text !== (line.label ?? '')) replace({ ...line, label: text });
+    },
+    fibonacci(value: FibonacciOptions) {
+      const line = activeLine();
+      if (line && !line.locked && isFibonacci(line) && validFibonacciOptions(value)) replace({ ...line, fibonacci: value });
     },
     levels(values: number[]) {
       const line = activeLine();

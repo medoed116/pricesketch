@@ -8,6 +8,8 @@ import { degrees } from './degree';
 import { isWave } from './elliott';
 import { isAnnotation } from './model';
 import { fibonacciLevels, isFibonacci, parseLevels } from './fibonacci';
+import type { FibonacciOptions } from './fibonacci';
+import { installFibonacciEditor } from './fibonacci-editor';
 import { captureTools, isCaptureTool } from './candle-capture';
 import type { CaptureTool } from './candle-capture';
 import { drawingTools, parseMagnetMode } from './model';
@@ -34,6 +36,7 @@ interface Actions {
   editNote(): void;
   label(text: string): void;
   levels(values: number[]): void;
+  fibonacci(value: FibonacciOptions): void;
   badgeAnchor(value: BadgeAnchor): void;
   badgeVertical(value: 'above' | 'on' | 'below'): void;
   badgeHorizontal(value: BadgeAnchor): void;
@@ -116,6 +119,7 @@ export function installDrawingTools(actions: Actions) {
   const levelsError = get<HTMLElement>('drawing-levels-error');
   const levelsSave = get('drawing-levels-save');
   const levelsDefault = get('drawing-levels-default');
+  const renderFibonacci = installFibonacciEditor(actions.fibonacci);
   const dataLineOptions = get<HTMLElement>('data-line-options');
   const badgeAnchor = get<HTMLSelectElement>('data-line-badge-anchor');
   const badgeVertical = get<HTMLSelectElement>('data-line-badge-vertical');
@@ -359,6 +363,7 @@ export function installDrawingTools(actions: Actions) {
       if (!state.enabled || !line) {
         if (dialog.open && !positionDraftDirty) dialog.close();
         if (!positionDraftDirty) selectedDrawing = undefined;
+        renderFibonacci(undefined);
         return;
       }
       if (selectedDrawing?.id !== line.id || selectedDrawing.label !== line.label) {
@@ -368,6 +373,7 @@ export function installDrawingTools(actions: Actions) {
         levels.value = isFibonacci(line) ? fibonacciLevels(line).join('\n') : '';
         levelsError.textContent = '';
       }
+      renderFibonacci(line);
       selectedDrawing = line;
       showAppearance(line);
       if (state.saveFailed) settingsStatus.textContent = 'Изменения применены, но не сохранены в браузере';

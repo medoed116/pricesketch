@@ -1,4 +1,4 @@
-import { fibonacciLevels } from './fibonacci';
+import { fibonacciLevels, fibonacciOptions, fibonacciPrice } from './fibonacci';
 import type { Pixel } from './geometry';
 import type { Drawing } from './model';
 import type { Transform } from './shapes';
@@ -16,6 +16,7 @@ interface Label {
 
 export interface Overlay {
   strokes: Pixel[][];
+  strokeStyles?: Record<number, { color?: string; opacity: number }>;
   fills: { corners: Pixel[]; color: string; opacity?: number }[];
   labels: Label[];
   gaps?: { center: Pixel; halfWidth: number; angle: number }[];
@@ -44,14 +45,33 @@ export function measurement(drawing: Drawing, pixels: Pixel[], transform: Transf
   switch (drawing.type) {
     case 'fib-extension':
     case 'fib-retracement': {
-      const extension = drawing.type === 'fib-extension';
-      const ratios = fibonacciLevels(drawing);
-      overlay.strokes.push(pixels);
-      for (const ratio of ratios) {
-        const price = extension ? third.price + ratio * (second.price - first.price)
-          : second.price + ratio * (first.price - second.price);
+      const options = fibonacciOptions(drawing);
+      const styles = new Map(options.styles.map(s => [s.ratio, s]));
+      const start = options.extendLeft ? Math.min(0, left) : left;
+      const end = options.extendRight ? Math.max(transform.size.width, right, left + 68) : Math.max(right, left + 68);
+      if (options.showTrend) overlay.strokes.push(pixels);
+      const bands: { y: number; color: string }[] = [];
+      for (const ratio of fibonacciLevels(drawing)) {
+        const style = styles.get(ratio);
+        if (style && !style.visible) continue;
+        const price = fibonacciPrice(drawing, ratio);
+        if (!Number.isFinite(price)) continue;
         const at = transform.point({ time: first.time, price });
-        if (at) level(at.y, number.format(ratio) + ' · ' + transform.formatPriceLabel(price), Math.max(right, left + 68));
+        if (!at || !Number.isFinite(at.y)) continue;
+        const y = at.y;
+        if (style) (overlay.strokeStyles ??= {})[overlay.strokes.length] = { color: style.color, opacity: style.opacity };
+        overlay.strokes.push([{ x: start, y }, { x: end, y }]);
+        const text = [options.showRatios ? (options.percent ? number.format(ratio * 100) + '%' : number.format(ratio)) : '',
+          options.showPrices ? transform.formatPriceLabel(price) : ''].filter(Boolean).join(' · ');
+        if (text && end >= 0 && start < transform.size.width) overlay.labels.push({ point: { x: Math.max(start, 0), y }, text, color: style?.color });
+        bands.push({ y, color: style?.color ?? drawing.style.color });
+      }
+      if (options.fillOpacity > 0) {
+        bands.sort((a,b) => a.y - b.y);
+        for (let i = 1; i < bands.length; i++) {
+          const a = bands[i-1], b = bands[i];
+          overlay.fills.push({ corners: [{x:start,y:a.y},{x:end,y:a.y},{x:end,y:b.y},{x:start,y:b.y}], color:a.color, opacity:options.fillOpacity });
+        }
       }
       break;
     }
@@ -139,7 +159,11 @@ export function paintOverlay(context: CanvasRenderingContext2D, overlay: Overlay
     context.fill();
   }
   context.globalAlpha = 1;
-  for (const stroke of overlay.strokes) {
+  const baseStroke = context.strokeStyle;
+  for (const [index, stroke] of overlay.strokes.entries()) {
+    const style = overlay.strokeStyles?.[index];
+    context.strokeStyle = style?.color ?? baseStroke;
+    context.globalAlpha = style?.opacity ?? 1;
     if (overlay.gaps?.length && stroke.length === 2) {
       const [a, b] = stroke;
       const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
@@ -158,6 +182,8 @@ export function paintOverlay(context: CanvasRenderingContext2D, overlay: Overlay
     trace(stroke);
     context.stroke();
   }
+  context.globalAlpha = 1;
+  context.strokeStyle = baseStroke;
   context.font = '11px system-ui, sans-serif';
   context.textBaseline = 'middle';
   function label(text: string, x: number, y: number, anchor: Label['anchor'] = 'left', color = '#edf2fa', background = '#151e2b', angle?: number, financialBadge = false): void {
@@ -194,12 +220,12 @@ export function paintOverlay(context: CanvasRenderingContext2D, overlay: Overlay
     .sort((a, b) => a.point.y - b.point.y);
   let previousY = -8;
   for (let i = 0; i < labels.length; i++) {
-    const { text, point } = labels[i];
+    const { text, point, color } = labels[i];
     const remaining = (labels.length - i - 1) * 15;
     const y = Math.max(previousY + 15, Math.min(size.height - 8 - remaining, point.y - 8));
     if (y > size.height - 7) break;
     previousY = y;
-    label(text, point.x, y, 'right');
+    label(text, point.x, y, 'right', color);
   }
   for (const { point, text, anchor, color, background, financialBadge } of overlay.labels) {
     if (financialBadge) continue;

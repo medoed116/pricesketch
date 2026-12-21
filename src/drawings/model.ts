@@ -1,3 +1,4 @@
+import type { FibonacciOptions } from './fibonacci';
 import type { Appearance } from './appearance';
 import type { DrawingAlert } from './alert-rules';
 
@@ -118,6 +119,7 @@ interface DrawingObject {
   extendStart?: boolean;
   extendEnd?: boolean;
   levels?: readonly number[];
+  fibonacci?: FibonacciOptions;
 }
 
 export interface InfoLineDrawing extends DrawingObject {
@@ -155,7 +157,8 @@ export function createDrawing(type: DrawingTool, points: readonly DrawingPoint[]
   const base = { id: crypto.randomUUID(), points, style: defaultStyle, locked: false };
   if (isAnnotation(type)) return { ...base, type, text };
   if (type === 'info-line') return { ...base, type, badgeAnchor: 'right' };
-  return { ...base, type };
+  // Both special cases have already been narrowed out. Every remaining tool uses DrawingObject.
+  return { ...base, type } as Drawing;
 }
 
 export function editDocument(document: DrawingDocument, lines: readonly Drawing[]): DrawingDocument {
