@@ -1,0 +1,41 @@
+# TradingView drawing compatibility — phase 1
+
+Baseline: main at 2409171bf59082dfc8b8e6dfd69a029d4ea3f38c. Scope: inventory and safe classification only. No runtime wiring, imports, storage migration, or finance/indicator changes.
+
+## Evidence and limits
+
+Official references (Advanced Charts API is not a tradingview.com export contract):
+
+- https://www.tradingview.com/support/solutions/43000703396-drawing-tools-available-on-tradingview/
+- https://www.tradingview.com/charting-library-docs/latest/api/interfaces/Charting_Library.CreateMultipointShapeOptions/
+- https://www.tradingview.com/charting-library-docs/latest/ui_elements/drawings/drawings-api/
+- https://www.tradingview.com/charting-library-docs/latest/customization/overrides/Drawings-Overrides/
+- https://www.tradingview.com/support/solutions/43000518158-fibonacci-retracement-drawing-tool/
+- https://www.tradingview.com/support/solutions/43000518137-trend-based-fib-extension-drawing-tool/
+- https://www.tradingview.com/support/solutions/43000518117-parallel-channel-drawing-tool/
+- https://www.tradingview.com/support/solutions/43000518095-trendline-drawing-tool/
+
+The registry in src/drawings/tradingview-compatibility.ts enumerates candidate counterparts, not verified compatibility. Capture utilities are not persisted drawing types. The local ruler has no confirmed one-to-one counterpart in the documented shape enumeration. Missing types must remain unsupported, not be approximated. Example gaps: cross line, arrow, Gann family, Fibonacci channel/time tools, harmonic patterns, and specialized pitchfork variants.
+
+## Findings from current source
+
+| Area | PriceSketch | Required verification |
+| --- | --- | --- |
+| Coordinates | model.ts stores time/price; coordinates.ts rounds to two decimals on manual edit | Source time units, symbol/session mapping, future anchors, tick precision, TF/scale change |
+| Line styles | model.ts stores color, width, dash; extensions and label fields | End styles, separate text styling, transparency, ray direction, per-tool semantics |
+| Fibonacci | fibonacci.ts stores sorted numeric ratios; model has no typed per-level style | Formula direction, reverse/log modes, level visibility, colors, labels, fill; preserve legacy defaults |
+| Visibility | appearance.ts stores discrete local timeframes | Map interval ranges without silently broadening visibility |
+| Geometry | placement.ts has tool-specific point counts and anchor constraints | Same coordinates do not prove same shape; compare projection, drag and hit testing |
+| Finance | info-line may hold positionLink, including portfolio projection ownership | Never assign positionLink, alerts or portfolio metadata from an external drawing; long/short graphics must stay non-financial |
+| Storage | storage/drawings.ts uses IndexedDB by ticker; replaceDrawings clears the store | Never use replacement for import; append only after explicit preview and confirmation; preserve existing IDs and undo history |
+| Groups | DrawingDocument has lines/undo/redo, no explicit group representation in model.ts | Design group semantics before accepting grouped import |
+
+## Acceptance gates for later phases
+
+1. Collect sanitized real source fixtures per tool from a user-authorized export/clipboard workflow. No credentials, private layouts, personal positions or full browser state in repository. Reject unknown format/version. API names alone do not establish export compatibility.
+2. For each tool independently document anchor order/units, exact geometry, options/defaults, scale rules, visibility and editable handles. Verify against references and synthetic fixtures, including reverse direction and degenerate anchors. Keep legacy drawings unchanged.
+3. Add explicit field allowlists and limits, validate finite coordinates and source symbol, report unsupported tools/options; no silent lossy conversion or automatic financial links. Build a read-only preview before append, with fresh local IDs and deduplication policy. No destructive backup restore.
+4. Verify render/hit testing, edit, undo/redo, persistence/reload, zoom/pan and TF switch; compare both linear/log behavior where applicable. Test mobile Chromium at 390px and physical iPhone Safari/PWA before acceptance.
+5. Run bun test, production build, worker smoke and repository CI for exact HEAD. Do not publish or merge unverified changes.
+
+The first implementation deliberately has no import path and cannot change a user's chart.
