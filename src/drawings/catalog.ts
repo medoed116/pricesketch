@@ -8,11 +8,11 @@ const names = { ...drawingTools, ...captureTools };
 const groups: Record<string, CatalogTool[]> = {
   'Избранное': [],
   'Инструменты': ['ruler', 'capture-three', 'capture-range'],
-  'Линии тренда': ['trend-line', 'ray', 'info-line', 'extended-line', 'trend-angle', 'horizontal-line', 'horizontal-ray', 'vertical-line', 'channel', 'pitchfork'],
+  'Линии тренда': ['trend-line', 'ray', 'info-line', 'extended-line', 'trend-angle', 'horizontal-line', 'horizontal-ray', 'vertical-line', 'cross-line', 'channel', 'pitchfork'],
   'Ганн и Фибоначчи': ['fib-retracement', 'fib-extension'],
   'Паттерны': ['elliott-impulse', 'elliott-correction', 'elliott-triangle', 'elliott-double', 'elliott-triple'],
   'Измерение и прогнозирование': ['long-position', 'short-position', 'range-volume'],
-  'Геометрические фигуры': ['brush', 'rectangle', 'rotated-rectangle', 'path', 'ellipse'],
+  'Геометрические фигуры': ['brush', 'arrow', 'rectangle', 'rotated-rectangle', 'path', 'circle', 'ellipse', 'triangle'],
   'Комментирование': ['text', 'text-note', 'price-note', 'comment'],
 };
 
@@ -27,6 +27,10 @@ const icons: Record<CatalogTool, string> = {
   'horizontal-line': 'M1 12h10m4 0h9 M11 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
   'horizontal-ray': 'M3 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M7 12h17',
   'vertical-line': 'M12 1v9m0 4v10 M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+  'cross-line': 'M12 1v22M1 12h22 M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+  arrow: 'M3 21L21 3 M12 3h9v9',
+  circle: 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0 -20 M10 12h4',
+  triangle: 'M12 3L22 21H2Z',
   channel: 'M2 15L21 2 M5 23L24 10', pitchfork: 'M2 23L21 4 M6 13l5 5 M5 13l9 -9 M11 19l12 -12',
   rectangle: 'M3 4h18v16H3z', 'rotated-rectangle': 'M2 15L15 2l7 7L9 22z',
   ellipse: 'M2 12a10 7 0 1 0 20 0a10 7 0 1 0 -20 0', path: 'M1 19l7 -10 7 7 8 -11m-6 0h6v6',

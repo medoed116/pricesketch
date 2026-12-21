@@ -17,7 +17,7 @@ test('аналоги классифицируются только как неп
 });
 
 test('неизвестные типы и некорректные входы не подменяются другими инструментами', () => {
-  for (const value of ['fib_channel', 'gannbox', 'cross_line', 'ruler', 'LineToolTrendLine',
+  for (const value of ['fib_channel', 'gannbox', 'ruler', 'LineToolTrendLine',
     'constructor', '__proto__', 'trend-line', '', null, undefined, 1, {}, ['trend_line']]) {
     expect(assessTradingViewShape(value)).toEqual({ status: 'unsupported' });
   }

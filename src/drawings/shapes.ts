@@ -2,6 +2,7 @@ import { distance, distanceToLine, hitRadius, rayEnd } from './geometry';
 import type { createProjection, Pixel } from './geometry';
 import { isWave, waveOverlay } from './elliott';
 import { figureOverlay } from './figure-overlay';
+import { basicFigureOverlay } from './basic-figures';
 import { infoLine } from './info-line';
 import type { Drawing, MagnetMode } from './model';
 import { measurement } from './measurements';
@@ -80,6 +81,13 @@ export function projectShape(drawing: Drawing, transform: Transform): Shape | un
   const base = { drawing, anchors: points };
   if (isWave(drawing.type)) return { ...base, path: [], overlay: waveOverlay(drawing.type, points, drawing.degree, drawing.connectingLines !== false) };
   switch (drawing.type) {
+    case 'cross-line':
+    case 'arrow':
+    case 'circle':
+    case 'triangle': {
+      const overlay = basicFigureOverlay(drawing.type, points, transform.size, drawing.style.color);
+      return overlay ? { ...base, path: [], overlay } : undefined;
+    }
     case 'rotated-rectangle': {
       // Derive every corner in chart coordinates, then project it. Pixel-space
       // perpendiculars drift across price/time zoom changes.

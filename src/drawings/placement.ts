@@ -7,6 +7,10 @@ export const steps: Record<DrawingTool, string[]> = {
   'info-line': ['Укажите начало измерения', 'Укажите конец измерения'],
   'horizontal-line': ['Коснитесь нужного уровня цены'],
   'vertical-line': ['Коснитесь нужного момента'],
+  'cross-line': ['Укажите точку пересечения'],
+  arrow: ['Укажите начало стрелки', 'Укажите наконечник'],
+  circle: ['Укажите центр круга', 'Укажите радиус'],
+  triangle: ['Укажите первую вершину', 'Укажите вторую вершину', 'Укажите третью вершину'],
   ray: ['Коснитесь начала луча', 'Укажите направление луча'],
   rectangle: ['Коснитесь первого угла', 'Коснитесь противоположного угла'],
   'horizontal-ray': ['Укажите начало луча'],
@@ -38,6 +42,14 @@ export const steps: Record<DrawingTool, string[]> = {
 export function validAnchors(tool: DrawingTool, points: readonly DrawingPoint[], transform?: Transform): boolean {
   const [a, b, c] = points;
   if (!b) return true;
+  if (tool === 'triangle' && c) {
+    // Degenerate projected triangles cannot be created or edited.
+    if ([a, b].some(p => p.time === c.time && p.price === c.price)) return false;
+    if (transform) {
+      const p = transform.point(a), q = transform.point(b), r = transform.point(c);
+      if (!p || !q || !r || Math.abs((q.x-p.x)*(r.y-p.y) - (q.y-p.y)*(r.x-p.x)) <= 0.01) return false;
+    }
+  }
   if (tool === 'path') {
     return points.every((p, i) => !i || p.time !== points[i - 1].time || p.price !== points[i - 1].price);
   }
