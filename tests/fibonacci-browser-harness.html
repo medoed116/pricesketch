@@ -75,9 +75,9 @@ async function run() {
    assert(saveButton.disabled&&input('Непрозрачность 1').disabled,'lock disables editor '+line.type);
    saveButton.click();assert(saves===before+1,'lock prevents write '+line.type);
  }
- const document=stepHistory(editDocument(editDocument(emptyDocument,originals),styled),'undo');
- assert(await saveDrawings(ticker,document),'IndexedDB save committed');
- sessionStorage.setItem(expectedKey,JSON.stringify(document));
+ const snapshot=stepHistory(editDocument(editDocument(emptyDocument,originals),styled),'undo');
+ assert(await saveDrawings(ticker,snapshot),'IndexedDB save committed');
+ sessionStorage.setItem(expectedKey,JSON.stringify(snapshot));
  sessionStorage.setItem(key,'reload');
  location.reload();
 }
