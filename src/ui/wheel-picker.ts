@@ -59,8 +59,9 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     // Во время удержания отключаем snap: колесо следует за пальцем, а не прыгает по строкам.
     list.dataset.dragging = 'true';
     // В iOS PWA модальное окно делает исходную кнопку inert и может отменить активный жест.
-    // До отпускания пальца показываем немодальное колесо, сохраняя исходную цель Touch Events.
-    if (touch) { dialog.dataset.touchHold = 'true'; dialog.show(); }
+    // До отпускания пальца только показываем слой: не вызываем show()/showModal(),
+    // которые выполняют фокусировку. После жеста слой закрывается или становится диалогом.
+    if (touch) { dialog.dataset.touchHold = 'true'; dialog.setAttribute('open', ''); }
     else dialog.showModal();
     index = values.length * 4 + Math.max(0, values.findIndex(v => v.value === current()));
     list.scrollTop = origin = index * height; highlight();
@@ -69,6 +70,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
   }
   opener.addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0 || holding()) return;
+    suppress = false;
     startY = event.clientY; pointer = event.pointerId;
     opener.setPointerCapture(event.pointerId);
     hold = window.setTimeout(() => open(), 400);
@@ -104,7 +106,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
   });
   // Touch Events не зависят от переноса pointer capture при открытии окна.
   // Отменяем нативный жест с первого касания; короткое касание воспроизводит обычный click.
-  const touchById = (event: TouchEvent) => [...event.changedTouches].find(t => t.identifier === touchId);
+  const touchById = (event: TouchEvent) => Array.from(event.changedTouches).find(t => t.identifier === touchId);
   opener.addEventListener('touchstart', event => {
     if (touchId !== undefined) { event.preventDefault(); return; }
     if (holding() || event.touches.length !== 1 || dialog.open) return;
@@ -115,9 +117,10 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     suppress = false; touchAborted = false; touchId = t.identifier; startY = t.clientY;
     hold = window.setTimeout(() => { if (touchId !== undefined && !touchAborted) open(true); }, 400);
   }, { passive: false });
-  opener.addEventListener('touchmove', event => {
+  // Слушаем активное касание на window в capture, даже если WebKit изменил цель события.
+  window.addEventListener('touchmove', event => {
     const t = touchById(event); if (!t) return;
-    event.preventDefault();
+    if (event.cancelable) event.preventDefault();
     if (!dialog.open) {
       if (Math.abs(t.clientY - startY) > 8) { clearTimeout(hold); touchAborted = true; }
       return;
@@ -125,35 +128,49 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     moved ||= Math.abs(t.clientY - startY) > 8;
     pendingY = t.clientY;
     if (dragFrame === undefined) dragFrame = requestAnimationFrame(drawDrag);
-  }, { passive: false });
-  opener.addEventListener('touchend', event => {
-    const t = touchById(event); if (!t) return;
-    event.preventDefault(); clearTimeout(hold);
+  }, { passive: false, capture: true });
+  function finishTouch(cancelled: boolean, t?: Touch) {
+    clearTimeout(hold); clearTimeout(settle);
     const opened = dialog.open;
-    if (opened) {
+    if (opened && !cancelled && t) {
       moved ||= Math.abs(t.clientY - startY) > 8;
       if (moved) {
         if (dragFrame !== undefined) cancelAnimationFrame(dragFrame);
         pendingY = t.clientY; drawDrag(); commit();
-      } else {
-        // Без движения оставляем обычный модальный выбор после окончания касания.
-        const position = list.scrollTop;
-        opening = true;
-        dialog.close(); delete dialog.dataset.touchHold; dialog.showModal();
-        list.scrollTop = position; highlight();
-        idlePosition = list.scrollTop;
-        requestAnimationFrame(() => { opening = false; });
       }
     }
+    // При touchcancel браузер уже забрал жест. Не подтверждаем выбор и не
+    // закрываем колесо: владелец может продолжить отдельным касанием.
+    if (dialog.open && dialog.dataset.touchHold === 'true') {
+      cancelDrag();
+      const position = cancelled ? origin : list.scrollTop;
+      opening = true;
+      dialog.removeAttribute('open'); delete dialog.dataset.touchHold;
+      dialog.showModal();
+      list.scrollTop = position; highlight(); idlePosition = list.scrollTop;
+      requestAnimationFrame(() => { opening = false; });
+    }
     touchId = undefined; cancelDrag(); delete dialog.dataset.touchHold;
-    if (!opened && !touchAborted && Math.abs(t.clientY - startY) <= 8) { suppress = false; opener.click(); }
-  }, { passive: false });
-  opener.addEventListener('touchcancel', event => {
-    if (!touchById(event)) return;
-    clearTimeout(hold); clearTimeout(settle); touchId = undefined; touchAborted = true; cancelDrag();
-    delete dialog.dataset.touchHold;
+    if (!opened && !cancelled && !touchAborted && t && Math.abs(t.clientY - startY) <= 8) { suppress = false; opener.click(); }
+    // После длинного жеста сохраняем защиту от запоздалого синтетического click.
+    // Следующее самостоятельное нажатие сбрасывает suppress в своём start.
+  }
+  window.addEventListener('touchend', event => {
+    const t = touchById(event); if (!t) return;
+    if (event.cancelable) event.preventDefault();
+    finishTouch(false, t);
+  }, { passive: false, capture: true });
+  window.addEventListener('touchcancel', event => {
+    if (touchId === undefined) return;
+    if (!touchById(event) && Array.from(event.touches).some(t => t.identifier === touchId)) return;
+    finishTouch(true);
+  }, { capture: true });
+  // Не оставляем активный жест после ухода из приложения.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || touchId === undefined) return;
+    clearTimeout(hold); clearTimeout(settle); touchId = undefined; cancelDrag();
     if (dialog.open) dialog.close();
-    suppress = false;
+    delete dialog.dataset.touchHold; suppress = false;
   });
   opener.addEventListener('contextmenu', event => event.preventDefault());
   opener.addEventListener('click', event => {
