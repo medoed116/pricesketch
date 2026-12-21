@@ -61,15 +61,15 @@ input[type=checkbox], input[type=radio] { accent-color: #ccccd2; }
 }
 .wheel-picker::backdrop { background: #0003; }
 .wheel-list {
-  height: 252px; padding-block: 105px; overflow-y: auto; overscroll-behavior: contain;
-  scroll-snap-type: y mandatory; scrollbar-width: none;
+  position: relative; height: 252px; overflow: hidden; touch-action: none;
+  overscroll-behavior: contain; user-select: none; -webkit-user-select: none;
   mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent);
 }
-.wheel-list[data-dragging=true] { scroll-snap-type: none; scroll-behavior: auto; }
 .wheel-list button {
-  display: block; width: 100%; height: 42px; min-height: 42px; padding: 0 12px;
+  position: absolute; top: 0; left: 0; display: block;
+  width: 100%; height: 42px; min-height: 42px; padding: 0 12px;
   border: 0; border-radius: 18px; background: transparent; color: inherit; font-size: 19px;
-  scroll-snap-align: center; font-weight: 400;
+  font-weight: 400; touch-action: none;
 }
 .wheel-list [aria-selected=true] { background: #444448; color: #fff; }
 .wheel-close { position: absolute; right: 8px; top: 2px; border: 0; background: transparent; color: #b8b8c0; font-size: 23px; }
