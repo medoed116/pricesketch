@@ -193,9 +193,11 @@ html.ios-standalone { overflow: hidden; background: #29292c; }
 #about-dialog .market-collection-actions #market-collect { flex: 1 1 auto; }
 #about-dialog .market-collection-actions [hidden] { display: none; }
 
-/* ВРЕМЕННЫЙ ЭКСПЕРИМЕНТ: проверить жест вдали от нижней системной зоны iOS.
-   Перемещаем существующие кнопки, не меняя их размеры, DOM и обработчики. */
-.chart-toolbar > .toolbar-market {
-  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  z-index: 9999;
+/* В iOS PWA системный жест у нижней границы отменяет удержание колеса.
+   Возвращаем панель вниз, но оставляем неинтерактивную защитную полосу.
+   Минимум 44 CSS px — начальная консервативная величина для приёмки на iPhone,
+   а не гарантия размера системной зоны. Safari в обычной вкладке не меняется. */
+.ios-standalone .chart-bottom {
+  padding-bottom: max(44px, calc(env(safe-area-inset-bottom, 0px) + 12px));
+  background: #29292c;
 }
