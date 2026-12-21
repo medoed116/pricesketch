@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { createDrawing } from '../src/drawings/model';
 import { defaultFibonacciOptions, fibonacciLevels } from '../src/drawings/fibonacci';
-import { projectShape } from '../src/drawings/shapes';
+import { projectShape, translateDrawing } from '../src/drawings/shapes';
 import type { Transform } from '../src/drawings/shapes';
 import { validAnchors } from '../src/drawings/placement';
 
@@ -29,4 +29,36 @@ test('Fibonacci channel uses parallel levels with 0 on baseline and 1 through th
   expect(o.strokes).toEqual([[{x:20,y:150},{x:60,y:110}],[{x:20,y:130},{x:60,y:90}],[{x:20,y:110},{x:60,y:70}]]);
   expect(o.fills).toHaveLength(2);
   expect(validAnchors('fib-channel',[a,b,{time:40,price:120}],transform)).toBe(false);
+});
+
+test('fan, channel and time periods survive subpixel zoom without changing level count',()=>{
+  const tiny={...transform,point:(p:typeof a)=>({x:100+p.time*1e-6,y:100-p.price*1e-6})};
+  for(const kind of ['fib-fan','fib-channel','fib-time-zones','fib-trend-time'] as const) {
+    const anchors=kind==='fib-channel'||kind==='fib-trend-time'?[a,b,c]:[a,b];
+    const d={...createDrawing(kind,anchors),levels:[0.5,1],fibonacci:options};
+    expect(validAnchors(kind,anchors,tiny)).toBe(true);
+    const normal=projectShape(d,transform)!.overlay!;
+    const zoomed=projectShape(d,tiny)!.overlay!;
+    expect(zoomed.strokes).toHaveLength(normal.strokes.length);
+    expect(zoomed.labels).toHaveLength(normal.labels.length);
+    for(let j=0;j<normal.strokes.length;j++) for(let k=0;k<normal.strokes[j].length;k++) {
+      const p=normal.strokes[j][k],q=zoomed.strokes[j][k];
+      expect((q.x-100)/1e-6).toBeCloseTo(p.x,5);
+      if(kind==='fib-fan'||kind==='fib-channel') expect((100-q.y)/1e-6).toBeCloseTo(250-p.y,5);
+    }
+  }
+  expect(validAnchors('fib-channel',[a,b,{time:40,price:120}],tiny)).toBe(false);
+});
+test('Fibonacci full drag is atomic and cannot collapse anchors',()=>{
+  for(const kind of ['fib-retracement','fib-extension','fib-time-zones','fib-trend-time','fib-fan','fib-channel','fib-circles','fib-arcs'] as const) {
+    const anchors=kind==='fib-extension'||kind==='fib-channel'||kind==='fib-trend-time'?[a,b,c]:[a,b];
+    const d=createDrawing(kind,anchors);
+    const shape=projectShape(d,transform)!;
+    expect(shape).toBeDefined();
+    expect(translateDrawing({shape},{...transform,unproject:()=>a},1,1)).toBe(d);
+    const incomplete={...transform,unproject:(p:{x:number;y:number})=>p.x>50?undefined:transform.unproject(p,'off')};
+    expect(translateDrawing({shape},incomplete,1,1)).toBe(d);
+    const moved=translateDrawing({shape},transform,1,1);
+    expect(moved.points).toEqual(anchors.map(p=>({time:p.time+1,price:p.price-1})));
+  }
 });

@@ -1,4 +1,5 @@
 import type { Drawing } from './model';
+import type { Pixel } from './geometry';
 
 const correction = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236, 4.618, 5, 5.618];
 const extension = [0, 0.618, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236, 4.618, 5, 5.618];
@@ -73,4 +74,17 @@ export function fibonacciPrice(drawing: Drawing, ratio: number): number {
   const reverse = fibonacciOptions(drawing).reverse;
   if (drawing.type === 'fib-extension') return c.price + (reverse ? -1 : 1) * ratio * (b.price - a.price);
   return reverse ? a.price + ratio * (b.price - a.price) : b.price + ratio * (a.price - b.price);
+}
+
+/** Signed offset from the baseline in projected bar/price axes.
+ * Relative tolerance rejects numerical collinearity, not small on-screen size.
+ * Both construction and validation use this same predicate.
+ */
+export function fibonacciChannelOffset(a:Pixel,b:Pixel,c:Pixel):number|undefined {
+  const dx=b.x-a.x;
+  if (!dx||![a,b,c].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))) return;
+  const actual=c.y-a.y, expected=(b.y-a.y)*(c.x-a.x)/dx;
+  const offset=actual-expected;
+  if (!Number.isFinite(offset)||Math.abs(offset)<=Number.EPSILON*32*Math.max(Math.abs(actual),Math.abs(expected))) return;
+  return offset;
 }

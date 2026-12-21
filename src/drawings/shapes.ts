@@ -9,6 +9,7 @@ import { measurement } from './measurements';
 import type { Overlay } from './measurements';
 import { steps, validAnchors } from './placement';
 import { pitchfork } from './pitchfork';
+import { isFibonacci } from './fibonacci';
 import { advancedFibonacciOverlay } from './fibonacci-geometry';
 import { channelOverlay } from './channel-variants';
 import { rangeVolume } from './volume-profile';
@@ -234,6 +235,8 @@ export function translateDrawing(
   { shape, handle }: DrawingTarget, transform: Transform, dx: number, dy: number, magnet: MagnetMode = 'off',
 ): Drawing {
   const { drawing, anchors } = shape;
+  const fib=isFibonacci(drawing);
+  let incomplete=false;
   const points = drawing.points.map((point, index) => {
     if (handle !== undefined && handle !== index) return point;
     const anchor = anchors[index];
@@ -243,13 +246,14 @@ export function translateDrawing(
       pixel.y = Math.max(0, Math.min(transform.size.height - 1, pixel.y));
     }
     const moved = transform.unproject(pixel, handle === undefined ? 'off' : magnet);
-    if (!moved) return point;
+    if (!moved) { incomplete=true; return point; }
     if (drawing.type === 'horizontal-line') return { time: point.time, price: moved.price };
     if (drawing.type === 'vertical-line') return { time: moved.time, price: point.price };
     if (drawing.type === 'range-volume') return { time: transform.snapBarTime(moved.time), price: point.price };
     return moved;
   });
-  if ((handle !== undefined || drawing.type === 'range-volume' || isWave(drawing.type))
+  if (fib&&incomplete) return drawing;
+  if ((fib || handle !== undefined || drawing.type === 'range-volume' || isWave(drawing.type))
     && !validAnchors(drawing.type, points, transform)) return drawing;
   return { ...drawing, points };
 }

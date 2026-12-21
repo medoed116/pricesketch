@@ -1,3 +1,4 @@
+import { fibonacciChannelOffset, isFibonacciType } from './fibonacci';
 import { channelOverlay } from './channel-variants';
 import type { DrawingPoint, DrawingTool } from './model';
 import type { Transform } from './shapes';
@@ -54,6 +55,7 @@ export const steps: Record<DrawingTool, string[]> = {
 
 export function validAnchors(tool: DrawingTool, points: readonly DrawingPoint[], transform?: Transform): boolean {
   const [a, b, c] = points;
+  if (isFibonacciType(tool)&&!points.every(p=>Number.isFinite(p.time)&&Number.isFinite(p.price))) return false;
   if (!b) return true;
   if (tool === 'triangle' && c) {
     // Degenerate projected triangles cannot be created or edited.
@@ -99,7 +101,7 @@ export function validAnchors(tool: DrawingTool, points: readonly DrawingPoint[],
     if (a.time === b.time) return false;
     if (!c || !transform) return true;
     const p = transform.point(a), q = transform.point(b), r = transform.point(c);
-    return !!p && !!q && !!r && Math.abs(q.x-p.x)>0.01 && Math.abs(r.y-p.y-(q.y-p.y)*(r.x-p.x)/(q.x-p.x))>0.01;
+    return !!p && !!q && !!r && fibonacciChannelOffset(p,q,r)!==undefined;
   }
   if (tool === 'rectangle') return a.price !== b.price && a.time !== b.time;
   if (tool === 'channel') {

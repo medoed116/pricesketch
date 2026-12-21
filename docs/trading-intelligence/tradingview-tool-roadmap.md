@@ -32,3 +32,7 @@ Initial style uses existing PriceSketch stroke/fill options; independent fill co
 ## Approved Fibonacci/Gann scope (2026-12-21)
 
 Only eight tools are in scope, in this catalog order: retracement, trend-based extension, channel, time zones, speed resistance fan, trend-based time, circles and speed resistance arcs. Excluded by product owner: Fibonacci spiral, wedge, pitchfan, Gann box, fixed square, square and fan. Do not add these unless explicitly requested later. Existing radial market-coordinate geometry and regression tests remain unchanged. Mobile acceptance and exact TradingView parity are not implied by implementation.
+
+### Geometry hardening
+
+Fan, channel and time projections no longer reject valid subpixel anchor distances merely because of zoom. Channel collinearity uses the same relative tolerance for placement and rendering. Whole-object Fibonacci drags are atomic and revalidate anchors. Time zones and trend time retain logical-bar spacing; diagonal fan/channel retain projected chart-axis conventions. Radial tools retain UTC/linear-price coordinates. No claim of identical TradingView behavior or cross-timeframe invariance of logical-bar tools is made.

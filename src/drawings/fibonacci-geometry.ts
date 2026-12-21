@@ -1,4 +1,4 @@
-import { fibonacciLevels, fibonacciOptions } from './fibonacci';
+import { fibonacciChannelOffset, fibonacciLevels, fibonacciOptions } from './fibonacci';
 import { radialFibonacciOverlay } from './fibonacci-radial';
 import type { Drawing } from './model';
 import type { Pixel } from './geometry';
@@ -12,12 +12,13 @@ export function advancedFibonacciOverlay(drawing: Drawing, points: readonly Pixe
   if (!a || !b || !points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))) return;
   if (drawing.type==='fib-circles'||drawing.type==='fib-arcs') return radialFibonacciOverlay(drawing,points,transform);
   const dx=b.x-a.x, dy=b.y-a.y;
-  if (Math.abs(dx)<0.01) return;
+  if (!Number.isFinite(dx)||dx===0) return;
   const type=drawing.type;
-  if (type==='fib-fan' && Math.abs(dy)<0.01) return;
+  if (type==='fib-fan' && drawing.points[0].price===drawing.points[1].price) return;
   const slope=dy/dx;
-  const offset=c ? c.y-a.y-slope*(c.x-a.x) : 0;
-  if (type==='fib-channel' && (!c||Math.abs(offset)<0.01)) return;
+  const channelOffset=type==='fib-channel'&&c ? fibonacciChannelOffset(a,b,c) : undefined;
+  if (type==='fib-channel' && channelOffset===undefined) return;
+  const offset=channelOffset??0;
   if (type==='fib-trend-time' && !c) return;
   const options=fibonacciOptions(drawing);
   const styles=new Map(options.styles.map(s=>[s.ratio,s]));
