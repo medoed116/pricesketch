@@ -214,7 +214,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
         collection.observeSnapshot(selection.history?.updatedAt ?? data.updatedAt);
       }
     } finally {
-      if (requested === selection) {
+      if (requested === selection && !signal?.aborted) {
         selection.checkedAt = Date.now() / 1000;
         if (!displayed || displayed === selection) setTime(checkTime, selection.checkedAt);
       }
@@ -294,7 +294,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
         setLoading(selection, true);
         try {
           await refresh(selection, signal, collection.isWaiting());
-          if (recovering || status.textContent?.startsWith(refreshError)) setStatus('');
+          if (requested === selection && !signal.aborted && (recovering || status.textContent?.startsWith(refreshError))) setStatus('');
         } finally {
           setLoading(selection, false);
           if (requested === selection && displayed === selection && selection.history) {

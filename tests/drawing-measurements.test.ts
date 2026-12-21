@@ -131,3 +131,28 @@ test('Ручку можно взять первым касанием, при в�
   expect(pixel.x).toBeCloseTo(transform.size.width - 1);
   expect(pixel.y).toBeCloseTo(0);
 });
+
+test('Длинная и короткая позиции показывают беззнаковые расстояния и цену по шагу, не меняя якоря', () => {
+  const projected = createProjection(chart, series);
+  projected.setData(bars, '1h');
+  for (const [ticker, entry, profit, stop, expected] of [
+    ['USDRUB.P', 79.100001, 77.010001, 80.410911, ['79,1', '77,01', '80,41']],
+    ['MMH7', 79.100001, 77.010001, 80.410911, ['79,1', '77', '80,4']],
+    ['EDM7', 1.10001, 1.07001, 1.12019, ['1,1', '1,07', '1,1202']],
+  ] as const) {
+    projected.setTicker(ticker);
+    const points = [point(0, entry), point(1, profit), point(2, stop)];
+    for (const [type, anchors, labels] of [
+      ['short-position', points, expected],
+      ['long-position', [points[0], points[2], points[1]], [expected[0],expected[2],expected[1]]],
+    ] as const) {
+      const drawing = createDrawing(type, anchors);
+      const result = projectShape(drawing, projected.transform()!)!;
+      expect(result.overlay!.labels[0].text).toContain('Вход '+labels[0]+' · П/Р ');
+      expect(result.overlay!.labels[1].text).toStartWith('Цель '+labels[1]+' · ');
+      expect(result.overlay!.labels[2].text).toStartWith('Стоп '+labels[2]+' · ');
+      for(const label of result.overlay!.labels.slice(1)) expect(label.text).toMatch(/ · \d+(,\d+)? %$/);
+      expect(result.drawing.points).toEqual(anchors);
+    }
+  }
+});

@@ -26,6 +26,11 @@ const number = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 8 });
 const percent = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 const signed = (value: number, format = number) => (value > 0 ? '+' : '') + format.format(value);
 
+// Risk/reward labels describe distances, not signed price movement or PnL.
+function positionDistance(from: number, to: number): string {
+  return from ? percent.format(Math.abs((to - from) / from * 100)) + ' %' : '—';
+}
+
 function change(from: number, to: number): string {
   if (!from) return '—';
   return signed((to - from) / Math.abs(from) * 100, percent) + ' %';
@@ -135,10 +140,11 @@ export function measurement(drawing: Drawing, pixels: Pixel[], transform: Transf
       const end = Math.max(right, left + 50);
       const zone = (y: number) => [{ x: left, y }, { x: end, y }, { x: end, y: a.y }, { x: left, y: a.y }];
       overlay.fills.push({ corners: zone(b.y), color: '#35caa5' }, { corners: zone(c.y), color: '#f06a80' });
-      const ratio = Math.abs((second.price - first.price) / (third.price - first.price));
-      level(a.y, 'Вход ' + number.format(first.price) + ' · П/Р ' + percent.format(ratio), end);
-      level(b.y, 'Цель ' + number.format(second.price) + ' · ' + change(first.price, second.price), end);
-      level(c.y, 'Стоп ' + number.format(third.price) + ' · ' + change(first.price, third.price), end);
+      const risk = Math.abs(third.price - first.price);
+      const ratio = risk ? percent.format(Math.abs(second.price - first.price) / risk) : '—';
+      level(a.y, 'Вход ' + transform.formatPriceLabel(first.price) + ' · П/Р ' + ratio, end);
+      level(b.y, 'Цель ' + transform.formatPriceLabel(second.price) + ' · ' + positionDistance(first.price, second.price), end);
+      level(c.y, 'Стоп ' + transform.formatPriceLabel(third.price) + ' · ' + positionDistance(first.price, third.price), end);
       break;
     }
   }

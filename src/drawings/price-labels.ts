@@ -4,7 +4,10 @@ import { findInstrument } from '../data/instruments';
 
 function priceRule(ticker?: string) {
   const step = findInstrument(ticker)?.tickSize;
-  return step ? { step, decimals: Math.max(0, (String(step).split('.')[1] ?? '').length) } : undefined;
+  if (step == null || !Number.isFinite(step) || step <= 0) return undefined;
+  const [mantissa, exponent = '0'] = String(step).toLowerCase().split('e');
+  const decimals = Math.max(0, (mantissa.split('.')[1] ?? '').length - Number(exponent));
+  return { step, decimals };
 }
 
 export function priceStep(ticker?: Instrument['ticker']): number | undefined {
