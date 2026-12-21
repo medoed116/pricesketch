@@ -227,10 +227,12 @@ def chart_smoke(browser):
                 Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1;
               const buttons=[...host.querySelectorAll('.workspace-pane-head button')];
               const hit=el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));};
-              return {ok:bounds.width>0&&bounds.height>0&&rects.every(r=>r.width>0&&r.height>0&&within(r,bounds))&&
+              const expectedAreas={'two-rows':'"a" "b"','two-columns':'"a b"','three-rows':'"a" "b" "c"','three-columns':'"a b c"','three-top':'"a a" "b c"','three-left':'"a b" "a c"'};
+              const computed=getComputedStyle(host).gridTemplateAreas;
+              return {ok:computed===expectedAreas[host.dataset.layout]&&bounds.width>0&&bounds.height>0&&rects.every(r=>r.width>0&&r.height>0&&within(r,bounds))&&
                 rects.every((r,i)=>rects.slice(i+1).every(other=>disjoint(r,other)))&&
                 within(host.querySelector('#chart').getBoundingClientRect(),rects[0])&&buttons.every(hit),
-                bounds:bounds.toJSON(),rects:rects.map(r=>r.toJSON()),hits:buttons.map(hit)};
+                layout:host.dataset.layout,areas:computed,bounds:bounds.toJSON(),rects:rects.map(r=>r.toJSON()),hits:buttons.map(hit)};
             }""")
             assert geometry["ok"], geometry
 
