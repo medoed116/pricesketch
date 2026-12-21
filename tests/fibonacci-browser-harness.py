@@ -314,6 +314,28 @@ def chart_smoke(browser):
         b = pane_ready("b", "SBER", "5m")
         expect(b).to_have_attribute("data-bars", "120")
         canvas = b.locator(".workspace-pane-chart")
+        canvas.click()
+        expect(page.locator("#workspace-aux-drawing")).to_be_visible()
+        page.locator("#workspace-aux-drawing").click()
+        page.locator('#workspace-drawing-options button[data-tool="trend-line"]').click()
+        bounds = canvas.bounding_box()
+        assert bounds
+        canvas.click(position={"x":bounds["width"]*0.25,"y":bounds["height"]*0.40})
+        canvas.click(position={"x":bounds["width"]*0.55,"y":bounds["height"]*0.60})
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Рисунок сохранён", timeout=10000)
+        saved_b = page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))
+        assert len(saved_b["lines"]) == 1 and saved_b["lines"][0]["type"] == "trend-line"
+        assert saved_b["lines"][0]["points"][0] != saved_b["lines"][0]["points"][1]
+        assert len(saved_b["undo"]) == 1
+        assert page.evaluate(READ) == snapshot
+        # Switching active panes cancels an unfinished placement.
+        page.locator("#workspace-aux-drawing").click()
+        page.locator('#workspace-drawing-options button[data-tool="rectangle"]').click()
+        canvas.click(position={"x":bounds["width"]*0.25,"y":bounds["height"]*0.40})
+        page.locator("#workspace-primary-head button").click()
+        canvas.click(position={"x":bounds["width"]*0.55,"y":bounds["height"]*0.60})
+        assert page.evaluate(READ.replace("'GLDRUBF'", "'SBER'")) == saved_b
+        print("PASS auxiliary drawing creation uses primary owner, shared undo and cancel", flush=True)
         box = canvas.bounding_box()
         assert box
         # Drag toward older candles until the left history threshold is reached.

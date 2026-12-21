@@ -109,7 +109,7 @@
     <dialog class="drawing-style" id="workspace-layout-dialog" aria-labelledby="workspace-layout-title">
       <header class="debug-heading"><h2 id="workspace-layout-title">Расположение графиков</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
       <div class="workspace-dialog-body">
-        <p>График A — основной. На B и C доступны котировки, выбор инструмента, таймфрейма и типа графика. Рисунки, индикаторы и позиции пока относятся только к A.</p>
+        <p>График A — основной. На B и C доступны котировки, выбор инструмента, таймфрейма и типа графика. Базовые рисунки доступны на B и C. Индикаторы и позиции пока относятся только к A.</p>
         <div id="workspace-layout-options" class="workspace-layout-options"></div>
       </div>
     </dialog>
@@ -120,8 +120,12 @@
         <label>Таймфрейм<select id="workspace-pane-timeframe" required></select></label>
         <label>Тип графика<select id="workspace-pane-mode" required><option value="candles">Свечи</option><option value="bars">Бары</option><option value="line">Линия</option></select></label>
         <button class="drawing-dialog-button" type="submit">Применить</button>
-        <p>Данные из опубликованных снимков MOEX. Доступна последняя страница свечей.</p>
+        <p>Данные из опубликованных снимков MOEX. Ранняя история загружается при прокрутке.</p>
       </form>
+    </dialog>
+    <dialog class="drawing-style" id="workspace-drawing-dialog" aria-labelledby="workspace-drawing-title">
+      <header class="debug-heading"><h2 id="workspace-drawing-title">Рисование</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
+      <div class="workspace-dialog-body" id="workspace-drawing-options"></div>
     </dialog>
     <template id="drawing-dialogs"></template>
     <dialog class="drawing-style menu-sheet" id="indicators" aria-labelledby="indicators-title">

@@ -1,10 +1,11 @@
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import type { Instrument, Timeframe } from '../data/instruments';
 import type { MoexCandle } from '../data/moex';
-import { onDrawingsChange, readDrawings } from '../storage/drawings';
+import { onDrawingsChange, readDrawings, readMagnetMode } from '../storage/drawings';
 import { createProjection } from './geometry';
 import { createDrawingPrimitive } from './primitive';
-import type { Drawing } from './model';
+import type { Drawing, DrawingPoint } from './model';
+import type { Pixel } from './geometry';
 import { isHidden, onLayerChange } from './visibility';
 import { onDisplayTimezoneChange } from '../chart/display-time';
 
@@ -17,13 +18,14 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
   let ticker: Instrument['ticker'] | undefined;
   let frame: Timeframe = '1h';
   let lines: readonly Drawing[] = [];
+  let anchors: readonly DrawingPoint[] = [];
   let disposed = false;
   let generation = 0;
   const visible = () => isHidden('drawings') ? [] : lines.filter(line =>
     line.type !== 'long-position' && line.type !== 'short-position' &&
     !(line.type === 'info-line' && line.positionLink) &&
     (!line.appearance?.frames || line.appearance.frames.includes(frame)));
-  const drawing = createDrawingPrimitive(projection, () => ({ lines: visible(), anchors: [] }));
+  const drawing = createDrawingPrimitive(projection, () => ({ lines: visible(), anchors: isHidden('drawings') ? [] : anchors }));
   series.attachPrimitive(drawing.primitive);
   function reload() {
     const id = ++generation;
@@ -51,6 +53,17 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
         projection.setTicker(ticker);
         reload();
       }
+      drawing.redraw();
+    },
+    pointAt(pixel: Pixel): DrawingPoint | undefined {
+      if (disposed || !ticker || isHidden('drawings')) return undefined;
+      const transform = projection.transform();
+      if (!transform || pixel.x < 0 || pixel.y < 0 || pixel.x >= transform.size.width || pixel.y >= transform.size.height) return undefined;
+      return transform.unproject(pixel, readMagnetMode());
+    },
+    setAnchors(value: readonly DrawingPoint[]) {
+      if (disposed) return;
+      anchors = value;
       drawing.redraw();
     },
     count: () => disposed ? 0 : visible().length,

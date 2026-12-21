@@ -1,6 +1,7 @@
 import { BarSeries, CandlestickSeries, LineSeries } from 'lightweight-charts';
-import type { IChartApi, UTCTimestamp } from 'lightweight-charts';
+import type { IChartApi, MouseEventParams, Time, UTCTimestamp } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
+import type { DrawingPoint } from '../drawings/model';
 import type { Instrument, Timeframe } from '../data/instruments';
 import type { ChartMode } from './workspace-model';
 import { displayFormatters, displayTimezone, onDisplayTimezoneChange } from './display-time';
@@ -81,6 +82,13 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   let disposed = false;
   let applying = false;
   let nearStart: (() => void) | undefined;
+  let drawingPoint: ((point: DrawingPoint) => void) | undefined;
+  function handleDrawingClick(event: MouseEventParams<Time>) {
+    if (!drawingPoint || !event.point || disposed) return;
+    const point = drawings.pointAt(event.point);
+    if (point) drawingPoint(point);
+  }
+  chart.subscribeClick(handleDrawingClick);
   let lastFrom: number | undefined;
   const scale = chart.timeScale();
   function visibleChanged(range: { from: number; to: number } | null) {
@@ -178,6 +186,8 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     disposed = true;
     unsubscribe();
     scale.unsubscribeVisibleLogicalRangeChange(visibleChanged);
+    chart.unsubscribeClick(handleDrawingClick);
+    drawingPoint = undefined;
     nearStart = undefined;
     priceControls.dispose();
     countdown.dispose();
@@ -189,6 +199,8 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   return {
     setSnapshot, setMode, dispose,
     onNearStart(load: () => void) { nearStart = load; },
+    onDrawingPoint(listener?: (point: DrawingPoint) => void) { drawingPoint = listener; },
+    setDrawingAnchors(anchors: readonly DrawingPoint[]) { drawings.setAnchors(anchors); },
     /** Read-only diagnostic state; does not expose chart or series mutation. */
     state: () => {
       if (disposed) return undefined;
