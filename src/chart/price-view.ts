@@ -1,5 +1,5 @@
 import { BarSeries, CandlestickSeries, LineSeries } from 'lightweight-charts';
-import type { IChartApi, MouseEventParams, Time, UTCTimestamp } from 'lightweight-charts';
+import type { IChartApi, UTCTimestamp } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
 import type { DrawingPoint } from '../drawings/model';
 import type { Instrument, Timeframe } from '../data/instruments';
@@ -83,12 +83,63 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   let applying = false;
   let nearStart: (() => void) | undefined;
   let drawingPoint: ((point: DrawingPoint) => void) | undefined;
-  function handleDrawingClick(event: MouseEventParams<Time>) {
-    if (!drawingPoint || !event.point || disposed) return;
-    const point = drawings.pointAt(event.point);
-    if (point) drawingPoint(point);
+  let placement = false;
+  let gesture: { id: number; x: number; y: number; moved: boolean } | undefined;
+  const inputLifetime = new AbortController();
+  const inputOptions = { capture: true, signal: inputLifetime.signal };
+  function pixel(event: PointerEvent) {
+    const rect = chart.chartElement().getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
-  chart.subscribeClick(handleDrawingClick);
+  function clearGesture() {
+    const previous = gesture;
+    gesture = undefined;
+    if (previous && container.hasPointerCapture(previous.id)) container.releasePointerCapture(previous.id);
+  }
+  function setDrawingPlacement(enabled: boolean) {
+    if (disposed || placement === enabled) return;
+    clearGesture();
+    placement = enabled;
+    container.classList.toggle('workspace-drawing-placement', enabled);
+    priceControls.setDrawingMode(enabled);
+  }
+  // Use the same pointer-down/up semantics as the primary drawing editor.
+  // Chart click callbacks may suppress closely spaced clicks as double clicks.
+  container.addEventListener('pointerdown', event => {
+    if (!placement || disposed) return;
+    if (!event.isPrimary || gesture) { clearGesture(); return; }
+    if (event.button !== 0) return;
+    const start = pixel(event), size = chart.paneSize();
+    if (start.x < 0 || start.y < 0 || start.x >= size.width || start.y >= size.height) return;
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    container.setPointerCapture(event.pointerId);
+    event.preventDefault();
+    event.stopPropagation();
+  }, inputOptions);
+  container.addEventListener('pointermove', event => {
+    if (!gesture || gesture.id !== event.pointerId) return;
+    if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) >= 4) gesture.moved = true;
+    event.stopPropagation();
+  }, inputOptions);
+  container.addEventListener('pointerup', event => {
+    if (!gesture || gesture.id !== event.pointerId) return;
+    const tap = !gesture.moved && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 4;
+    clearGesture();
+    event.preventDefault();
+    event.stopPropagation();
+    if (!tap || !placement) return;
+    const point = drawings.pointAt(pixel(event));
+    if (point) drawingPoint?.(point);
+  }, inputOptions);
+  for (const type of ['pointercancel', 'lostpointercapture'] as const) {
+    container.addEventListener(type, event => {
+      if (gesture?.id === event.pointerId) clearGesture();
+    }, inputOptions);
+  }
+  window.addEventListener('blur', clearGesture, { signal: inputLifetime.signal });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearGesture();
+  }, { signal: inputLifetime.signal });
   let lastFrom: number | undefined;
   const scale = chart.timeScale();
   function visibleChanged(range: { from: number; to: number } | null) {
@@ -186,7 +237,9 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     disposed = true;
     unsubscribe();
     scale.unsubscribeVisibleLogicalRangeChange(visibleChanged);
-    chart.unsubscribeClick(handleDrawingClick);
+    clearGesture();
+    inputLifetime.abort();
+    container.classList.remove('workspace-drawing-placement');
     drawingPoint = undefined;
     nearStart = undefined;
     priceControls.dispose();
@@ -200,6 +253,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     setSnapshot, setMode, dispose,
     onNearStart(load: () => void) { nearStart = load; },
     onDrawingPoint(listener?: (point: DrawingPoint) => void) { drawingPoint = listener; },
+    setDrawingPlacement,
     setDrawingAnchors(anchors: readonly DrawingPoint[]) { drawings.setAnchors(anchors); },
     /** Read-only diagnostic state; does not expose chart or series mutation. */
     state: () => {

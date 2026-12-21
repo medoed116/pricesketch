@@ -245,6 +245,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     function cancelDrawing(): boolean {
       const wasDrawing = !!tool;
       tool = undefined; anchors = []; message = undefined;
+      view.setDrawingPlacement(false);
       view.setDrawingAnchors([]);
       updateDrawingHint();
       return wasDrawing;
@@ -254,6 +255,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       if (!canDraw()) return;
       cancelDrawing();
       tool = value;
+      view.setDrawingPlacement(true);
       updateDrawingHint();
     }
     view.onDrawingPoint(point => {
