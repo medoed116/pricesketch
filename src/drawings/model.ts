@@ -1,3 +1,4 @@
+import type { FibonacciOptions } from './fibonacci';
 import type { Appearance } from './appearance';
 import type { DrawingAlert } from './alert-rules';
 
@@ -65,6 +66,10 @@ export const drawingTools = {
   'info-line': 'Линия данных',
   'horizontal-line': 'Горизонтальная линия',
   'vertical-line': 'Вертикальная линия',
+  'cross-line': 'Перекрестие',
+  arrow: 'Стрелка',
+  circle: 'Круг',
+  triangle: 'Треугольник',
   ray: 'Луч',
   rectangle: 'Прямоугольник',
   'text-note': 'Заметка',
@@ -80,9 +85,21 @@ export const drawingTools = {
   brush: 'Кисть',
   'fib-retracement': 'Коррекция Фибоначчи',
   'fib-extension': 'Расширение Фибоначчи',
+  'fib-time-zones': 'Временные зоны Фибоначчи',
+  'fib-trend-time': 'Расширение времени Фибоначчи',
+  'fib-circles': 'Окружности Фибоначчи',
+  'fib-arcs': 'Дуги Фибоначчи',
+  'fib-fan': 'Веер Фибоначчи',
+  'fib-channel': 'Канал Фибоначчи',
   channel: 'Параллельный канал',
   pitchfork: 'Вилы Эндрюса',
+  'modified-schiff': 'Модифицированные вилы Шиффа',
+  'flat-channel': 'Плоский верх/низ',
+  'disjoint-channel': 'Раздельный канал',
   ruler: 'Линейка',
+  'price-range': 'Диапазон цены',
+  'date-range': 'Диапазон времени',
+  'date-price-range': 'Диапазон цены и времени',
   'long-position': 'Длинная позиция',
   'short-position': 'Короткая позиция',
   'range-volume': 'Профиль объёма в диапазоне',
@@ -108,6 +125,7 @@ interface DrawingObject {
   extendStart?: boolean;
   extendEnd?: boolean;
   levels?: readonly number[];
+  fibonacci?: FibonacciOptions;
 }
 
 export interface InfoLineDrawing extends DrawingObject {
@@ -145,7 +163,8 @@ export function createDrawing(type: DrawingTool, points: readonly DrawingPoint[]
   const base = { id: crypto.randomUUID(), points, style: defaultStyle, locked: false };
   if (isAnnotation(type)) return { ...base, type, text };
   if (type === 'info-line') return { ...base, type, badgeAnchor: 'right' };
-  return { ...base, type };
+  // Both special cases have already been narrowed out. Every remaining tool uses DrawingObject.
+  return { ...base, type } as Drawing;
 }
 
 export function editDocument(document: DrawingDocument, lines: readonly Drawing[]): DrawingDocument {

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fibonacci editor and IndexedDB smoke</title>
+<details id="fib-advanced" open><summary>Стиль уровней и построение</summary>
+<div id="fib-options"></div><div id="fib-level-styles"></div>
+<button id="fib-options-save" type="button">Применить оформление</button></details>
+<output id="harness-result">running</output>
+<script type="module">
+import { installFibonacciEditor } from '../src/drawings/fibonacci-editor.ts';
+import { createDrawing, editDocument, emptyDocument, stepHistory } from '../src/drawings/model.ts';
+import { fibonacciOptions } from '../src/drawings/fibonacci.ts';
+import { saveDrawings, readDrawings, exportDrawings, replaceDrawings } from '../src/storage/drawings.ts';
+import { validDrawingDocument } from '../src/storage/backup.ts';
+
+const ticker='FIB-HARNESS-ONLY';
+const key='fibonacci-browser-harness-phase';
+const expectedKey='fibonacci-browser-harness-expected';
+const result=document.querySelector('#harness-result');
+const assert=(condition,message)=>{if(!condition)throw Error(message)};
+const equal=(a,b,message)=>assert(JSON.stringify(a)===JSON.stringify(b),message);
+const input=name=>document.querySelector('[aria-label="'+name+'"]');
+const saveButton=document.querySelector('#fib-options-save');
+const status=()=>document.querySelector('#fib-advanced [role=status]').textContent;
+const types=['fib-retracement','fib-extension','fib-channel','fib-time-zones','fib-fan','fib-trend-time','fib-circles','fib-arcs'];
+let line;
+let saves=0;
+const render=installFibonacciEditor(value=>{line={...line,fibonacci:value};saves++;render(line)});
+async function run() {
+ assert(innerWidth===390,'mobile viewport');
+ if(sessionStorage.getItem(key)==='reload') {
+   const expected=JSON.parse(sessionStorage.getItem(expectedKey));
+   const restored=await readDrawings(ticker);
+   equal(restored,expected,'IndexedDB document restored after full reload');
+   const redone=stepHistory(restored,'redo');
+   assert(redone.lines.length===8,'all eight restored by redo');
+   for(const drawing of redone.lines) {
+     line=drawing;render(line);
+     assert(!input('Показать 0.5').checked,'visibility restored: '+line.type);
+     assert(input('Цвет 1').value==='#123456','color restored: '+line.type);
+     assert(input('Непрозрачность 1').value==='35','opacity restored: '+line.type);
+   }
+   const exported=JSON.parse(JSON.stringify(await exportDrawings()));
+   assert(validDrawingDocument(exported[ticker]),'backup document validates');
+   await replaceDrawings({});
+   assert(await readDrawings(ticker)===undefined,'isolated store emptied');
+   await replaceDrawings(exported);
+   equal(await readDrawings(ticker),expected,'backup import restores document and history');
+   sessionStorage.removeItem(key);sessionStorage.removeItem(expectedKey);
+   result.textContent='PASS eight editors, validation, lock, IndexedDB reload, JSON export/import, undo/redo';
+   document.body.dataset.test='pass';
+   return;
+ }
+ const a={time:100,price:100},b={time:200,price:140},c={time:300,price:130};
+ const originals=types.map(type=>({...createDrawing(type,['fib-extension','fib-channel','fib-trend-time'].includes(type)?[a,b,c]:[a,b]),levels:[0.5,1,1.618]}));
+ const styled=[];
+ for(const original of originals) {
+   line=original;render(line);
+   const before=saves;
+   const opacity=input('Непрозрачность 1');
+   opacity.value='101';saveButton.click();
+   assert(saves===before&&status().includes('0 до 100%'),'invalid opacity rejected '+line.type);
+   opacity.value='';saveButton.click();
+   assert(saves===before,'empty opacity rejected '+line.type);
+   opacity.value='35';input('Показать 0.5').checked=false;
+   input('Свой цвет 1').click();input('Цвет 1').value='#123456';
+   saveButton.click();
+   assert(saves===before+1,'editor save '+line.type);
+   const styles=fibonacciOptions(line).styles;
+   assert(styles.find(s=>s.ratio===0.5).visible===false,'hidden level '+line.type);
+   assert(styles.find(s=>s.ratio===1).color==='#123456'&&styles.find(s=>s.ratio===1).opacity===0.35,'custom style '+line.type);
+   styled.push(line);
+   line={...line,locked:true};render(line);
+   assert(saveButton.disabled&&input('Непрозрачность 1').disabled,'lock disables editor '+line.type);
+   saveButton.click();assert(saves===before+1,'lock prevents write '+line.type);
+ }
+ const snapshot=stepHistory(editDocument(editDocument(emptyDocument,originals),styled),'undo');
+ assert(await saveDrawings(ticker,snapshot),'IndexedDB save committed');
+ sessionStorage.setItem(expectedKey,JSON.stringify(snapshot));
+ sessionStorage.setItem(key,'reload');
+ location.reload();
+}
+run().catch(error=>{result.textContent='FAIL '+String(error);document.body.dataset.test='fail'});
+</script>
+</html>

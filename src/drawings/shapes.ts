@@ -2,12 +2,16 @@ import { distance, distanceToLine, hitRadius, rayEnd } from './geometry';
 import type { createProjection, Pixel } from './geometry';
 import { isWave, waveOverlay } from './elliott';
 import { figureOverlay } from './figure-overlay';
+import { basicFigureOverlay } from './basic-figures';
 import { infoLine } from './info-line';
 import type { Drawing, MagnetMode } from './model';
 import { measurement } from './measurements';
 import type { Overlay } from './measurements';
 import { steps, validAnchors } from './placement';
 import { pitchfork } from './pitchfork';
+import { isFibonacci } from './fibonacci';
+import { advancedFibonacciOverlay } from './fibonacci-geometry';
+import { channelOverlay } from './channel-variants';
 import { rangeVolume } from './volume-profile';
 
 export type Transform = NonNullable<ReturnType<ReturnType<typeof createProjection>['transform']>>;
@@ -80,6 +84,13 @@ export function projectShape(drawing: Drawing, transform: Transform): Shape | un
   const base = { drawing, anchors: points };
   if (isWave(drawing.type)) return { ...base, path: [], overlay: waveOverlay(drawing.type, points, drawing.degree, drawing.connectingLines !== false) };
   switch (drawing.type) {
+    case 'cross-line':
+    case 'arrow':
+    case 'circle':
+    case 'triangle': {
+      const overlay = basicFigureOverlay(drawing.type, points, transform.size, drawing.style.color);
+      return overlay ? { ...base, path: [], overlay } : undefined;
+    }
     case 'rotated-rectangle': {
       // Derive every corner in chart coordinates, then project it. Pixel-space
       // perpendiculars drift across price/time zoom changes.
@@ -109,12 +120,30 @@ export function projectShape(drawing: Drawing, transform: Transform): Shape | un
     case 'info-line':
       return { ...base, path: [], overlay: infoLine(drawing.points, points, transform, drawing) };
     case 'pitchfork':
-      return { ...base, path: [], overlay: pitchfork(points, transform.size) };
+    case 'modified-schiff':
+      return { ...base, path: [], overlay: pitchfork(points, transform.size, drawing.type === 'modified-schiff') };
+    case 'flat-channel':
+    case 'disjoint-channel': {
+      const overlay = channelOverlay(drawing.type, points, drawing.style.color);
+      return overlay ? { ...base, path: [], overlay } : undefined;
+    }
     case 'range-volume':
       return { ...base, path: [], overlay: rangeVolume(drawing, points, transform) };
+    case 'fib-trend-time':
+    case 'fib-circles':
+    case 'fib-arcs':
+    case 'fib-time-zones':
+    case 'fib-fan':
+    case 'fib-channel': {
+      const overlay = advancedFibonacciOverlay(drawing, points, transform);
+      return overlay ? { ...base, path: [], overlay } : undefined;
+    }
     case 'fib-retracement':
     case 'fib-extension':
     case 'channel':
+    case 'price-range':
+    case 'date-range':
+    case 'date-price-range':
     case 'ruler':
     case 'long-position':
     case 'short-position':
@@ -206,6 +235,8 @@ export function translateDrawing(
   { shape, handle }: DrawingTarget, transform: Transform, dx: number, dy: number, magnet: MagnetMode = 'off',
 ): Drawing {
   const { drawing, anchors } = shape;
+  const fib=isFibonacci(drawing);
+  let incomplete=false;
   const points = drawing.points.map((point, index) => {
     if (handle !== undefined && handle !== index) return point;
     const anchor = anchors[index];
@@ -215,13 +246,14 @@ export function translateDrawing(
       pixel.y = Math.max(0, Math.min(transform.size.height - 1, pixel.y));
     }
     const moved = transform.unproject(pixel, handle === undefined ? 'off' : magnet);
-    if (!moved) return point;
+    if (!moved) { incomplete=true; return point; }
     if (drawing.type === 'horizontal-line') return { time: point.time, price: moved.price };
     if (drawing.type === 'vertical-line') return { time: moved.time, price: point.price };
     if (drawing.type === 'range-volume') return { time: transform.snapBarTime(moved.time), price: point.price };
     return moved;
   });
-  if ((handle !== undefined || drawing.type === 'range-volume' || isWave(drawing.type))
+  if (fib&&incomplete) return drawing;
+  if ((fib || handle !== undefined || drawing.type === 'range-volume' || isWave(drawing.type))
     && !validAnchors(drawing.type, points, transform)) return drawing;
   return { ...drawing, points };
 }
