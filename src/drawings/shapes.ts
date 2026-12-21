@@ -9,6 +9,7 @@ import { measurement } from './measurements';
 import type { Overlay } from './measurements';
 import { steps, validAnchors } from './placement';
 import { pitchfork } from './pitchfork';
+import { channelOverlay } from './channel-variants';
 import { rangeVolume } from './volume-profile';
 
 export type Transform = NonNullable<ReturnType<ReturnType<typeof createProjection>['transform']>>;
@@ -117,7 +118,13 @@ export function projectShape(drawing: Drawing, transform: Transform): Shape | un
     case 'info-line':
       return { ...base, path: [], overlay: infoLine(drawing.points, points, transform, drawing) };
     case 'pitchfork':
-      return { ...base, path: [], overlay: pitchfork(points, transform.size) };
+    case 'modified-schiff':
+      return { ...base, path: [], overlay: pitchfork(points, transform.size, drawing.type === 'modified-schiff') };
+    case 'flat-channel':
+    case 'disjoint-channel': {
+      const overlay = channelOverlay(drawing.type, points, drawing.style.color);
+      return overlay ? { ...base, path: [], overlay } : undefined;
+    }
     case 'range-volume':
       return { ...base, path: [], overlay: rangeVolume(drawing, points, transform) };
     case 'fib-retracement':

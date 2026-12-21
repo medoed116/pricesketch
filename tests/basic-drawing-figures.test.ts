@@ -32,8 +32,7 @@ test('triangle retains exactly three vertices and rejects collinear anchors', ()
   expect(basicFigureOverlay('arrow', [a], size, '#fff')).toBeUndefined();
 });
 test('new types integrate with projection, hit testing and undo/redo', () => {
-  const transform = { size, point: (p: {time:number;price:number}) => ({x:p.time,y:p.price}) }
-    as Parameters<typeof projectShape>[1];
+  const transform = { size, point: (p: {time:number;price:number}) => ({x:p.time,y:p.price}) } as unknown as Parameters<typeof projectShape>[1];
   for (const [type, pixels] of [['cross-line',[a]], ['arrow',[a,b]], ['circle',[a,b]], ['triangle',[a,b,c]]] as const) {
     const points = pixels.map(p => ({time:p.x,price:p.y}));
     expect(validAnchors(type, points, transform)).toBe(true);

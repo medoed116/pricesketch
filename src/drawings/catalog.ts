@@ -8,7 +8,7 @@ const names = { ...drawingTools, ...captureTools };
 const groups: Record<string, CatalogTool[]> = {
   'Избранное': [],
   'Инструменты': ['ruler', 'capture-three', 'capture-range'],
-  'Линии тренда': ['trend-line', 'ray', 'info-line', 'extended-line', 'trend-angle', 'horizontal-line', 'horizontal-ray', 'vertical-line', 'cross-line', 'channel', 'pitchfork'],
+  'Линии тренда': ['trend-line', 'ray', 'info-line', 'extended-line', 'trend-angle', 'horizontal-line', 'horizontal-ray', 'vertical-line', 'cross-line', 'channel', 'flat-channel', 'disjoint-channel', 'pitchfork', 'modified-schiff'],
   'Ганн и Фибоначчи': ['fib-retracement', 'fib-extension'],
   'Паттерны': ['elliott-impulse', 'elliott-correction', 'elliott-triangle', 'elliott-double', 'elliott-triple'],
   'Измерение и прогнозирование': ['long-position', 'short-position', 'price-range', 'date-range', 'date-price-range', 'range-volume'],
@@ -32,6 +32,9 @@ const icons: Record<CatalogTool, string> = {
   circle: 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0 -20 M10 12h4',
   triangle: 'M12 3L22 21H2Z',
   channel: 'M2 15L21 2 M5 23L24 10', pitchfork: 'M2 23L21 4 M6 13l5 5 M5 13l9 -9 M11 19l12 -12',
+  'flat-channel': 'M3 5h18M3 18l18 -8M3 5v13M21 5v5',
+  'disjoint-channel': 'M2 15l16 -10M7 22l16 -10M7 22v-2M18 5v2',
+  'modified-schiff': 'M2 20l7 -5M9 15l13 -10M9 21L22 11M9 9L18 2M7 15h4',
   rectangle: 'M3 4h18v16H3z', 'rotated-rectangle': 'M2 15L15 2l7 7L9 22z',
   ellipse: 'M2 12a10 7 0 1 0 20 0a10 7 0 1 0 -20 0', path: 'M1 19l7 -10 7 7 8 -11m-6 0h6v6',
   brush: 'M2 22q2 -10 8 -9q6 3 4 6q-2 4 -12 3 M11 12L21 2',

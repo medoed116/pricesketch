@@ -1,3 +1,4 @@
+import { channelOverlay } from './channel-variants';
 import type { DrawingPoint, DrawingTool } from './model';
 import type { Transform } from './shapes';
 import { isWave, waveLabels, waveSteps } from './elliott';
@@ -27,6 +28,9 @@ export const steps: Record<DrawingTool, string[]> = {
   'fib-retracement': ['Укажите начало движения', 'Укажите конец движения'],
   'fib-extension': ['Укажите начало движения', 'Укажите конец движения', 'Укажите конец коррекции'],
   channel: ['Укажите начало границы', 'Укажите конец границы', 'Укажите вторую границу'],
+  'flat-channel': ['Укажите начало наклонной границы', 'Укажите конец наклонной границы', 'Укажите уровень горизонтальной границы'],
+  'disjoint-channel': ['Укажите начало первой границы', 'Укажите конец первой границы', 'Укажите начало параллельной границы'],
+  'modified-schiff': ['Укажите начальный разворот', 'Укажите второй разворот правее первого', 'Укажите третий разворот правее второго'],
   pitchfork: ['Укажите начальный разворот', 'Укажите второй разворот правее первого', 'Укажите третий разворот правее второго'],
   ruler: ['Укажите начало измерения', 'Укажите конец измерения'],
   'price-range': ['Укажите начальную цену', 'Укажите конечную цену'],
@@ -64,7 +68,14 @@ export function validAnchors(tool: DrawingTool, points: readonly DrawingPoint[],
   if (tool === 'range-volume' || tool === 'date-range') return a.time !== b.time;
   if (tool === 'price-range') return a.price !== b.price;
   if (tool === 'date-price-range') return a.time !== b.time && a.price !== b.price;
-  if (tool === 'pitchfork') {
+  if (tool === 'flat-channel' || tool === 'disjoint-channel') {
+    if (a.time === b.time) return false;
+    if (!c || !transform) return true;
+    const p = transform.point(a), q = transform.point(b), r = transform.point(c);
+    if (!p || !q || !r) return false;
+    return !!channelOverlay(tool, [p, q, r], '#ffffff');
+  }
+  if (tool === 'pitchfork' || tool === 'modified-schiff') {
     if (b.time <= a.time || (c && c.time <= b.time)) return false;
     if (!c || !transform) return true;
     const p = transform.point(a), q = transform.point(b), r = transform.point(c);
