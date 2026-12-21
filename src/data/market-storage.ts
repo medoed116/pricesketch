@@ -1,6 +1,6 @@
 import { defaultFavorites, findInstrument, instruments, timeframes } from './instruments';
 import type { Instrument, Timeframe } from './instruments';
-import { loadDataVersion } from './market';
+import { combineCandles, loadDataVersion } from './market';
 import type { MarketPage } from './market';
 
 const preferencesKey = 'replicatw.market.preferences';
@@ -57,6 +57,26 @@ function openDatabase(): Promise<IDBDatabase | undefined> {
 
 const versionKey = '__dataVersion';
 
+/** Atomic cache conflict policy. Do not resurrect stale publications or
+ * discard a contiguous older prefix merely because another pane is shallow. */
+export function reconcileCachedHistory(previous: CachedHistory | undefined, incoming: CachedHistory): CachedHistory {
+  if (!previous?.candles?.length || previous.dataVersion !== incoming.dataVersion) return incoming;
+  const oldStamp = Date.parse(previous.updatedAt), stamp = Date.parse(incoming.updatedAt);
+  if (!Number.isFinite(oldStamp)) return incoming;
+  if (oldStamp > stamp) return previous;
+  const oldFirst = previous.candles[0].time, oldLast = previous.candles.at(-1)!.time;
+  const first = incoming.candles[0].time, last = incoming.candles.at(-1)!.time;
+  const overlaps = first <= oldLast && oldFirst <= last;
+  if (oldStamp === stamp) {
+    if (!overlaps || previous.pages !== incoming.pages) return oldLast > last ? previous : incoming;
+    return { ...incoming, nextPage: Math.max(previous.nextPage, incoming.nextPage),
+      candles: combineCandles(previous.candles, incoming.candles) };
+  }
+  if (!overlaps || oldFirst >= first) return incoming;
+  return { ...incoming, nextPage: 1,
+    candles: [...previous.candles.filter(candle => candle.time < first), ...incoming.candles] };
+}
+
 async function versionedStore(db: IDBDatabase, version: number, key?: string, history?: CachedHistory): Promise<CachedHistory | undefined> {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(store, 'readwrite');
@@ -64,14 +84,26 @@ async function versionedStore(db: IDBDatabase, version: number, key?: string, hi
     let result: CachedHistory | undefined;
     const request = candles.get(versionKey);
     request.onsuccess = () => {
+      // A response started before a data-version change cannot roll back
+      // the cache, even if it completes after the newer transaction.
+      if (typeof request.result === 'number' && request.result > version) return;
       if (request.result !== version) {
         candles.clear();
         candles.put(version, versionKey);
-      } else if (key && !history) {
+        if (key && history && history.dataVersion === version) {
+          result = history;
+          candles.put(history, key);
+        }
+      } else if (key) {
         const cached = candles.get(key);
-        cached.onsuccess = () => { result = cached.result as CachedHistory | undefined; };
+        cached.onsuccess = () => {
+          const previous = cached.result as CachedHistory | undefined;
+          if (history && history.dataVersion === version) {
+            result = reconcileCachedHistory(previous, history);
+            candles.put(result, key);
+          } else result = previous;
+        };
       }
-      if (key && history && history.dataVersion === version) candles.put(history, key);
     };
     transaction.oncomplete = () => resolve(result?.dataVersion === version ? result : undefined);
     transaction.onerror = transaction.onabort = () => reject(transaction.error);
@@ -103,12 +135,13 @@ export async function readHistory(key: string, versionHint?: number): Promise<Ca
   }
 }
 
-export async function saveHistory(key: string, history: CachedHistory): Promise<void> {
+export async function saveHistory(key: string, history: CachedHistory, versionHint?: number): Promise<CachedHistory | undefined> {
   try {
-    const version = await loadDataVersion();
+    const version = versionHint ?? await loadDataVersion();
     const db = await openDatabase();
-    if (db && history.dataVersion === version) await versionedStore(db, version, key, history);
+    if (db && history.dataVersion === version) return await versionedStore(db, version, key, history);
   } catch {
     // Сетевой ответ уже отображён на экране.
   }
+  return undefined;
 }
