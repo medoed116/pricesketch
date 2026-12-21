@@ -86,6 +86,39 @@ def chart_smoke(browser):
 
         page.goto(BASE, wait_until="domcontentloaded")
         ready()
+        # Both right-hand controls remain separately tappable and the title centered.
+        for width in (320, 390, 430):
+            page.set_viewport_size({"width": width, "height": 844})
+            page.locator("#drawing-toggle").click()
+            picker = page.locator("#drawing-picker")
+            expect(picker).to_be_visible()
+            layout = picker.evaluate("""dialog => {
+              const rect = el => {
+                const r = el.getBoundingClientRect();
+                return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,
+                        width:r.width,height:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2};
+              };
+              const strip=dialog.querySelector('.debug-heading');
+              const edit=dialog.querySelector('#drawing-edit-mode');
+              const close=strip.querySelector('.debug-close');
+              const title=strip.querySelector('h2');
+              const hit=el=>{const r=rect(el);return el.contains(document.elementFromPoint(r.cx,r.cy));};
+              return {strip:rect(strip),edit:rect(edit),close:rect(close),
+                      title:rect(title),editHit:hit(edit),closeHit:hit(close)};
+            }""")
+            strip, edit, close, title = (layout[key] for key in ("strip", "edit", "close", "title"))
+            assert abs(strip["height"]-43)<1, layout
+            assert abs(edit["width"]-34)<1 and abs(close["width"]-34)<1, layout
+            assert abs(edit["height"]-34)<1 and abs(close["height"]-34)<1, layout
+            assert abs(close["left"]-edit["right"]-4)<1, layout
+            assert abs(edit["cy"]-close["cy"])<1, layout
+            assert abs(title["cx"]-strip["cx"])<1 and title["right"]<=edit["left"], layout
+            assert title["top"]>=strip["top"] and title["bottom"]<=strip["bottom"], layout
+            assert layout["editHit"] and layout["closeHit"], layout
+            picker.locator(".debug-close").click()
+            expect(picker).not_to_be_visible()
+        page.set_viewport_size({"width": 390, "height": 844})
+        print("PASS drawing picker right edit/close layout at 320, 390, 430 px", flush=True)
         for i, tool in enumerate(TOOLS):
             page.locator("#drawing-toggle").click()
             page.locator("#drawing-groups").get_by_role("button", name="Ганн и Фибоначчи", exact=True).click()
