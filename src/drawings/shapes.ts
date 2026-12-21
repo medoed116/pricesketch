@@ -9,6 +9,7 @@ import { measurement } from './measurements';
 import type { Overlay } from './measurements';
 import { steps, validAnchors } from './placement';
 import { pitchfork } from './pitchfork';
+import { advancedFibonacciOverlay } from './fibonacci-geometry';
 import { channelOverlay } from './channel-variants';
 import { rangeVolume } from './volume-profile';
 
@@ -127,6 +128,12 @@ export function projectShape(drawing: Drawing, transform: Transform): Shape | un
     }
     case 'range-volume':
       return { ...base, path: [], overlay: rangeVolume(drawing, points, transform) };
+    case 'fib-time-zones':
+    case 'fib-fan':
+    case 'fib-channel': {
+      const overlay = advancedFibonacciOverlay(drawing, points, transform);
+      return overlay ? { ...base, path: [], overlay } : undefined;
+    }
     case 'fib-retracement':
     case 'fib-extension':
     case 'channel':

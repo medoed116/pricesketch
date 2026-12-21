@@ -45,7 +45,7 @@ export function editingActions(
     },
     levels(values: number[]) {
       const line = activeLine();
-      if (line && !line.locked && (line.type === 'fib-retracement' || line.type === 'fib-extension')) replace({ ...line, levels: values });
+      if (line && !line.locked && isFibonacci(line)) replace({ ...line, levels: values });
     },
     remove() {
       const line = activeLine();

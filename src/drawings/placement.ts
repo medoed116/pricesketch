@@ -27,6 +27,9 @@ export const steps: Record<DrawingTool, string[]> = {
   brush: ['Проведите пальцем по графику'],
   'fib-retracement': ['Укажите начало движения', 'Укажите конец движения'],
   'fib-extension': ['Укажите начало движения', 'Укажите конец движения', 'Укажите конец коррекции'],
+  'fib-time-zones': ['Укажите начало периода', 'Укажите базовый интервал'],
+  'fib-fan': ['Укажите начало движения', 'Укажите конец движения'],
+  'fib-channel': ['Укажите начало базовой линии', 'Укажите конец базовой линии', 'Укажите уровень 1'],
   channel: ['Укажите начало границы', 'Укажите конец границы', 'Укажите вторую границу'],
   'flat-channel': ['Укажите начало наклонной границы', 'Укажите конец наклонной границы', 'Укажите уровень горизонтальной границы'],
   'disjoint-channel': ['Укажите начало первой границы', 'Укажите конец первой границы', 'Укажите начало параллельной границы'],
@@ -84,6 +87,14 @@ export function validAnchors(tool: DrawingTool, points: readonly DrawingPoint[],
   if (tool === 'long-position') return b.price > a.price && (!c || c.price < a.price);
   if (tool === 'short-position') return b.price < a.price && (!c || c.price > a.price);
   if (tool === 'fib-retracement' || tool === 'fib-extension') return a.price !== b.price;
+  if (tool === 'fib-time-zones') return a.time !== b.time;
+  if (tool === 'fib-fan') return a.time !== b.time && a.price !== b.price;
+  if (tool === 'fib-channel') {
+    if (a.time === b.time) return false;
+    if (!c || !transform) return true;
+    const p = transform.point(a), q = transform.point(b), r = transform.point(c);
+    return !!p && !!q && !!r && Math.abs(q.x-p.x)>0.01 && Math.abs(r.y-p.y-(q.y-p.y)*(r.x-p.x)/(q.x-p.x))>0.01;
+  }
   if (tool === 'rectangle') return a.price !== b.price && a.time !== b.time;
   if (tool === 'channel') {
     if (a.time === b.time) return false;

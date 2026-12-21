@@ -2,7 +2,7 @@ import { timeframes } from '../data/instruments';
 import type { Timeframe } from '../data/instruments';
 import { drawingTools, isAnnotation, normaliseDrawingDocument } from '../drawings/model';
 import type { DrawingDocument, DrawingTool } from '../drawings/model';
-import { validFibonacciOptions } from '../drawings/fibonacci';
+import { isFibonacciType, validFibonacciOptions } from '../drawings/fibonacci';
 import { validAppearance } from '../drawings/appearance';
 import { supportsAlert } from '../drawings/alert-rules';
 import { steps } from '../drawings/placement';
@@ -25,7 +25,7 @@ function validDrawing(value: unknown): boolean {
     && (value.label === undefined || (typeof value.label === 'string' && value.label.length <= 160))
     && (value.levels === undefined || (Array.isArray(value.levels) && value.levels.length > 0 && value.levels.length <= 100
       && value.levels.every(level => typeof level === 'number' && Number.isFinite(level) && Math.abs(level) <= 1000)))
-    && (value.fibonacci === undefined || ((value.type === 'fib-retracement' || value.type === 'fib-extension') && validFibonacciOptions(value.fibonacci)))
+    && (value.fibonacci === undefined || (isFibonacciType(value.type) && validFibonacciOptions(value.fibonacci)))
     && validAppearance(value.appearance)
     && [value.extendStart, value.extendEnd].every(flag => flag === undefined || typeof flag === 'boolean')
     && (value.degree === undefined || (typeof value.degree === 'number' && Number.isInteger(value.degree) && value.degree >= 0 && value.degree <= 14))

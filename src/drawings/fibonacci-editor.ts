@@ -59,7 +59,10 @@ export function installFibonacciEditor(save: (value: FibonacciOptions) => void) 
     }
     last=line;
     button.disabled=fill.disabled=line.locked;
-    toggles.forEach(el=>el.disabled=line.locked);
+    const zones = line.type === 'fib-time-zones';
+    const fan = line.type === 'fib-fan';
+    keys.forEach((k,i)=>{ const unused = (zones && ['extendLeft','extendRight','showPrices','percent'].includes(k)) || (fan && k === 'extendLeft'); toggles[i].disabled=line.locked||unused; toggles[i].closest('label')!.hidden=unused; });
+    fill.disabled=line.locked||zones; fill.closest('label')!.hidden=zones; fillText.hidden=zones;
     rows.forEach(r=>{ r.visible.disabled=r.own.disabled=r.opacity.disabled=line.locked; r.color.disabled=line.locked||!r.own.checked; });
   };
 }

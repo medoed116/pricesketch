@@ -3,12 +3,17 @@ import type { Drawing } from './model';
 const correction = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236, 4.618, 5, 5.618];
 const extension = [0, 0.618, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236, 4.618, 5, 5.618];
 
-export function isFibonacci(drawing: Drawing): boolean {
-  return drawing.type === 'fib-retracement' || drawing.type === 'fib-extension';
+export function isFibonacciType(type: unknown): boolean {
+  return type === 'fib-retracement' || type === 'fib-extension' || type === 'fib-time-zones' || type === 'fib-fan' || type === 'fib-channel';
 }
+export function isFibonacci(drawing: Drawing): boolean { return isFibonacciType(drawing.type); }
 
 export function fibonacciLevels(drawing: Drawing): readonly number[] {
-  return drawing.levels ?? (drawing.type === 'fib-extension' ? extension : correction);
+  if (drawing.levels) return drawing.levels;
+  if (drawing.type === 'fib-time-zones') return [0,1,2,3,5,8,13,21,34,55,89];
+  if (drawing.type === 'fib-fan') return [0.236,0.382,0.5,0.618,0.786,1];
+  if (drawing.type === 'fib-channel') return [0,0.236,0.382,0.5,0.618,0.786,1,1.618,2.618];
+  return drawing.type === 'fib-extension' ? extension : correction;
 }
 
 export function parseLevels(text: string): number[] | undefined {
