@@ -9,6 +9,12 @@ function deferred<T>() {
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 }
+// Attach a non-blocking rejection handler before triggering cancellation.
+// Bun's rejects matcher may wait for settlement before returning to the caller.
+const outcome = <T>(promise: Promise<T>) => promise.then(
+  value => ({ ok: true as const, value }),
+  error => ({ ok: false as const, error }),
+);
 const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 const a: PaneMarket = { ticker: 'IRUS.P', timeframe: '1h' };
 const b: PaneMarket = { ticker: 'SBER', timeframe: '5m' };
@@ -23,10 +29,10 @@ test('shared request survives cancellation of one subscriber', async () => {
   const pool = createRequestPool<string, number>((_, signal) => { calls++; network = signal; return gate.promise; });
   const first = new AbortController(), second = new AbortController();
   const p = pool.request('x', first.signal), q = pool.request('x', second.signal);
-  const cancelled = expect(p).rejects.toBeDefined();
+  const cancelled = outcome(p);
   await tick();
   first.abort();
-  await cancelled;
+  expect(await cancelled).toEqual({ ok: false, error: first.signal.reason });
   expect(calls).toBe(1); expect(network.aborted).toBe(false);
   gate.resolve(42); expect(await q).toBe(42); expect(pool.pending()).toBe(0);
 });
@@ -37,11 +43,20 @@ test('last subscriber cancellation aborts transport; late result cannot remove r
     return second.promise;
   });
   const controller = new AbortController();
-  const p = pool.request('x', controller.signal); const cancelled = expect(p).rejects.toBeDefined();
-  await tick(); controller.abort(); await cancelled;
+  const p = pool.request('x', controller.signal); const cancelled = outcome(p);
+  await tick(); controller.abort();
+  expect(await cancelled).toEqual({ ok: false, error: controller.signal.reason });
   expect(network.aborted).toBe(true); expect(pool.pending()).toBe(0);
   const q = pool.request('x'); await tick(); first.resolve(1); await tick();
   expect(pool.pending()).toBe(1); second.resolve(2); expect(await q).toBe(2);
+});
+test('already aborted subscriber never starts a transport', async () => {
+  let calls = 0;
+  const pool = createRequestPool<string, number>(async () => ++calls);
+  const controller = new AbortController();
+  controller.abort(new Error('cancelled before request'));
+  expect(await outcome(pool.request('x', controller.signal))).toEqual({ ok: false, error: controller.signal.reason });
+  expect(calls).toBe(0); expect(pool.pending()).toBe(0);
 });
 test('transport timeout rejects even when source ignores abort; retry works', async () => {
   let calls = 0;
