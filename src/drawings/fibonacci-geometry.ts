@@ -1,4 +1,5 @@
 import { fibonacciLevels, fibonacciOptions } from './fibonacci';
+import { radialFibonacciOverlay } from './fibonacci-radial';
 import type { Drawing } from './model';
 import type { Pixel } from './geometry';
 import type { Overlay } from './measurements';
@@ -9,6 +10,7 @@ export function advancedFibonacciOverlay(drawing: Drawing, points: readonly Pixe
   const [a,b,c] = points;
   const {width,height} = transform.size;
   if (!a || !b || !points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))) return;
+  if (drawing.type==='fib-circles'||drawing.type==='fib-arcs') return radialFibonacciOverlay(drawing,points,transform.size);
   const dx=b.x-a.x, dy=b.y-a.y;
   if (Math.abs(dx)<0.01) return;
   const type=drawing.type;
@@ -16,10 +18,11 @@ export function advancedFibonacciOverlay(drawing: Drawing, points: readonly Pixe
   const slope=dy/dx;
   const offset=c ? c.y-a.y-slope*(c.x-a.x) : 0;
   if (type==='fib-channel' && (!c||Math.abs(offset)<0.01)) return;
+  if (type==='fib-trend-time' && !c) return;
   const options=fibonacciOptions(drawing);
   const styles=new Map(options.styles.map(s=>[s.ratio,s]));
   const overlay:Overlay={strokes:[],labels:[],fills:[]};
-  if (options.showTrend) overlay.strokes.push([a,b]);
+  if (options.showTrend) overlay.strokes.push(type==='fib-trend-time'?[a,b,c]:[a,b]);
   const bands:{ratio:number;left:Pixel;right:Pixel;color:string}[]=[];
   const labelNumber=(n:number)=>new Intl.NumberFormat('ru-RU',{maximumSignificantDigits:8}).format(n);
   for (const ratio of [...new Set(fibonacciLevels(drawing))].sort((x,y)=>x-y)) {
@@ -28,8 +31,8 @@ export function advancedFibonacciOverlay(drawing: Drawing, points: readonly Pixe
     if (style && !style.visible) continue;
     const r=options.reverse?-ratio:ratio;
     let start:Pixel,end:Pixel,label:Pixel,price:number|undefined;
-    if (type==='fib-time-zones') {
-      const x=a.x+dx*r;
+    if (type==='fib-time-zones'||type==='fib-trend-time') {
+      const x=(type==='fib-trend-time'?c.x:a.x)+dx*r;
       if (x<0||x>width) continue;
       start={x,y:0};end={x,y:height};label={x,y:12};
     } else if (type==='fib-fan') {

@@ -128,6 +128,9 @@ export function projectShape(drawing: Drawing, transform: Transform): Shape | un
     }
     case 'range-volume':
       return { ...base, path: [], overlay: rangeVolume(drawing, points, transform) };
+    case 'fib-trend-time':
+    case 'fib-circles':
+    case 'fib-arcs':
     case 'fib-time-zones':
     case 'fib-fan':
     case 'fib-channel': {

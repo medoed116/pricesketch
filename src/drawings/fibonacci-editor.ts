@@ -59,10 +59,11 @@ export function installFibonacciEditor(save: (value: FibonacciOptions) => void) 
     }
     last=line;
     button.disabled=fill.disabled=line.locked;
-    const zones = line.type === 'fib-time-zones';
+    const zones = line.type === 'fib-time-zones' || line.type === 'fib-trend-time';
+    const radial = line.type === 'fib-circles' || line.type === 'fib-arcs';
     const fan = line.type === 'fib-fan';
-    keys.forEach((k,i)=>{ const unused = (zones && ['extendLeft','extendRight','showPrices','percent'].includes(k)) || (fan && k === 'extendLeft'); toggles[i].disabled=line.locked||unused; toggles[i].closest('label')!.hidden=unused; });
-    fill.disabled=line.locked||zones; fill.closest('label')!.hidden=zones; fillText.hidden=zones;
+    keys.forEach((k,i)=>{ const unused = (zones && ['extendLeft','extendRight','showPrices','percent'].includes(k)) || (fan && k === 'extendLeft') || (radial && ['extendLeft','extendRight','showPrices'].includes(k)) || (line.type==='fib-circles'&&k==='reverse'); toggles[i].disabled=line.locked||unused; toggles[i].closest('label')!.hidden=unused; });
+    fill.disabled=line.locked||zones||radial; fill.closest('label')!.hidden=zones||radial; fillText.hidden=zones||radial;
     rows.forEach(r=>{ r.visible.disabled=r.own.disabled=r.opacity.disabled=line.locked; r.color.disabled=line.locked||!r.own.checked; });
   };
 }
