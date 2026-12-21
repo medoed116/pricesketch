@@ -80,6 +80,24 @@ const origin=process.env.MENU_URL||'http://127.0.0.1:4220/pricesketch/';
    await page.locator('#timeframes [data-frame=M]').scrollIntoViewIfNeeded();
    await page.locator('#timeframe-picker .debug-close').click();
   }
+  // Геометрия нижней панели в обычной вкладке и при эмуляции класса iOS PWA.
+  for(const viewport of [{width:320,height:640},{width:414,height:896},{width:896,height:414}]){
+   await page.setViewportSize(viewport);
+   const measure=()=>page.evaluate(()=>{
+    const panel=document.querySelector('.chart-bottom'),root=document.documentElement;
+    const buttons=['#ticker-button','#timeframe-button'].map(s=>document.querySelector(s).getBoundingClientRect());
+    return {padding:parseFloat(getComputedStyle(panel).paddingBottom),bottom:buttons.map(b=>innerHeight-b.bottom),
+     heights:buttons.map(b=>b.height),normal:getComputedStyle(document.querySelector('.toolbar-market')).position!=='fixed',
+     hit:buttons.every((b,i)=>document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest(i?'#timeframe-button':'#ticker-button'))};
+   });
+   const standard=await measure();assert(standard.normal);assert.equal(standard.padding,0);
+   await page.evaluate(()=>{document.documentElement.classList.add('ios-standalone');document.documentElement.style.setProperty('--standalone-height',innerHeight+'px');});
+   try{
+    const pwa=await measure();assert(pwa.normal&&pwa.hit,JSON.stringify(pwa));assert(pwa.padding>=44);
+    assert(pwa.bottom.every(d=>d>=44),JSON.stringify(pwa));
+    assert.deepEqual(pwa.heights,standard.heights);
+   }finally{await page.evaluate(()=>{document.documentElement.classList.remove('ios-standalone');document.documentElement.style.removeProperty('--standalone-height');});}
+  }
   // Колесо: логическая координата, точный сосед, отсутствие выбора во время удержания.
   await page.setViewportSize({width:390,height:844});
   const cdp=await context.newCDPSession(page);
