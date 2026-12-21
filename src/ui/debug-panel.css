@@ -90,3 +90,8 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+.wheel-trace { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.wheel-trace summary { min-height: 36px; cursor: pointer; }
+.wheel-trace button { min-height: 44px; margin-block: 4px; }
+.wheel-trace textarea { display: block; width: 100%; box-sizing: border-box; max-height: 35dvh; resize: none; font: 12px monospace; color: inherit; background: #202024; }
