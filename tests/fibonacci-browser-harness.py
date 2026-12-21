@@ -61,15 +61,23 @@ def chart_smoke(browser):
                 data["candles"] = candles[-1:]
             route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
 
+        page.route("**/data/market/manifest.json", lambda route: route.fulfill(
+            status=200, content_type="application/json", body=json.dumps({"dataVersion": market["dataVersion"]})))
         page.route("**/data/market/*/*/0.json", feed)
         page.route("**/data/market/*/*/tail.json", feed)
 
         def ready():
             page.wait_for_function("document.querySelector('#current-ticker')?.textContent === 'GLDRUBF'")
-            page.wait_for_function("""() => {
-              const p=document.querySelector('#market-price')?.textContent?.trim();
-              return !!p&&p!=='—';
-            }""")
+            try:
+                page.wait_for_function("""() => {
+                  const p=document.querySelector('#market-price')?.textContent?.trim();
+                  return !!p&&p!=='—';
+                }""")
+            except Exception:
+                print("market readiness:", page.evaluate("""() => Object.fromEntries(
+                  ['current-ticker','current-timeframe','market-price','market-status'].map(
+                    id=>[id,document.getElementById(id)?.textContent]))"""), flush=True)
+                raise
             expect(page.locator("#drawing-toggle")).to_be_enabled(timeout=15000)
 
         def wait_document(expression, arg=None):
