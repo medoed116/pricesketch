@@ -99,9 +99,10 @@ buildTime.textContent = new Intl.DateTimeFormat('ru-RU', {
 }).format(new Date(__BUILD_TIME__)) + ' МСК';
 
 void import('./chart/candlesticks').then(({ mountChart }) => {
-  installMarketScreen(mountChart(document.querySelector<HTMLElement>('#chart')!));
+  const chart = mountChart(document.querySelector<HTMLElement>('#chart')!);
+  installMarketScreen(chart);
   installIndicatorMenu();
-  void import('./ui/chart-workspace').then(({ installChartWorkspace }) => installChartWorkspace());
+  void import('./ui/chart-workspace').then(({ installChartWorkspace }) => installChartWorkspace(chart));
 });
 
 import './ui/theme.css';

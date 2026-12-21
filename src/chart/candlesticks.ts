@@ -151,6 +151,8 @@ export function mountChart(container: HTMLElement) {
     },
     harmonic: harmonicOverlay(chart,candles),
     setCountdown,
+    endPrimaryDrawing: drawings.endPrimaryDrawing,
+    createAuxiliaryDrawing: drawings.createAuxiliaryDrawing,
     alertSnapshot: drawings.alertSnapshot,
     checkAlerts: drawings.checkAlerts,
     setTapeMarket: types.setMarket,

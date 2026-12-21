@@ -113,3 +113,6 @@
 #workspace-active-notice { margin: 0; padding: 3px 6px; background: #29292c; color: var(--muted); font-size: 11px; }
 .board[data-workspace-active="b"] :is(#drawing-hud,.hunter-card),
 .board[data-workspace-active="c"] :is(#drawing-hud,.hunter-card) { display: none !important; }
+
+/* While placing an anchor, one pointer belongs to the drawing editor. */
+.workspace-pane-chart.workspace-drawing-placement { touch-action: none; }
