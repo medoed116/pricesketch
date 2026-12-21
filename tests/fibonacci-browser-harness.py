@@ -90,7 +90,31 @@ def chart_smoke(browser):
         page.locator("#about-toggle").click()
         about = page.locator("#about-dialog")
         expect(about).to_be_visible()
-        disclosure = about.locator("details.about-information-collapsible")
+        # Rare actions are grouped, collapsed initially, and individually reachable.
+        service = about.locator("#about-service-tools")
+        service_summary = service.locator("summary")
+        expect(service_summary).to_have_text("Служебные инструменты")
+        buttons = ("clear-candle-cache", "backup-export", "backup-import",
+                   "moex-check-button", "debug-toggle")
+        for button in buttons:
+            expect(service.locator("#" + button)).not_to_be_visible()
+        service_summary.click()
+        for button in buttons:
+            control = service.locator("#" + button)
+            expect(control).to_be_visible()
+            rect = control.bounding_box()
+            assert rect and rect["height"] >= 43, button
+        assert service.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        service.locator("#debug-toggle").click()
+        debug = page.locator("#debug-panel")
+        expect(debug).to_be_visible()
+        debug.locator(".debug-close").click()
+        expect(debug).not_to_be_visible()
+        expect(about).to_be_visible()
+        service_summary.click()
+        for button in buttons:
+            expect(service.locator("#" + button)).not_to_be_visible()
+        disclosure = about.locator("#about-source-license")
         summary = disclosure.locator("summary")
         expect(summary).to_have_text("Источник данных и лицензия TradingView")
         expect(disclosure).not_to_have_attribute("open", "")
