@@ -349,6 +349,8 @@ def main() -> None:
             close_form = first_card.locator("form.position-close-form")
             close_form.locator("input").nth(0).fill("4")
             close_form.locator("input").nth(1).fill("1005")
+            execution_time = int(opened_record["openedAtTime"]) + 120
+            close_form.locator('input[type="datetime-local"]').fill(page.evaluate("t => new Date((t+3*3600)*1000).toISOString().slice(0,19)", execution_time))
             page.once("dialog", lambda d: d.accept())
             close_form.locator("button[type=submit]").click()
             page.wait_for_function("""(id) => {
@@ -364,6 +366,25 @@ def main() -> None:
             page.wait_for_function("""(id) => JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')||'{}').data
               .filter(x=>x.positionId===id).length===2""", arg=position_id, timeout=15_000)
             result["checks"]["open_10_close_4_plus_6"] = True
+
+            read_slice = """id => JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')).data.find(x=>x.positionId===id && x.closeLots===4)"""
+            before_time_edit = page.evaluate(read_slice, position_id)
+            assert before_time_edit["closedAtTime"] == execution_time
+            corrected_time = execution_time + 60
+            page.locator('[data-position-tab="journal"]').click()
+            time_card = page.locator("#trade-journal-list article").filter(has_text="закрыто 4 лот").first
+            time_card.get_by_role("button", name="Редактировать").click()
+            time_card.locator('input[type="datetime-local"]').fill(page.evaluate("t => new Date((t+3*3600)*1000).toISOString().slice(0,19)", corrected_time))
+            time_card.locator("form button[type=submit]").click()
+            page.wait_for_function("""([id,t]) => JSON.parse(localStorage.getItem('pricesketch.trade-journal.v1')).data.some(x=>x.positionId===id && x.closeLots===4 && x.closedAtTime===t)""", arg=[position_id,corrected_time])
+            after_time_edit = page.evaluate(read_slice, position_id)
+            assert {k:v for k,v in before_time_edit.items() if k not in ("closedAtTime","drawingSyncStatus")} == {k:v for k,v in after_time_edit.items() if k not in ("closedAtTime","drawingSyncStatus")}
+            page.wait_for_function("""async ([id,t]) => {
+              const req=indexedDB.open('replicatw.drawings',1);
+              const doc=await new Promise(resolve=>{req.onsuccess=()=>{const g=req.result.transaction('by-ticker').objectStore('by-ticker').get('GLDRUBF');g.onsuccess=()=>resolve(g.result)}});
+              return doc?.lines?.some(x=>x.positionLink?.positionId===id && x.positionLink.role==='closed_slice' && x.positionLink.lots===4 && x.points[1].time===t && x.locked);
+            }""", arg=[position_id,corrected_time], timeout=15000)
+            result["checks"]["historical_close_time_edit_preserves_finance_and_moves_locked_line"] = True
 
             page.locator('[data-position-tab="journal"]').click()
             first_slice = page.locator("#trade-journal-list article").filter(has_text="закрыто 4 лот").first

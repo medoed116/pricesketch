@@ -4,7 +4,7 @@ import {
   type StorageLike,
 } from '../src/storage/position-portfolio';
 import { applyPartialClose, openPositionRecord } from '../src/position-engine/index';
-import { reconcilePositionJournal } from '../src/storage/position-transactions';
+import { reconcilePositionJournal, retimeJournalEntry, validateCloseTimestamp } from '../src/storage/position-transactions';
 
 class MemoryStorage implements StorageLike {
   values = new Map<string, string>();
@@ -121,5 +121,29 @@ describe('position portfolio storage', () => {
     expect(loadPositionPortfolio(target).settings.initialDeposit).toBe(12345);
     target.failAt = positionStorageKeys.positions;
     expect(restorePositionBackup({ ...backup, [positionStorageKeys.settings]: null }, target)).toBe(false);
+  });
+});
+
+
+describe('Фактическое время закрытия', () => {
+  test('историческое закрытие и правка даты сохраняют финансовый результат и backup', () => {
+    const spec = { ticker: 'TEST', kind: 'stock' as const, lotSize: 1, tickSize: 0.01, tickValue: 0.01, fee: { brokerPct: 0.1, exchangeRubPerUnit: 2 } };
+    const opened = openPositionRecord({ id: 'time-p', ticker: 'TEST', direction: 'long', lots: 10, entryPrice: 100, entryFee: 21, brokerEntryFee: 1, exchangeEntryFee: 20, openedAtTime: 1000, spec });
+    const closed = applyPartialClose(opened, 4, 110, spec, validateCloseTimestamp(2000, opened.openedAtTime, 4000), 'time-s');
+    const updated = retimeJournalEntry(closed.closedSlice, 1500, opened.openedAtTime, 4000);
+    expect(updated).toEqual({ ...closed.closedSlice, closedAtTime: 1500 });
+    expect(closed.closedSlice.closedAtTime).toBe(2000);
+    expect(validatePositionPortfolioIntegrity([closed.position], [updated])).toBe(true);
+    const source = new MemoryStorage(), target = new MemoryStorage();
+    expect(savePositionPortfolio({ ...loadPositionPortfolio(source), positions: [closed.position], journal: [updated] }, source)).toBe(true);
+    expect(restorePositionBackup(exportPositionBackup(source), target)).toBe(true);
+    expect(loadPositionPortfolio(target).journal).toEqual([updated]);
+    expect(loadPositionPortfolio(target).positions).toEqual([closed.position]);
+  });
+  test('отклоняет будущую, нечисловую и предшествующую входу дату', () => {
+    for (const value of [NaN, Infinity, 0, -1, 999, 4001]) expect(() => validateCloseTimestamp(value, 1000, 4000)).toThrow();
+    expect(validateCloseTimestamp(1000, 1000, 4000)).toBe(1000);
+    expect(validateCloseTimestamp(4000, 1000, 4000)).toBe(4000);
+    expect(validateCloseTimestamp(500, 0, 4000)).toBe(500);
   });
 });
