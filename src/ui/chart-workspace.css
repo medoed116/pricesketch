@@ -116,3 +116,10 @@
 
 /* While placing an anchor, one pointer belongs to the drawing editor. */
 .workspace-pane-chart.workspace-drawing-placement { touch-action: none; }
+
+#workspace-notice-row:not([hidden]) { display:flex; align-items:center; min-width:0; background:#29292c; min-height:25px; }
+#workspace-notice-row[hidden], #workspace-edit-strip[hidden] { display:none!important; }
+#workspace-active-notice { flex:1 1 0; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#workspace-edit-strip { flex:none; display:flex; align-items:center; gap:3px; padding:0 3px; }
+#workspace-edit-strip button { min-height:25px; padding:2px 5px; font-size:11px; color:inherit; background:#353539; border:1px solid #555; border-radius:4px; }
+#workspace-edit-strip button:disabled { opacity:.45; }

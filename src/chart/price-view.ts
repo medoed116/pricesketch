@@ -1,7 +1,8 @@
 import { BarSeries, CandlestickSeries, LineSeries } from 'lightweight-charts';
 import type { IChartApi, UTCTimestamp } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
-import type { DrawingPoint } from '../drawings/model';
+import type { Drawing, DrawingPoint } from '../drawings/model';
+import type { DrawingTarget } from '../drawings/shapes';
 import type { Instrument, Timeframe } from '../data/instruments';
 import type { ChartMode } from './workspace-model';
 import { displayFormatters, displayTimezone, onDisplayTimezoneChange } from './display-time';
@@ -84,7 +85,9 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   let nearStart: (() => void) | undefined;
   let drawingPoint: ((point: DrawingPoint) => void) | undefined;
   let placement = false;
-  let gesture: { id: number; x: number; y: number; moved: boolean } | undefined;
+  let editSelection: ((line?: Drawing) => void) | undefined;
+  let editMove: ((expected: Drawing, moved: Drawing) => void) | undefined;
+  let gesture: { id: number; x: number; y: number; moved: boolean; target?: DrawingTarget } | undefined;
   const inputLifetime = new AbortController();
   const inputOptions = { capture: true, signal: inputLifetime.signal };
   function pixel(event: PointerEvent) {
@@ -94,6 +97,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   function clearGesture() {
     const previous = gesture;
     gesture = undefined;
+    if (previous?.target) drawings.preview();
     if (previous && container.hasPointerCapture(previous.id)) container.releasePointerCapture(previous.id);
   }
   function setDrawingPlacement(enabled: boolean) {
@@ -111,22 +115,36 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     if (event.button !== 0) return;
     const start = pixel(event), size = chart.paneSize();
     if (start.x < 0 || start.y < 0 || start.x >= size.width || start.y >= size.height) return;
-    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    const target = editSelection ? drawings.pick(start) : undefined;
+    if (editSelection) {
+      drawings.select(target?.shape.drawing.id);
+      editSelection(target?.shape.drawing);
+    }
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, target };
     container.setPointerCapture(event.pointerId);
     event.preventDefault();
     event.stopPropagation();
   }, inputOptions);
   container.addEventListener('pointermove', event => {
     if (!gesture || gesture.id !== event.pointerId) return;
-    if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) >= 4) gesture.moved = true;
+    const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+    if (Math.hypot(dx, dy) >= 4) gesture.moved = true;
+    if (gesture.moved && gesture.target) drawings.preview(drawings.move(gesture.target, dx, dy));
     event.stopPropagation();
   }, inputOptions);
   container.addEventListener('pointerup', event => {
     if (!gesture || gesture.id !== event.pointerId) return;
-    const tap = !gesture.moved && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 4;
+    const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+    const tap = !gesture.moved && Math.hypot(dx, dy) < 4;
+    const target = gesture.target;
+    const moved = !tap && target ? drawings.move(target, dx, dy) : undefined;
     clearGesture();
     event.preventDefault();
     event.stopPropagation();
+    if (editSelection) {
+      if (target && moved) editMove?.(target.shape.drawing, moved);
+      return;
+    }
     if (!tap || !placement) return;
     const point = drawings.pointAt(pixel(event));
     if (point) drawingPoint?.(point);
@@ -170,6 +188,8 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   function setSnapshot(next: PriceSnapshot): boolean {
     if (disposed) return false;
     const sameMarket = snapshot?.ticker === next.ticker && snapshot.timeframe === next.timeframe;
+    // Do not translate a gesture through a changing candle/price projection.
+    clearGesture();
     const oldRange = sameMarket && snapshot?.candles.length && next.candles.length ? scale.getVisibleLogicalRange() : null;
     // Anchor the logical range to a shared candle, including when older
     // pages prepend bars. Follow a new tail only if the user was at the end.
@@ -212,6 +232,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   function setMode(next: BasicChartMode): boolean {
     if (disposed || !isBasicMode(next)) return false;
     if (mode === next) return true;
+    clearGesture();
     const range = scale.getVisibleLogicalRange();
     const replacement = addRenderer(chart, next);
     try {
@@ -241,6 +262,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     inputLifetime.abort();
     container.classList.remove('workspace-drawing-placement');
     drawingPoint = undefined;
+    editSelection = undefined; editMove = undefined;
     nearStart = undefined;
     priceControls.dispose();
     countdown.dispose();
@@ -254,6 +276,11 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     onNearStart(load: () => void) { nearStart = load; },
     onDrawingPoint(listener?: (point: DrawingPoint) => void) { drawingPoint = listener; },
     setDrawingPlacement,
+    setDrawingEditing(select?: (line?: Drawing) => void, move?: (expected: Drawing, moved: Drawing) => void) {
+      clearGesture();
+      editSelection = select; editMove = move;
+      drawings.select(); drawings.preview();
+    },
     setDrawingAnchors(anchors: readonly DrawingPoint[]) { drawings.setAnchors(anchors); },
     /** Read-only diagnostic state; does not expose chart or series mutation. */
     state: () => {

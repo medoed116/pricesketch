@@ -1,6 +1,6 @@
 import { defaultCoordinates } from './coordinates';
-import { appendAuxiliaryDrawing } from './auxiliary-commands';
-import type { AuxiliaryDrawingCommand } from './auxiliary-commands';
+import { appendAuxiliaryDrawing, applyAuxiliaryEdit } from './auxiliary-commands';
+import type { AuxiliaryDrawingCommand, AuxiliaryEditCommand } from './auxiliary-commands';
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
 import { instruments } from '../data/instruments';
@@ -497,6 +497,12 @@ export function mountDrawingEngine(
       const state = workspaces.get(ticker);
       if (!state?.ready) return Promise.resolve(false);
       const next = appendAuxiliaryDrawing(state.document, command);
+      return next ? save(next, state) : Promise.resolve(false);
+    },
+    editAuxiliaryDrawing(ticker: Ticker, command: AuxiliaryEditCommand): Promise<boolean> {
+      const state = workspaces.get(ticker);
+      if (!state?.ready) return Promise.resolve(false);
+      const next = applyAuxiliaryEdit(state.document, command);
       return next ? save(next, state) : Promise.resolve(false);
     },
     setMarket(data: readonly MoexCandle[], frame?: Timeframe, ticker?: Ticker): void {

@@ -1,5 +1,5 @@
-import { createDrawing, editDocument } from './model';
-import type { DrawingDocument, DrawingPoint } from './model';
+import { createDrawing, editDocument, stepHistory } from './model';
+import type { Drawing, DrawingDocument, DrawingPoint } from './model';
 import { validAnchors } from './placement';
 
 export const auxiliaryTools = {
@@ -21,4 +21,34 @@ export function appendAuxiliaryDrawing(document: DrawingDocument, command: Auxil
       !validAnchors(tool, points)) return undefined;
   const line = createDrawing(tool, points.map(point => ({ ...point })));
   return editDocument(document, [...document.lines, line]);
+}
+
+export type AuxiliaryEditCommand =
+  | { readonly kind: 'move'; readonly expected: Drawing; readonly points: readonly DrawingPoint[] }
+  | { readonly kind: 'delete'; readonly expected: Drawing }
+  | { readonly kind: 'undo' | 'redo' };
+
+export function canEditAuxiliaryDrawing(line: Drawing): boolean {
+  return Object.hasOwn(auxiliaryTools, line.type) && !line.locked && !line.alert;
+}
+
+const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Work against the current owner document. Reject stale edits, locked or
+ * alert-bearing drawings, and history steps affecting any protected objects. */
+export function applyAuxiliaryEdit(document: DrawingDocument, command: AuxiliaryEditCommand): DrawingDocument | undefined {
+  if (command.kind === 'undo' || command.kind === 'redo') {
+    const next = stepHistory(document, command.kind);
+    if (next === document) return undefined;
+    const protectedLines = (lines: readonly Drawing[]) => lines.filter(line => !canEditAuxiliaryDrawing(line));
+    return equal(protectedLines(document.lines), protectedLines(next.lines)) ? next : undefined;
+  }
+  if (!('expected' in command)) return undefined;
+  const current = document.lines.find(line => line.id === command.expected.id);
+  if (!current || !canEditAuxiliaryDrawing(current) || !equal(current, command.expected)) return undefined;
+  if (command.kind === 'delete') return editDocument(document, document.lines.filter(line => line !== current));
+  const points = command.points;
+  if (points.length !== current.points.length || !points.every(p => Number.isFinite(p.time) && Number.isFinite(p.price)) ||
+      !validAnchors(current.type, points) || equal(current.points, points)) return undefined;
+  return editDocument(document, document.lines.map(line => line === current ? { ...line, points: points.map(p => ({...p})) } : line));
 }
