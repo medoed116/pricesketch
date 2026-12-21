@@ -59,14 +59,15 @@ test('every sampled market point survives independent time and price zoom, pan a
   }
  }
 });
-test('market samples are separately projected through a nonlinear time and price mapping',()=>{
+test('compressed time gaps do not distort the anchor-based radial contour; price projection is retained',()=>{
  const d={...createDrawing('fib-circles',[a,b]),levels:[1],fibonacci:opt};
  const project=(p:typeof a)=>({x:p.time<120?p.time:p.time*2-120,y:500-2*Math.sqrt(p.price)});
  const overlay=projectShape(d,{...t,point:project,size:{width:800,height:800}})!.overlay!;
  expect(overlay.strokes[0][0]).toEqual(project(b));
  for(let i=0;i<256;i++) {
   const expected=project(radialMarketPoint(a,b,1,2*Math.PI*i/256));
-  expect(overlay.strokes[0][i].x).toBeCloseTo(expected.x,8);
+  const phase=2*Math.PI*i/256;
+  expect(overlay.strokes[0][i].x).toBeCloseTo(project(a).x+(project(b).x-project(a).x)*(Math.cos(phase)-Math.sin(phase)),8);
   expect(overlay.strokes[0][i].y).toBeCloseTo(expected.y,8);
  }
 });
@@ -102,4 +103,13 @@ test('circle and arc preserve disjoint runs and level styles',()=>{
    expect(result.strokeStyles?.[i]).toEqual({color:'#123456',opacity:0.4});
   }
  }
+});
+
+test('large radial contours increase sampling density within a bounded budget',()=>{
+ const d={...createDrawing('fib-circles',[a,b]),levels:[1],fibonacci:opt};
+ const large={...t,size:{width:200000,height:200000},point:(p:typeof a)=>({x:p.time*1000,y:200000-p.price*1000})};
+ const stroke=projectShape(d,large)!.overlay!.strokes[0];
+ expect(stroke.length).toBeGreaterThan(257);
+ expect(stroke.length).toBeLessThanOrEqual(2049);
+ expect(stroke[0]).toEqual(stroke.at(-1));
 });

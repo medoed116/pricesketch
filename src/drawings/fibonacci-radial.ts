@@ -28,14 +28,23 @@ export function radialFibonacciOverlay(drawing: Drawing, points: readonly Pixel[
   if (options.showTrend) overlay.strokes.push([a,b]);
   const format=new Intl.NumberFormat('ru-RU',{maximumSignificantDigits:8});
   const {width,height}=transform.size;
-  // Fixed market-space sample phases: no zoom-dependent changes in contour
-  // definition. Project each point, including through nonuniform time axes.
-  const n=arc?128:256, sweep=arc?Math.PI:2*Math.PI;
+  // Anchor the horizontal radius to the two projected handles. Mapping each
+  // intermediate UTC time through compressed trading gaps distorts the curve.
+  // Keep the price projection (including nonlinear scales) and invalid runs.
+  const centerPixel=arc?b:a, referencePixel=arc?a:b;
+  const sweep=arc?Math.PI:2*Math.PI;
   const start=arc?phase-Math.PI/2:phase;
   for(const ratio of [...new Set(fibonacciLevels(drawing))].sort((a,b)=>a-b)) {
     if (!Number.isFinite(ratio)||ratio<=0||ratio>1000) continue;
     const style=styles.get(ratio); if (style&&!style.visible) continue;
-    const at=(theta:number)=>transform.point(radialMarketPoint(center,reference,ratio,theta));
+    const radius=Math.SQRT2*ratio*Math.max(Math.abs(b.x-a.x),Math.abs(b.y-a.y));
+    const n=Math.min(2048,Math.max(arc?128:256,Math.ceil(sweep*Math.sqrt(radius/2)/4)*4));
+    const at=(theta:number): Pixel|undefined=>{
+      const market=radialMarketPoint(center,reference,ratio,theta);
+      const projected=transform.point(market);
+      if (!projected) return;
+      return {x:centerPixel.x+ratio*(referencePixel.x-centerPixel.x)*(Math.cos(theta)-Math.sin(theta)),y:projected.y};
+    };
     const valid=(p:Pixel|undefined): p is Pixel=>!!p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
     // Retain each continuous projectable run; never bridge an invalid sample.
     const runs:Pixel[][]=[];
