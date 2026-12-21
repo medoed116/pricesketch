@@ -192,3 +192,10 @@ html.ios-standalone { overflow: hidden; background: #29292c; }
 }
 #about-dialog .market-collection-actions #market-collect { flex: 1 1 auto; }
 #about-dialog .market-collection-actions [hidden] { display: none; }
+
+/* ВРЕМЕННЫЙ ЭКСПЕРИМЕНТ: проверить жест вдали от нижней системной зоны iOS.
+   Перемещаем существующие кнопки, не меняя их размеры, DOM и обработчики. */
+.chart-toolbar > .toolbar-market {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  z-index: 9999;
+}
