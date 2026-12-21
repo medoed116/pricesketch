@@ -78,7 +78,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
 
   function setSnapshot(next: PriceSnapshot): boolean {
     if (disposed) return false;
-    const sameMarket = snapshot?.ticker === next.ticker && snapshot.timeframe === next.timeframe && snapshot.dataVersion === next.dataVersion;
+    const sameMarket = snapshot?.ticker === next.ticker && snapshot.timeframe === next.timeframe;
     const range = sameMarket && snapshot?.candles.length && next.candles.length && snapshot.candles[0].time === next.candles[0].time
       ? scale.getVisibleLogicalRange() : null;
     const copy = { ...next, candles: next.candles.map(c => ({ ...c })) };
@@ -129,12 +129,16 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   return {
     setSnapshot, setMode, dispose,
     /** Read-only diagnostic state; does not expose chart or series mutation. */
-    state: () => disposed ? undefined : {
-      mode, ticker: snapshot?.ticker, timeframe: snapshot?.timeframe, dataVersion: snapshot?.dataVersion,
-      renderedBars: renderer.count(), range: scale.getVisibleLogicalRange(),
-      timeVisible: scale.options().timeVisible,
-      verticalTouchDrag: chart.options().handleScroll.vertTouchDrag,
-      priceAutoScale: chart.priceScale('right').options().autoScale,
+    state: () => {
+      if (disposed) return undefined;
+      const scroll = chart.options().handleScroll;
+      return {
+        mode, ticker: snapshot?.ticker, timeframe: snapshot?.timeframe, dataVersion: snapshot?.dataVersion,
+        renderedBars: renderer.count(), range: scale.getVisibleLogicalRange(),
+        timeVisible: scale.options().timeVisible,
+        verticalTouchDrag: typeof scroll === 'boolean' ? scroll : scroll.vertTouchDrag,
+        priceAutoScale: chart.priceScale('right').options().autoScale,
+      };
     },
   };
 }

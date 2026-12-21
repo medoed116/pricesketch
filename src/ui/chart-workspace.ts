@@ -1,4 +1,4 @@
-import { createWorkspace, setLayout, updatePane, visiblePaneIds, layouts } from '../chart/workspace-model';
+import { createWorkspace, setLayout, activatePane, updatePane, visiblePaneIds, layouts } from '../chart/workspace-model';
 import type { PaneId, PaneSettings, WorkspaceLayout } from '../chart/workspace-model';
 import { mountPriceView } from '../chart/price-view';
 import type { BasicChartMode } from '../chart/price-view';
@@ -37,27 +37,51 @@ export function installChartWorkspace(): void {
   const host = $('chart-workspace');
   const primaryArea = $('chart-area');
   const primaryToolbar = $('workspace-primary-controls');
-  const primaryTicker = $('ticker-button');
-  const primaryFrame = $('timeframe-button');
   const primaryHead = document.createElement('div');
   primaryHead.id = 'workspace-primary-head';
   primaryHead.className = 'workspace-pane-head';
   primaryHead.hidden = true;
-  primaryHead.setAttribute('role', 'group');
-  primaryHead.setAttribute('aria-label', 'Основной график A');
-  const primaryLabel = document.createElement('span');
-  primaryLabel.textContent = 'A';
-  primaryLabel.className = 'workspace-primary-label';
+  const primaryLabel = document.createElement('button');
+  primaryLabel.type = 'button';
+  primaryLabel.className = 'workspace-pane-settings';
   primaryHead.append(primaryLabel);
   primaryArea.prepend(primaryHead);
-  function placePrimaryControls(split: boolean) {
-    if (split) {
-      if (primaryTicker.parentElement !== primaryHead) primaryHead.append(primaryTicker, primaryFrame);
-    } else if (primaryTicker.parentElement !== primaryToolbar) {
-      primaryToolbar.prepend(primaryTicker, primaryFrame);
-    }
-    primaryHead.hidden = !split;
+  const toolbar = document.querySelector<HTMLElement>('.chart-toolbar')!;
+  const board = document.querySelector<HTMLElement>('.board')!;
+  const primaryType = $<HTMLButtonElement>('chart-type-button');
+  const primaryOnly = ['drawing-toggle', 'indicators-toggle', 'alerts-toggle'].map(id => $(id));
+  const auxToolbar = document.createElement('div');
+  auxToolbar.id = 'workspace-aux-controls';
+  auxToolbar.className = 'toolbar-market';
+  auxToolbar.hidden = true;
+  const auxTicker = document.createElement('button');
+  auxTicker.type = 'button'; auxTicker.id = 'workspace-active-ticker';
+  auxTicker.setAttribute('aria-label', 'Инструмент активного графика');
+  const auxFrame = document.createElement('button');
+  auxFrame.type = 'button'; auxFrame.id = 'workspace-active-timeframe';
+  auxFrame.setAttribute('aria-label', 'Таймфрейм активного графика');
+  auxToolbar.append(auxTicker, auxFrame);
+  primaryToolbar.before(auxToolbar);
+  const auxType = document.createElement('button');
+  auxType.type = 'button'; auxType.id = 'workspace-active-type';
+  auxType.setAttribute('aria-label', 'Тип активного графика');
+  auxType.innerHTML = primaryType.innerHTML;
+  auxType.hidden = true;
+  primaryType.before(auxType);
+  const notice = document.createElement('p');
+  notice.id = 'workspace-active-notice'; notice.hidden = true;
+  notice.setAttribute('role', 'status');
+  toolbar.before(notice);
+  const currentTicker = $('current-ticker');
+  const currentFrame = $('current-timeframe');
+  function syncPrimaryLabel() {
+    primaryLabel.textContent = 'A · ' + currentTicker.textContent + ' · ' + currentFrame.textContent;
+    primaryLabel.setAttribute('aria-label', 'Выбрать основной график ' + primaryLabel.textContent);
   }
+  const primaryObserver = new MutationObserver(syncPrimaryLabel);
+  primaryObserver.observe(currentTicker, { childList: true, characterData: true, subtree: true });
+  primaryObserver.observe(currentFrame, { childList: true, characterData: true, subtree: true });
+  syncPrimaryLabel();
   const open = $<HTMLButtonElement>('workspace-layout-button');
   const layoutDialog = $<HTMLDialogElement>('workspace-layout-dialog');
   const options = $('workspace-layout-options');
@@ -75,15 +99,72 @@ export function installChartWorkspace(): void {
   const source = createPaneMarketSource();
   const mounted = new Map<AuxiliaryId, ReturnType<typeof mountAuxiliary>>();
 
-  function edit(id: AuxiliaryId) {
+  function syncActive() {
+    const active = workspace.active;
+    const auxiliary = active !== 'a';
+    host.dataset.active = active;
+    board.dataset.workspaceActive = active;
+    primaryHead.hidden = workspace.layout === 'single';
+    primaryArea.dataset.active = String(active === 'a');
+    primaryLabel.setAttribute('aria-pressed', String(active === 'a'));
+    for (const id of auxiliaryIds) mounted.get(id)?.setActive(id === active);
+    primaryToolbar.hidden = auxiliary;
+    primaryType.hidden = auxiliary;
+    for (const button of primaryOnly) button.hidden = auxiliary;
+    auxToolbar.hidden = !auxiliary;
+    auxType.hidden = !auxiliary;
+    notice.hidden = !auxiliary;
+    if (auxiliary) {
+      const settings = workspace.panes[active];
+      auxTicker.textContent = active.toUpperCase() + ' · ' + settings.ticker;
+      auxFrame.textContent = settings.timeframe;
+      auxType.title = 'Тип графика ' + active.toUpperCase() + ' · ' + modeLabels[basicMode(settings.mode)];
+      notice.textContent = 'График ' + active.toUpperCase() + ' · рисунки и индикаторы пока на A';
+    }
+  }
+  function chooseActive(id: PaneId) {
+    if (id !== 'a' && !mounted.has(id)) return;
+    const next = activatePane(workspace, id);
+    if (next === workspace) return;
+    workspace = next;
+    syncActive();
+  }
+  primaryLabel.onclick = () => chooseActive('a');
+  // Activate after the gesture, not before the canvas handles its movement.
+  function activateFromTarget(event: Event) {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const pane = target.closest<HTMLElement>('.workspace-pane[data-pane]');
+    if (pane && (pane.dataset.pane === 'b' || pane.dataset.pane === 'c')) chooseActive(pane.dataset.pane);
+    else if (primaryArea.contains(target)) chooseActive('a');
+  }
+  host.addEventListener('pointerup', activateFromTarget, true);
+  host.addEventListener('click', activateFromTarget, true);
+  function editActive(field: HTMLSelectElement) {
+    const id = workspace.active;
+    if (id !== 'a') edit(id, field);
+  }
+  auxTicker.onclick = () => editActive(ticker);
+  auxFrame.onclick = () => editActive(timeframe);
+  auxType.onclick = () => editActive(mode);
+  toolbar.addEventListener('click', event => {
+    if (workspace.active === 'a' || !(event.target instanceof Element)) return;
+    if (event.target.closest('#workspace-primary-controls, #chart-type-button, #drawing-toggle, #indicators-toggle, #alerts-toggle')) {
+      event.preventDefault(); event.stopImmediatePropagation();
+    }
+  }, true);
+
+  function edit(id: AuxiliaryId, field?: HTMLSelectElement) {
     if (!mounted.has(id)) return;
+    chooseActive(id);
     editing = id;
     const settings = workspace.panes[id];
     $('workspace-pane-title').textContent = 'График ' + id.toUpperCase();
     ticker.value = settings.ticker; timeframe.value = settings.timeframe; mode.value = basicMode(settings.mode);
     paneDialog.showModal();
+    field?.focus();
   }
-  paneDialog.addEventListener('close', () => { editing = undefined; });
+  paneDialog.addEventListener('close', () => { if (!paneDialog.open) editing = undefined; });
   form.addEventListener('submit', event => {
     event.preventDefault();
     const id = editing;
@@ -92,6 +173,7 @@ export function installChartWorkspace(): void {
       timeframe: timeframe.value as PaneSettings['timeframe'], mode: mode.value as BasicChartMode });
     workspace = next;
     mounted.get(id)!.apply(workspace.panes[id]);
+    syncActive();
     paneDialog.close();
   });
 
@@ -155,6 +237,10 @@ export function installChartWorkspace(): void {
     apply(initial);
     return {
       apply, refresh: () => market.refresh(),
+      setActive(active: boolean) {
+        pane.dataset.active = String(active);
+        settingsButton.setAttribute('aria-pressed', String(active));
+      },
       dispose() { unsubscribe(); market.dispose(); view.dispose(); pane.remove(); },
     };
   }
@@ -190,7 +276,7 @@ export function installChartWorkspace(): void {
         break;
       }
     }
-    placePrimaryControls(workspace.layout !== 'single');
+    syncActive();
     open.setAttribute('aria-pressed', String(workspace.layout !== 'single'));
     for (const button of options.querySelectorAll<HTMLButtonElement>('[data-layout]'))
       button.setAttribute('aria-pressed', String(button.dataset.layout === workspace.layout));
@@ -209,5 +295,6 @@ export function installChartWorkspace(): void {
     options.append(button);
   }
   open.onclick = () => layoutDialog.showModal();
+  syncActive();
   open.disabled = false;
 }
