@@ -1,14 +1,115 @@
 """Real DOM and IndexedDB checks in disposable browser contexts; no live account or market data."""
+import datetime
+import json
 import subprocess
 import time
 import urllib.request
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "http://127.0.0.1:4177/pricesketch/"
 URL = BASE + "tests/fibonacci-browser-harness.html"
+
+
+# The isolated editor test is supplemented by a real application scenario.
+TOOLS = ["fib-retracement", "fib-extension", "fib-channel", "fib-time-zones",
+         "fib-fan", "fib-trend-time", "fib-circles", "fib-arcs"]
+THREE = {"fib-extension", "fib-channel", "fib-trend-time"}
+READ = """async () => {
+  const db=await new Promise((resolve,reject)=>{
+    const r=indexedDB.open('replicatw.drawings',1);
+    r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });
+  try {
+    if(!db.objectStoreNames.contains('by-ticker')) return null;
+    return await new Promise((resolve,reject)=>{
+      const g=db.transaction('by-ticker','readonly').objectStore('by-ticker').get('GLDRUBF');
+      g.onsuccess=()=>resolve(g.result||null);g.onerror=()=>reject(g.error);
+    });
+  } finally {db.close();}
+}"""
+
+
+def chart_smoke(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844},
+                                  is_mobile=True, has_touch=True, service_workers="block")
+    try:
+        page = context.new_page()
+        page.on("pageerror", lambda error: print("chart pageerror:", error, flush=True))
+        context.add_init_script("""(() => {
+          if(sessionStorage.getItem('fib-chart-seeded')) return;
+          sessionStorage.setItem('fib-chart-seeded','1');
+          localStorage.setItem('replicatw.market.preferences',
+            JSON.stringify({ticker:'GLDRUBF',timeframe:'1h',favorites:['GLDRUBF']}));
+          localStorage.setItem('replicatw.drawings.magnet','off');
+        })()""")
+        now = int(time.time() // 3600 * 3600)
+        candles = [{"time": now - (119-i)*3600, "open": 1000+i*0.1,
+                    "high": 1001+i*0.1, "low": 999+i*0.1,
+                    "close": 1000+i*0.1, "volume": 100} for i in range(120)]
+        market = {"dataVersion": 5, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                  "pages": 1, "lastMinute": now, "candles": candles}
+
+        def feed(route):
+            frame = route.request.url.split("/data/market/")[1].split("/")[1]
+            data = dict(market)
+            if frame in {"5m", "15m", "30m"}:
+                data["minuteGridVersion"] = 2
+            if "/tail.json" in route.request.url:
+                data["candles"] = candles[-1:]
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
+
+        page.route("**/data/market/*/*/0.json", feed)
+        page.route("**/data/market/*/*/tail.json", feed)
+
+        def ready():
+            page.wait_for_function("document.querySelector('#current-ticker')?.textContent === 'GLDRUBF'")
+            page.wait_for_function("""() => {
+              const p=document.querySelector('#market-price')?.textContent?.trim();
+              return !!p&&p!=='—';
+            }""")
+            expect(page.locator("#drawing-toggle")).to_be_enabled(timeout=15000)
+
+        def wait_document(expression, arg=None):
+            page.wait_for_function("(async arg => {const doc=await ("+READ+")();return "+expression+";})",
+                                   arg=arg, timeout=15000)
+
+        page.goto(BASE, wait_until="domcontentloaded")
+        ready()
+        for i, tool in enumerate(TOOLS):
+            page.locator("#drawing-toggle").click()
+            page.locator("#drawing-groups").get_by_role("button", name="Ганн и Фибоначчи", exact=True).click()
+            cards = page.locator("#drawing-tool-list [data-tool]")
+            assert cards.evaluate_all("els=>els.map(el=>el.dataset.tool)") == TOOLS
+            page.locator(f'#drawing-tool-list [data-tool="{tool}"]').click()
+            box = page.locator("#chart").bounding_box()
+            assert box, "chart not visible"
+            for x,y in [(0.30,0.45),(0.58,0.35)] + ([(0.47,0.60)] if tool in THREE else []):
+                page.mouse.click(box["x"]+box["width"]*x, box["y"]+box["height"]*y)
+            wait_document("doc?.lines?.length===arg[0]&&doc.lines.at(-1)?.type===arg[1]", [i+1,tool])
+            record = page.evaluate(READ)["lines"][-1]
+            assert len(record["points"]) == (3 if tool in THREE else 2)
+        # Verify the normal chart settings dialog writes to the selected drawing.
+        page.locator("#drawing-menu").click()
+        expect(page.locator("#drawing-style")).to_be_visible()
+        page.locator("#drawing-levels").fill("0.5\\n1\\n1.618")
+        page.locator("#drawing-levels-save").click()
+        wait_document("JSON.stringify(doc?.lines?.at(-1)?.levels)===JSON.stringify([0.5,1,1.618])")
+        page.locator("#drawing-close").click()
+        snapshot = page.evaluate(READ)
+        page.locator("#drawing-undo").click()
+        wait_document("doc?.lines?.at(-1)?.levels===undefined")
+        page.locator("#drawing-redo").click()
+        wait_document("JSON.stringify(doc?.lines?.at(-1)?.levels)===JSON.stringify([0.5,1,1.618])")
+        page.reload(wait_until="domcontentloaded")
+        ready()
+        wait_document("doc?.lines?.length===8")
+        assert page.evaluate(READ) == snapshot, "drawing document changed on reload"
+        print("PASS application chart: eight catalog tools, anchor placement, levels, undo/redo, reload", flush=True)
+    finally:
+        context.close()
 
 
 def main():
@@ -40,6 +141,8 @@ def main():
                     result = page.locator("#harness-result").inner_text()
                     print(engine.name + ": " + result, flush=True)
                     assert page.locator("body").get_attribute("data-test") == "pass", result
+                    context.close()
+                    chart_smoke(browser)
                 finally:
                     browser.close()
     finally:
