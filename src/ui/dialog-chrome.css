@@ -27,6 +27,12 @@ dialog[open] > .debug-heading > :is(.sheet-edit, .alert-head-actions) {
   position: absolute; top: 50% !important; left: 5px !important; right: auto !important;
   transform: translateY(-50%);
 }
+/* Drawing picker only: edit next to close, with symmetric title clearance. */
+#drawing-picker[open] > .debug-heading { padding-inline: 82px !important; }
+#drawing-picker[open] > .debug-heading > #drawing-edit-mode {
+  left: auto !important;
+  right: calc(5px + var(--dialog-icon-size) + 4px) !important;
+}
 dialog#alerts-dialog[open] > .debug-heading { padding-left: 82px !important; }
 .alert-head-actions button svg { width: 18px; height: 18px; }
 dialog[open] > .debug-heading > .elder-head-actions {
