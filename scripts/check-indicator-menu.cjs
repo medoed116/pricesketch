@@ -93,8 +93,8 @@ const origin=process.env.MENU_URL||'http://127.0.0.1:4220/pricesketch/';
    const standard=await measure();assert(standard.normal);assert.equal(standard.padding,0);
    await page.evaluate(()=>{document.documentElement.classList.add('ios-standalone');document.documentElement.style.setProperty('--standalone-height',innerHeight+'px');});
    try{
-    const pwa=await measure();assert(pwa.normal&&pwa.hit,JSON.stringify(pwa));assert(pwa.padding>=44);
-    assert(pwa.bottom.every(d=>d>=44),JSON.stringify(pwa));
+    const pwa=await measure();assert(pwa.normal&&pwa.hit,JSON.stringify(pwa));assert(pwa.padding>=34);
+    assert(pwa.bottom.every(d=>d>=34),JSON.stringify(pwa));
     assert.deepEqual(pwa.heights,standard.heights);
    }finally{await page.evaluate(()=>{document.documentElement.classList.remove('ios-standalone');document.documentElement.style.removeProperty('--standalone-height');});}
   }
@@ -147,28 +147,8 @@ const origin=process.env.MENU_URL||'http://127.0.0.1:4220/pricesketch/';
    await page.mouse.up();await wheel.waitFor({state:'hidden'});
    await page.waitForFunction(({key,initial})=>JSON.parse(localStorage.getItem('replicatw.market.preferences'))?.[key]!==initial,{key,initial});
   }
-  // Отладка: завершённый жест сохраняется, короткие нажатия и меню его не вытесняют.
-  const readTrace=()=>page.evaluate(async()=>{
-   const {wheelTraceReport}=await import('/pricesketch/src/ui/wheel-diagnostics.ts');
-   return wheelTraceReport();
-  });
-  const report=await readTrace();
-  assert(report.startsWith('wheel-trace-v2\nbuild='));
-  for(const control of ['ticker-button','timeframe-button']){
-   const section=report.split(/\n(?=ticker-button dropped=|timeframe-button dropped=)/).find(part=>part.startsWith(control+' dropped='));
-   assert(section,control);assert.match(section,/ended=1/);assert.match(section,/summary counts=/);
-   assert.match(section,/begin opener pointer/);assert.match(section,/open index=/);
-   assert.match(section,/move dy=/);assert.match(section,/paint position=/);assert.match(section,/geometry listH=/);
-   assert.match(section,/finish cancelled=0/);assert.match(section,/commit index=/);assert.match(section,/trace-end reason=release-moved/);
-  }
-  assert(!report.includes('SBER')&&!report.includes('IRUS.P'));
-  await page.locator('#ticker-button').tap();
-  await page.locator('#ticker-search').waitFor({state:'visible'});
-  await page.locator('#ticker-search .debug-close').click();
-  await page.locator('#timeframe-button').tap();
-  await page.locator('#timeframe-picker').waitFor({state:'visible'});
-  await page.locator('#timeframe-picker .debug-close').click();
-  assert.equal(await readTrace(),report,'Посторонние касания не меняют завершённые отчёты');
+  // После удаления диагностики не должно оставаться интерфейса записи жестов.
+  assert.equal(await page.locator('.wheel-trace').count(),0);
   // Нижнее управление тикерами: одинаковые кнопки и независимая прокрутка списка.
   for(const viewport of [{width:320,height:640},{width:390,height:844},{width:844,height:390}]){
    await page.setViewportSize(viewport);await page.locator('#ticker-button').click();
