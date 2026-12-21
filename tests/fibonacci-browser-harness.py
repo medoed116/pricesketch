@@ -86,6 +86,31 @@ def chart_smoke(browser):
 
         page.goto(BASE, wait_until="domcontentloaded")
         ready()
+        # The existing About disclosure retains all three attribution/license links.
+        page.locator("#about-toggle").click()
+        about = page.locator("#about-dialog")
+        expect(about).to_be_visible()
+        disclosure = about.locator("details.about-information-collapsible")
+        summary = disclosure.locator("summary")
+        expect(summary).to_have_text("Источник данных и лицензия TradingView")
+        expect(disclosure).not_to_have_attribute("open", "")
+        expect(disclosure.get_by_text("TradingView Lightweight Charts™", exact=False)).not_to_be_visible()
+        summary.click()
+        expect(disclosure).to_have_attribute("open", "")
+        expect(disclosure.get_by_text("TradingView Lightweight Charts™", exact=False)).to_be_visible()
+        for label, href in (
+            ("www.tradingview.com", "https://www.tradingview.com/"),
+            ("Apache License 2.0", "./licenses/lightweight-charts-LICENSE.txt"),
+            ("NOTICE", "./licenses/lightweight-charts-NOTICE.txt"),
+        ):
+            link = disclosure.get_by_role("link", name=label, exact=True)
+            expect(link).to_be_visible()
+            expect(link).to_have_attribute("href", href)
+        summary.click()
+        expect(disclosure.get_by_text("TradingView Lightweight Charts™", exact=False)).not_to_be_visible()
+        about.locator(".debug-close").click()
+        expect(about).not_to_be_visible()
+        print("PASS About source and license disclosure", flush=True)
         # Both right-hand controls remain separately tappable and the title centered.
         for width in (320, 390, 430):
             page.set_viewport_size({"width": width, "height": 844})
