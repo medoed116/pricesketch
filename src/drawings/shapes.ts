@@ -123,6 +123,9 @@ export function projectShape(drawing: Drawing, transform: Transform): Shape | un
     case 'fib-retracement':
     case 'fib-extension':
     case 'channel':
+    case 'price-range':
+    case 'date-range':
+    case 'date-price-range':
     case 'ruler':
     case 'long-position':
     case 'short-position':

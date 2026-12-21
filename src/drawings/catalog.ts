@@ -11,7 +11,7 @@ const groups: Record<string, CatalogTool[]> = {
   'Линии тренда': ['trend-line', 'ray', 'info-line', 'extended-line', 'trend-angle', 'horizontal-line', 'horizontal-ray', 'vertical-line', 'cross-line', 'channel', 'pitchfork'],
   'Ганн и Фибоначчи': ['fib-retracement', 'fib-extension'],
   'Паттерны': ['elliott-impulse', 'elliott-correction', 'elliott-triangle', 'elliott-double', 'elliott-triple'],
-  'Измерение и прогнозирование': ['long-position', 'short-position', 'range-volume'],
+  'Измерение и прогнозирование': ['long-position', 'short-position', 'price-range', 'date-range', 'date-price-range', 'range-volume'],
   'Геометрические фигуры': ['brush', 'arrow', 'rectangle', 'rotated-rectangle', 'path', 'circle', 'ellipse', 'triangle'],
   'Комментирование': ['text', 'text-note', 'price-note', 'comment'],
 };
@@ -41,6 +41,9 @@ const icons: Record<CatalogTool, string> = {
   'fib-retracement': 'M2 4h20M5 9h17M2 15h20M5 21h17', 'fib-extension': 'M2 20L9 5l6 7 7 -10 M12 16h11m-15 5h15',
   'long-position': 'M2 4h20v17H2z M2 15h20 M12 12V6m-3 3l3 -3 3 3',
   'short-position': 'M2 4h20v17H2z M2 10h20 M12 12v6m-3 -3l3 3 3 -3',
+  'price-range': 'M6 3h12M6 22h12M12 3v19M9 6l3 -3 3 3M9 19l3 3 3 -3',
+  'date-range': 'M3 6v13M22 6v13M3 12h19M6 9l-3 3 3 3M19 9l3 3 -3 3',
+  'date-price-range': 'M4 4h17v17H4z M8 17l9 -9 M11 8h6v6',
   'range-volume': 'M2 2v21 M3 5h11m-11 4h18m-18 4h14m-14 4h19m-19 4h8',
   'elliott-impulse': 'M1 22l5 -10 3 4 6 -12 3 5 5 -8',
   'elliott-correction': 'M1 3l7 13 7 -8 8 14', 'elliott-triangle': 'M1 2l5 20 5 -15 4 10 4 -8 4 5',

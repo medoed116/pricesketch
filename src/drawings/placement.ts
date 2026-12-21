@@ -29,6 +29,9 @@ export const steps: Record<DrawingTool, string[]> = {
   channel: ['Укажите начало границы', 'Укажите конец границы', 'Укажите вторую границу'],
   pitchfork: ['Укажите начальный разворот', 'Укажите второй разворот правее первого', 'Укажите третий разворот правее второго'],
   ruler: ['Укажите начало измерения', 'Укажите конец измерения'],
+  'price-range': ['Укажите начальную цену', 'Укажите конечную цену'],
+  'date-range': ['Укажите начало периода', 'Укажите конец периода'],
+  'date-price-range': ['Укажите начало измерения', 'Укажите конец измерения'],
   'long-position': ['Укажите цену входа', 'Укажите цель выше входа', 'Укажите стоп ниже входа'],
   'short-position': ['Укажите цену входа', 'Укажите цель ниже входа', 'Укажите стоп выше входа'],
   'elliott-impulse': waveSteps(waveLabels['elliott-impulse']),
@@ -58,7 +61,9 @@ export function validAnchors(tool: DrawingTool, points: readonly DrawingPoint[],
     return !!p && !!q && !!r && Math.abs((q.x-p.x)*(r.y-p.y) - (q.y-p.y)*(r.x-p.x)) > 0.01;
   }
   if (isWave(tool)) return points.every((point, i) => !i || point.time > points[i - 1].time);
-  if (tool === 'range-volume') return a.time !== b.time;
+  if (tool === 'range-volume' || tool === 'date-range') return a.time !== b.time;
+  if (tool === 'price-range') return a.price !== b.price;
+  if (tool === 'date-price-range') return a.time !== b.time && a.price !== b.price;
   if (tool === 'pitchfork') {
     if (b.time <= a.time || (c && c.time <= b.time)) return false;
     if (!c || !transform) return true;

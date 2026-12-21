@@ -64,6 +64,42 @@ export function measurement(drawing: Drawing, pixels: Pixel[], transform: Transf
       overlay.fills.push({ corners: [lower[0], lower[1], upper[1], upper[0]], color: drawing.style.color });
       break;
     }
+    case 'price-range':
+    case 'date-range':
+    case 'date-price-range': {
+      const price = drawing.type !== 'date-range';
+      const time = drawing.type !== 'price-range';
+      const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
+      const parts: string[] = [];
+      if (price) {
+        const x = time ? b.x : midX;
+        overlay.strokes.push([{ x: a.x, y: a.y }, { x: x, y: a.y }],
+          [{ x, y: a.y }, { x, y: b.y }], [{ x, y: b.y }, b]);
+        // End caps remain legible even when anchors share a timestamp.
+        for (const y of [a.y, b.y]) overlay.strokes.push([{ x: x - 5, y }, { x: x + 5, y }]);
+        parts.push('Δ ' + transform.formatPriceLabel(second.price - first.price, true),
+          change(first.price, second.price));
+      }
+      if (time) {
+        const y = price ? a.y : midY;
+        overlay.strokes.push([a, { x: a.x, y }], [{ x: a.x, y }, { x: b.x, y }],
+          [{ x: b.x, y }, b]);
+        for (const x of [a.x, b.x]) overlay.strokes.push([{ x, y: y - 5 }, { x, y: y + 5 }]);
+        const { count, estimated } = transform.candleSpan(first.time, second.time);
+        const seconds = Math.abs(second.time - first.time);
+        const days = Math.floor(seconds / 86400), hours = Math.floor(seconds % 86400 / 3600);
+        const minutes = Math.floor(seconds % 3600 / 60), rest = seconds % 60;
+        const duration = [days && days + 'д', hours && hours + 'ч', minutes && minutes + 'м', rest && rest + 'с'].filter(Boolean).join(' ') || '0с';
+        parts.push('Свечей ' + (estimated ? '≈' : '') + count, duration);
+      }
+      if (price && time) {
+        const corners = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
+        overlay.strokes.push([...corners, a]);
+        overlay.fills.push({ corners, color: drawing.style.color, opacity: 0.12 });
+      }
+      overlay.labels.push({ point: { x: midX, y: midY }, text: parts.join(' · '), anchor: 'center' });
+      break;
+    }
     case 'ruler': {
       overlay.strokes.push([a, b]);
       const { count, estimated } = transform.candleSpan(first.time, second.time);

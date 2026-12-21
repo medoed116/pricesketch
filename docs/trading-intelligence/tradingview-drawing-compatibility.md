@@ -39,3 +39,11 @@ The registry in src/drawings/tradingview-compatibility.ts enumerates candidate c
 5. Run bun test, production build, worker smoke and repository CI for exact HEAD. Do not publish or merge unverified changes.
 
 The first implementation deliberately has no import path and cannot change a user's chart.
+
+## Independent implementation policy and scope
+
+Use independently authored source, mathematics and SVG icons. Preserve the PriceSketch bottom-aligned sheet design. No copied proprietary code, images, icons or external quote feeds. Exclude symbol/sign, flag, image, post, idea, emojis, stickers and decorative icons as requested. Do not delete drawings, portfolio records, strategies or indicators in this PR. Existing manually drawn objects need not be migrated to future feature-specific formats, but deletion requires a separate explicit action.
+
+Added price, date and combined range drawings with two time/price anchors, signed price change, percent, elapsed UTC time and candle-span estimate. These are PriceSketch-native implementations using shared style and history. Exact TradingView option parity, touch acceptance and persistence integration still need verification.
+
+Lightweight Charts v5.3.0: NOTICE text and link already existed inside About; moved outside collapsed data source panel and included upstream NOTICE/LICENSE in public/licenses. Verify other dependency licenses separately before any wider distribution.
