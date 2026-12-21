@@ -92,7 +92,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     const oldRange = sameMarket && snapshot?.candles.length && next.candles.length ? scale.getVisibleLogicalRange() : null;
     // Anchor the logical range to a shared candle, including when older
     // pages prepend bars. Follow a new tail only if the user was at the end.
-    let range = oldRange;
+    let range: { from: number; to: number } | null = oldRange;
     if (oldRange && snapshot) {
       const oldBars = snapshot.candles;
       const index = Math.min(oldBars.length - 1, Math.max(0, Math.floor(oldRange.from)));
