@@ -30,6 +30,19 @@ async function run(){
   assert(a.state().renderedBars===64&&b.state().renderedBars===80&&c.state().renderedBars===40,'independent rendered data');
   assert(a.state().mode==='candles'&&b.state().mode==='line'&&c.state().mode==='bars','independent types');
   assert(a.state().timeVisible&&!c.state().timeVisible,'daily versus intraday axis');
+  // The captured touch on a price axis enables vertical drag only on its owner.
+  const chartElement=hosts[1].firstElementChild;
+  const rect=chartElement.getBoundingClientRect();
+  function touchEvent(type,target,touches) {
+    const event=new Event(type,{bubbles:false,cancelable:true});
+    Object.defineProperty(event,'touches',{value:touches});
+    target.dispatchEvent(event);
+  }
+  assert(!a.state().verticalTouchDrag&&!b.state().verticalTouchDrag&&!c.state().verticalTouchDrag,'autoscale default');
+  touchEvent('touchstart',chartElement,[{identifier:12,clientX:rect.right-5,clientY:rect.top+30}]);
+  assert(b.state().verticalTouchDrag&&!a.state().verticalTouchDrag&&!c.state().verticalTouchDrag,'price axis touch routed only to B');
+  touchEvent('touchend',window,[]);
+  assert(!b.state().verticalTouchDrag,'axis touch ends without locking drag');
   const bBefore=JSON.stringify(b.state()),cBefore=JSON.stringify(c.state());
   const original=a.state().range;
   assert(a.setMode('line')&&a.setMode('bars')&&a.setMode('candles'),'cycle modes');

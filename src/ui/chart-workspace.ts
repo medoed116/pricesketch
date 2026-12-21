@@ -35,6 +35,29 @@ function selectOptions(select: HTMLSelectElement, options: readonly { value: str
 export function installChartWorkspace(): void {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id)! as T;
   const host = $('chart-workspace');
+  const primaryArea = $('chart-area');
+  const primaryToolbar = $('workspace-primary-controls');
+  const primaryTicker = $('ticker-button');
+  const primaryFrame = $('timeframe-button');
+  const primaryHead = document.createElement('div');
+  primaryHead.id = 'workspace-primary-head';
+  primaryHead.className = 'workspace-pane-head';
+  primaryHead.hidden = true;
+  primaryHead.setAttribute('role', 'group');
+  primaryHead.setAttribute('aria-label', 'Основной график A');
+  const primaryLabel = document.createElement('span');
+  primaryLabel.textContent = 'A';
+  primaryLabel.className = 'workspace-primary-label';
+  primaryHead.append(primaryLabel);
+  primaryArea.prepend(primaryHead);
+  function placePrimaryControls(split: boolean) {
+    if (split) {
+      if (primaryTicker.parentElement !== primaryHead) primaryHead.append(primaryTicker, primaryFrame);
+    } else if (primaryTicker.parentElement !== primaryToolbar) {
+      primaryToolbar.prepend(primaryTicker, primaryFrame);
+    }
+    primaryHead.hidden = !split;
+  }
   const open = $<HTMLButtonElement>('workspace-layout-button');
   const layoutDialog = $<HTMLDialogElement>('workspace-layout-dialog');
   const options = $('workspace-layout-options');
@@ -167,6 +190,7 @@ export function installChartWorkspace(): void {
         break;
       }
     }
+    placePrimaryControls(workspace.layout !== 'single');
     open.setAttribute('aria-pressed', String(workspace.layout !== 'single'));
     for (const button of options.querySelectorAll<HTMLButtonElement>('[data-layout]'))
       button.setAttribute('aria-pressed', String(button.dataset.layout === workspace.layout));

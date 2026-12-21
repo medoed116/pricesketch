@@ -247,6 +247,18 @@ def chart_smoke(browser):
         pane_ready("c", "GLDRUBF", "1h")
         expect(page.locator("#current-ticker")).to_have_text("GLDRUBF")
         expect(page.locator("#current-timeframe")).to_have_text("1h")
+        # The primary picker lives in A, not beneath the auxiliary chart.
+        expect(page.locator("#workspace-primary-head #ticker-button")).to_be_visible()
+        expect(page.locator("#workspace-primary-head #timeframe-button")).to_be_visible()
+        expect(page.locator("#workspace-primary-controls #timeframe-button")).to_have_count(0)
+        for frame in ("3h", "1h"):
+            page.locator("#workspace-primary-head #timeframe-button").click()
+            with page.expect_request(lambda req: f"/data/market/GLDRUBF/{frame}/0.json" in req.url):
+                page.locator(f'#timeframes button[data-frame="{frame}"]').click()
+            expect(page.locator("#workspace-primary-head #current-timeframe")).to_have_text(frame)
+            pane_ready("b", "SBER", "5m")
+            pane_ready("c", "GLDRUBF", "1h")
+            expect(b.locator(".workspace-pane-settings")).to_have_text("B · SBER · 5m")
         b.locator(".workspace-pane-refresh").click()
         pane_ready("b", "SBER", "5m")
         for width, height in ((320, 844), (390, 844), (430, 844), (844, 390)):
@@ -258,6 +270,9 @@ def chart_smoke(browser):
                 check_split_geometry()
         choose_layout("single")
         expect(page.locator(".workspace-pane")).to_have_count(0)
+        expect(page.locator("#workspace-primary-controls #ticker-button")).to_be_visible()
+        expect(page.locator("#workspace-primary-controls #timeframe-button")).to_be_visible()
+        expect(page.locator("#workspace-primary-head")).not_to_be_visible()
         choose_layout("two-rows")
         pane_ready("b", "SBER", "5m")
         expect(page.locator('.workspace-pane[data-pane="b"]')).to_have_attribute("data-mode", "line")

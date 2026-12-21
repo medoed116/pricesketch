@@ -6,6 +6,7 @@ import type { ChartMode } from './workspace-model';
 import { displayFormatters, displayTimezone, onDisplayTimezoneChange } from './display-time';
 import { priceStep } from '../drawings/price-labels';
 import { createPriceChart } from './price-chart';
+import { installPriceScaleControls } from './price-scale';
 
 export type BasicChartMode = Exclude<ChartMode, 'footprint'>;
 export interface PriceSnapshot {
@@ -63,6 +64,8 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   let renderer: ReturnType<typeof addRenderer>;
   try { renderer = addRenderer(chart, mode); }
   catch (error) { chart.remove(); throw error; }
+  const priceControls = installPriceScaleControls(chart);
+  chart.applyOptions({ handleScale: { pinch: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true } } });
   let snapshot: PriceSnapshot | undefined;
   let disposed = false;
   const scale = chart.timeScale();
@@ -85,7 +88,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     scale.applyOptions({ timeVisible: !['D', 'W', 'M'].includes(copy.timeframe) });
     if (!sameMarket) {
       chart.clearCrosshairPosition();
-      chart.priceScale('right').setAutoScale(true);
+      priceControls.showMarket(true);
     }
     if (copy.candles.length) {
       if (range) scale.setVisibleLogicalRange(range);
@@ -118,6 +121,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     if (disposed) return;
     disposed = true;
     unsubscribe();
+    priceControls.dispose();
     snapshot = undefined;
     try { chart.remove(); }
     finally { mounted.delete(container); }
@@ -129,6 +133,8 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
       mode, ticker: snapshot?.ticker, timeframe: snapshot?.timeframe, dataVersion: snapshot?.dataVersion,
       renderedBars: renderer.count(), range: scale.getVisibleLogicalRange(),
       timeVisible: scale.options().timeVisible,
+      verticalTouchDrag: chart.options().handleScroll.vertTouchDrag,
+      priceAutoScale: chart.priceScale('right').options().autoScale,
     },
   };
 }

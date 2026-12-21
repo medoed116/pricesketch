@@ -11,7 +11,7 @@
 /* Remove the previous full-size canvas from grid intrinsic sizing. The
    existing ResizeObserver now measures only the assigned primary grid cell. */
 #chart-workspace:not([data-layout="single"]) > #chart-area > #chart {
-  position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0;
+  position: absolute; inset: 36px 0 0; width: 100%; height: calc(100% - 36px); min-width: 0; min-height: 0;
 }
 #chart-workspace:not([data-layout="single"]) > * {
   min-width: 0; min-height: 0; align-self: stretch; justify-self: stretch;
@@ -96,3 +96,14 @@
   :is(#workspace-layout-dialog,#workspace-pane-dialog)[open] > .workspace-dialog-body { flex: 0 1 auto; margin-top: auto; }
   :is(#workspace-layout-dialog,#workspace-pane-dialog)[open] > .debug-heading { margin-top: 0 !important; }
 }
+
+/* In split mode, A's existing controls are placed above its own canvas.
+   The original buttons/listeners are reused, not duplicated. */
+#workspace-primary-head[hidden] { display: none; }
+#workspace-primary-head:not([hidden]) { height: 36px; width: 100%; align-items: center; overflow: hidden; }
+.workspace-primary-label { flex: 0 0 auto; padding-inline-start: 5px; color: var(--muted); font-size: 11px; }
+#workspace-primary-head #ticker-button { display: flex; align-items: center; flex: 1 1 0; overflow: hidden; text-align: left; }
+#workspace-primary-head #current-ticker { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+#workspace-primary-head #ticker-button svg { display: none; }
+#workspace-primary-head #timeframe-button { flex: 0 0 auto; min-width: 32px; font-size: 12px; border-inline-start: 1px solid #454549; }
+#chart-workspace:not([data-layout="single"]) #market-status { top: 39px; }
