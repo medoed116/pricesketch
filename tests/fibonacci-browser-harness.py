@@ -52,12 +52,23 @@ def chart_smoke(browser):
         market = {"dataVersion": 5, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                   "pages": 1, "lastMinute": now, "candles": candles}
 
+        auxiliary_revision = False
         def feed(route):
-            frame = route.request.url.split("/data/market/")[1].split("/")[1]
+            parts = route.request.url.split("/data/market/")[1].split("/")
+            frame = parts[1]
             data = dict(market)
             if frame in {"5m", "15m", "30m"}:
                 data["minuteGridVersion"] = 2
-            if "/tail.json" in route.request.url:
+            if parts[0] == "SBER" and frame == "5m":
+                data["pages"] = 2
+                data["candles"] = [{**c, "time": now-(119-i)*300} for i,c in enumerate(candles)]
+                if parts[2].startswith("1.json"):
+                    data["candles"] = [{**c, "time": now-(239-i)*300} for i,c in enumerate(candles)]
+                if auxiliary_revision:
+                    data["updatedAt"] = (datetime.datetime.fromisoformat(market["updatedAt"])+datetime.timedelta(minutes=1)).isoformat()
+                    if "/tail.json" in route.request.url:
+                        data["candles"] = [data["candles"][-1], {**data["candles"][-1], "time": now+300}]
+            elif "/tail.json" in route.request.url:
                 data["candles"] = candles[-1:]
             route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
 
@@ -65,6 +76,7 @@ def chart_smoke(browser):
             status=200, content_type="application/json", body=json.dumps({"dataVersion": market["dataVersion"]})))
         page.route("**/data/market/*/*/0.json", feed)
         page.route("**/data/market/*/*/tail.json", feed)
+        page.route("**/data/market/*/*/1.json", feed)
 
         def ready():
             page.wait_for_function("document.querySelector('#current-ticker')?.textContent === 'GLDRUBF'")
@@ -296,8 +308,29 @@ def chart_smoke(browser):
             pane_ready("b", "SBER", "5m")
             pane_ready("c", "GLDRUBF", "1h")
             expect(b.locator(".workspace-pane-settings")).to_have_text("B · SBER · 5m")
-        b.locator(".workspace-pane-refresh").click()
+        choose_layout("two-rows")
+        b = pane_ready("b", "SBER", "5m")
+        expect(b).to_have_attribute("data-bars", "120")
+        canvas = b.locator(".workspace-pane-chart")
+        box = canvas.bounding_box()
+        assert box
+        # Drag toward older candles until the left history threshold is reached.
+        for _ in range(8):
+            if b.get_attribute("data-bars") == "240": break
+            page.mouse.move(box["x"]+box["width"]*0.18, box["y"]+box["height"]*0.5)
+            page.mouse.down()
+            page.mouse.move(box["x"]+box["width"]*0.78, box["y"]+box["height"]*0.5, steps=12)
+            page.mouse.up()
+            page.wait_for_timeout(150)
+        expect(b).to_have_attribute("data-bars", "240", timeout=10000)
+        auxiliary_revision = True
+        with page.expect_request(lambda req: "/data/market/SBER/5m/tail.json" in req.url):
+            b.locator(".workspace-pane-refresh").click()
         pane_ready("b", "SBER", "5m")
+        expect(b).to_have_attribute("data-bars", "241")
+        expect(b).to_have_attribute("data-last-candle", str(now+300))
+        page.locator("#workspace-primary-head button").click()
+        print("PASS auxiliary history prepend and tail refresh retain older candles", flush=True)
         for width, height in ((320, 844), (390, 844), (430, 844), (844, 390)):
             page.set_viewport_size({"width": width, "height": height})
             for layout in ("two-rows", "two-columns", "three-rows", "three-columns", "three-top", "three-left"):

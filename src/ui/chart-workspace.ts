@@ -207,7 +207,7 @@ export function installChartWorkspace(): void {
       const stamp = state.snapshot ? formatDisplayTime(Date.parse(state.snapshot.updatedAt) / 1000) : '';
       status.textContent = state.phase === 'loading' ? (stamp ? 'Обновление · ' + stamp : 'Загрузка…')
         : state.phase === 'error' ? (stamp ? 'Ошибка обновления · ' + stamp : state.error ?? 'Нет данных')
-        : 'Снимок ' + stamp;
+        : 'Данные · ' + stamp;
       status.hidden = false;
     }
     const market = createPaneMarketController(source, state => {
@@ -215,6 +215,9 @@ export function installChartWorkspace(): void {
       lastState = state;
       pane.dataset.phase = state.phase;
       pane.dataset.ticker = state.market.ticker; pane.dataset.timeframe = state.market.timeframe;
+      pane.dataset.bars = String(state.snapshot?.candles.length ?? 0);
+      pane.dataset.lastCandle = String(state.snapshot?.candles.at(-1)?.time ?? '');
+      pane.dataset.nextPage = String(state.snapshot?.nextPage ?? 0);
       if (state.snapshot && state.snapshot !== rendered) {
         view.setSnapshot(state.snapshot); rendered = state.snapshot;
       } else if (!state.snapshot && rendered) {
@@ -222,6 +225,7 @@ export function installChartWorkspace(): void {
       }
       renderStatus();
     });
+    view.onNearStart(() => { if (!document.hidden) void market.loadEarlier(); });
     const unsubscribe = onDisplayTimezoneChange(renderStatus);
     refresh.onclick = () => { if (!document.hidden) void market.refresh(); };
     function apply(settings: PaneSettings) {
