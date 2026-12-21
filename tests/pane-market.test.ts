@@ -185,3 +185,47 @@ test('closing during earlier-page load cancels transport and ignores late page',
   expect(signal.aborted).toBe(true);gate.resolve(makePage([1,2],stamp1));await pending;
   expect(c.state()).toEqual({phase:'idle'});
 });
+
+test('external timeout cancels pending refresh, retains candle history and ignores late response', async () => {
+  const gate = deferred<PaneSnapshot>(); let calls = 0; let network!: AbortSignal;
+  const control = createPaneMarketController((m,s) => {
+    if (++calls === 2) { network = s; return gate.promise; }
+    return Promise.resolve(snapshot(m));
+  }, () => {});
+  await control.select(a);
+  const timeout = new AbortController();
+  const pending = control.refresh(timeout.signal, true);
+  await tick();
+  timeout.abort(new Error('timeout'));
+  await pending;
+  expect(network.aborted).toBe(true);
+  expect(control.state()).toMatchObject({phase:'error',snapshot:snapshot(a),error:'timeout'});
+  await control.refresh();
+  gate.resolve(snapshot(a,{updatedAt:'2026-01-02T00:00:00Z'}));await tick();
+  expect(control.state()).toMatchObject({phase:'ready',snapshot:snapshot(a)});
+});
+test('pause stops history load and retains last confirmed snapshot', async () => {
+  const gate=deferred<PaneSnapshot>();let calls=0;let network!:AbortSignal;
+  const first=snapshot(a,{pages:2,nextPage:1});
+  const control=createPaneMarketController((m,s)=>{
+    if(++calls===2){network=s;return gate.promise}
+    return Promise.resolve(first);
+  },()=>{});
+  await control.select(a);const pending=control.loadEarlier();await tick();
+  control.pause();await pending;
+  expect(network.aborted).toBe(true);
+  expect(control.state()).toMatchObject({phase:'ready',snapshot:first});
+  gate.resolve(snapshot(a));await tick();
+  expect(control.state()).toMatchObject({phase:'ready',snapshot:first});
+});
+test('fresh tail requests do not share a transport with ordinary cache requests', async () => {
+  const requests: string[] = [];
+  const load=createPaneMarketSource({version:async()=>7,page:async(_,__,___,____,index,cache)=>{
+    requests.push(index+':'+cache);return page;
+  }});
+  const signal=new AbortController().signal;
+  const initial=await load(a,signal);
+  await Promise.all([load(a,signal,initial,'refresh',true),load(a,signal,initial,'refresh',true),
+    load(a,signal,initial,'refresh',false)]);
+  expect(requests.sort()).toEqual(['0:no-cache','tail:no-cache','tail:no-store']);
+});
