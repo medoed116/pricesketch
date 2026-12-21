@@ -37,18 +37,29 @@ export function radialFibonacciOverlay(drawing: Drawing, points: readonly Pixel[
     const style=styles.get(ratio); if (style&&!style.visible) continue;
     const at=(theta:number)=>transform.point(radialMarketPoint(center,reference,ratio,theta));
     const valid=(p:Pixel|undefined): p is Pixel=>!!p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
-    const stroke:Pixel[]=[];
+    // Retain each continuous projectable run; never bridge an invalid sample.
+    const runs:Pixel[][]=[];
+    let run:Pixel[]=[];
+    const first=at(start);
     for(let i=0;i<=n;i++) {
-      const p=at(start+sweep*i/n);
-      if (!valid(p)) break;
-      stroke.push(p);
+      const p=i===0||(!arc&&i===n)?first:at(start+sweep*i/n);
+      if (valid(p)) run.push(p);
+      else if (run.length) { runs.push(run); run=[]; }
     }
-    // Do not connect across a portion that cannot be projected.
-    if (stroke.length!==n+1) continue;
-    if (!arc) stroke[stroke.length-1]=stroke[0];
-    if (stroke.every(p=>p.x<0)||stroke.every(p=>p.x>width)||stroke.every(p=>p.y<0)||stroke.every(p=>p.y>height)) continue;
-    if (style) (overlay.strokeStyles??={})[overlay.strokes.length]={color:style.color,opacity:style.opacity};
-    overlay.strokes.push(stroke);
+    if (run.length) runs.push(run);
+    // A circle's sampling seam is not a gap if both sides are valid.
+    if (!arc&&valid(first)&&runs.length>1) {
+      const tail=runs.pop()!;
+      runs[0]=[...tail,...runs[0].slice(1)];
+    }
+    let drawn=false;
+    for (const stroke of runs) {
+      if (stroke.length<2||stroke.every(p=>p.x<0)||stroke.every(p=>p.x>width)||stroke.every(p=>p.y<0)||stroke.every(p=>p.y>height)) continue;
+      if (style) (overlay.strokeStyles??={})[overlay.strokes.length]={color:style.color,opacity:style.opacity};
+      overlay.strokes.push(stroke);
+      drawn=true;
+    }
+    if (!drawn) continue;
     const label=at(phase);
     if (options.showRatios&&valid(label)) overlay.labels.push({point:label,text:format.format(options.percent?ratio*100:ratio)+(options.percent?'%':''),anchor:'center',color:style?.color});
   }

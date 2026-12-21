@@ -80,9 +80,26 @@ test('radial anchors must differ in both market dimensions; validation is indepe
   expect(validAnchors(kind,[a,b],tiny)).toBe(true);
  }
 });
-test('radial projection never joins across undefined points',()=>{
+test('radial projection retains continuous runs without joining across undefined points',()=>{
  const d={...createDrawing('fib-circles',[a,b]),levels:[1],fibonacci:opt};
  const result=projectShape(d,{...t,point:p=>p.time<90?undefined:t.point(p)})!.overlay!;
- expect(result.strokes).toEqual([]);
- expect(result.labels).toEqual([]);
+ expect(result.strokes).toHaveLength(1);
+ const stroke=result.strokes[0];
+ expect(stroke.length).toBeGreaterThan(2);
+ expect(stroke.every(p=>p.x>=90)).toBe(true);
+ expect(stroke[0]).not.toEqual(stroke.at(-1));
+ expect(result.labels).toHaveLength(1);
+});
+test('circle and arc preserve disjoint runs and level styles',()=>{
+ for(const kind of ['fib-circles','fib-arcs'] as const) {
+  const d={...createDrawing(kind,[a,b]),levels:[1],fibonacci:{...opt,styles:[{ratio:1,visible:true,color:'#123456',opacity:0.4}]}};
+  const result=projectShape(d,{...t,point:p=>p.time>115&&p.time<125?undefined:t.point(p)})!.overlay!;
+  expect(result.strokes.length).toBeGreaterThan(1);
+  for(let i=0;i<result.strokes.length;i++) {
+   const stroke=result.strokes[i];
+   expect(stroke.length).toBeGreaterThan(1);
+   expect(stroke.every(p=>p.x<=115)||stroke.every(p=>p.x>=125)).toBe(true);
+   expect(result.strokeStyles?.[i]).toEqual({color:'#123456',opacity:0.4});
+  }
+ }
 });
