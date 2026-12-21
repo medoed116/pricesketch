@@ -1,13 +1,22 @@
 /* The original single chart remains a direct flex participant (display: contents). */
 #chart-workspace { display: contents; }
 #chart-workspace:not([data-layout="single"]) {
-  display: grid; flex: 1 1 0; min-width: 0; min-height: 0; gap: 2px;
+  display: grid; flex: 1 1 0; min-width: 0; min-height: 0; height: 0; gap: 2px;
   background: #454549; overflow: hidden;
 }
 #chart-workspace:not([data-layout="single"]) > #chart-area {
   min-width: 0; min-height: 0; height: auto; width: auto; overflow: hidden;
+  align-self: stretch; justify-self: stretch; contain: size layout paint;
 }
-#chart-workspace:not([data-layout="single"]) > * { min-width: 0; min-height: 0; }
+/* Remove the previous full-size canvas from grid intrinsic sizing. The
+   existing ResizeObserver now measures only the assigned primary grid cell. */
+#chart-workspace:not([data-layout="single"]) > #chart-area > #chart {
+  position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0;
+}
+#chart-workspace:not([data-layout="single"]) > * {
+  min-width: 0; min-height: 0; align-self: stretch; justify-self: stretch;
+  position: relative; isolation: isolate; overflow: hidden;
+}
 #chart-workspace > #chart-area { grid-area: a; }
 .workspace-pane[data-pane="b"] { grid-area: b; }
 .workspace-pane[data-pane="c"] { grid-area: c; }
