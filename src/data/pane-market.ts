@@ -3,6 +3,7 @@ import type { Instrument, Timeframe } from './instruments';
 import { combineCandles, loadDataVersion, loadMarketPage } from './market';
 import type { MarketPage } from './market';
 import { createRequestPool } from './request-pool';
+import { saveHistory } from './market-storage';
 import type { PriceSnapshot } from '../chart/price-view';
 
 export interface PaneMarket {
@@ -27,7 +28,7 @@ const defaultSource: Source = {
   page: (instrument, frame, version, signal, page) => loadMarketPage(instrument, frame, page, signal, 'no-cache', version),
 };
 
-/** Shared in-flight requests for auxiliary views only. No IndexedDB writes. */
+/** Shared in-flight auxiliary requests and the existing versioned candle cache. */
 export function createPaneMarketSource(source: Source = defaultSource): Loader {
   const manifest = createRequestPool((_key: 'manifest', signal) => source.version(signal));
   const pages = createRequestPool(async (key: string, signal): Promise<PaneSnapshot> => {
@@ -62,7 +63,7 @@ export function createPaneMarketSource(source: Source = defaultSource): Loader {
     return Object.freeze({ ...latest, nextPage: 1,
       candles: Object.freeze([...prefix, ...latest.candles]) });
   }
-  return async (market, signal, previous, operation = 'refresh') => {
+  const load: Loader = async (market, signal, previous, operation = 'refresh') => {
     const version = await manifest.request('manifest', signal);
     const request = (page: number | 'tail') => pages.request(`${version}/${market.ticker}/${market.timeframe}/${page}`, signal);
     if (!previous || previous.dataVersion !== version) return request(0);
@@ -94,6 +95,28 @@ export function createPaneMarketSource(source: Source = defaultSource): Loader {
     if ((latest.candles[0]?.time ?? Infinity) > (previous.candles.at(-1)?.time ?? -Infinity))
       latest = await request(0);
     return refreshWith(previous, latest);
+  };
+  // Injected sources remain pure and deterministic in unit tests. The app
+  // shares only validated market history, never drawing or portfolio storage.
+  return async (market, signal, previous, operation) => {
+    const snapshot = await load(market, signal, previous, operation);
+    if (signal.aborted) throw signal.reason;
+    if (source !== defaultSource || snapshot === previous || snapshot.pages === undefined || snapshot.nextPage === undefined)
+      return snapshot;
+    const key = `${market.ticker}/${market.timeframe}${usesMinuteGrid(market.timeframe) ? `@${minuteGridVersion}` : ''}`;
+    const saved = await saveHistory(key, {
+      dataVersion: snapshot.dataVersion, updatedAt: snapshot.updatedAt, pages: snapshot.pages,
+      nextPage: snapshot.nextPage, lastMinute: snapshot.lastMinute, closed: snapshot.closed,
+      minuteGridVersion: usesMinuteGrid(market.timeframe) ? minuteGridVersion : undefined,
+      candles: [...snapshot.candles],
+    }, snapshot.dataVersion);
+    if (signal.aborted) throw signal.reason;
+    if (!saved) return snapshot;
+    // Do not adopt a publication not observed by this controller's request:
+    // cache writes may have raced with A. On the next refresh it will catch up.
+    if (saved.updatedAt !== snapshot.updatedAt || saved.dataVersion !== snapshot.dataVersion) return snapshot;
+    return Object.freeze({ ...snapshot, pages: saved.pages, nextPage: saved.nextPage,
+      candles: Object.freeze(saved.candles.map(candle => Object.freeze({ ...candle }))) });
   };
 }
 

@@ -68,6 +68,8 @@ def chart_smoke(browser):
                     data["updatedAt"] = (datetime.datetime.fromisoformat(market["updatedAt"])+datetime.timedelta(minutes=1)).isoformat()
                     if "/tail.json" in route.request.url:
                         data["candles"] = [data["candles"][-1], {**data["candles"][-1], "time": now+300}]
+                    elif parts[2].startswith("0.json"):
+                        data["candles"].append({**data["candles"][-1], "time": now+300})
             elif "/tail.json" in route.request.url:
                 data["candles"] = candles[-1:]
             route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
@@ -329,7 +331,27 @@ def chart_smoke(browser):
         pane_ready("b", "SBER", "5m")
         expect(b).to_have_attribute("data-bars", "241")
         expect(b).to_have_attribute("data-last-candle", str(now+300))
+        # Verify the actual shared IndexedDB, not just renderer counters.
+        cached = page.evaluate("""async () => {
+          const db = await new Promise((resolve,reject)=>{
+            const r=indexedDB.open('replicatw.market',1);
+            r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+          });
+          try {
+            return await new Promise((resolve,reject)=>{
+              const r=db.transaction('candles','readonly').objectStore('candles').get('SBER/5m@2');
+              r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+            });
+          } finally { db.close(); }
+        }""")
+        assert len(cached["candles"]) == 241
+        assert cached["candles"][-1]["time"] == now+300
+        choose_layout("single")
+        choose_layout("two-rows")
+        b = pane_ready("b", "SBER", "5m")
+        expect(b).to_have_attribute("data-bars", "241")
         page.locator("#workspace-primary-head button").click()
+        print("PASS shared IndexedDB retains deep history after auxiliary remount", flush=True)
         print("PASS auxiliary history prepend and tail refresh retain older candles", flush=True)
         for width, height in ((320, 844), (390, 844), (430, 844), (844, 390)):
             page.set_viewport_size({"width": width, "height": height})
