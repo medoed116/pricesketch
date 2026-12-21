@@ -70,6 +70,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
   }
   opener.addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0 || holding()) return;
+    suppress = false;
     startY = event.clientY; pointer = event.pointerId;
     opener.setPointerCapture(event.pointerId);
     hold = window.setTimeout(() => open(), 400);
@@ -105,7 +106,7 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
   });
   // Touch Events не зависят от переноса pointer capture при открытии окна.
   // Отменяем нативный жест с первого касания; короткое касание воспроизводит обычный click.
-  const touchById = (event: TouchEvent) => [...event.changedTouches].find(t => t.identifier === touchId);
+  const touchById = (event: TouchEvent) => Array.from(event.changedTouches).find(t => t.identifier === touchId);
   opener.addEventListener('touchstart', event => {
     if (touchId !== undefined) { event.preventDefault(); return; }
     if (holding() || event.touches.length !== 1 || dialog.open) return;
@@ -151,7 +152,8 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     }
     touchId = undefined; cancelDrag(); delete dialog.dataset.touchHold;
     if (!opened && !cancelled && !touchAborted && t && Math.abs(t.clientY - startY) <= 8) { suppress = false; opener.click(); }
-    else if (!dialog.open) suppress = false;
+    // После длинного жеста сохраняем защиту от запоздалого синтетического click.
+    // Следующее самостоятельное нажатие сбрасывает suppress в своём start.
   }
   window.addEventListener('touchend', event => {
     const t = touchById(event); if (!t) return;
@@ -159,7 +161,8 @@ export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[]
     finishTouch(false, t);
   }, { passive: false, capture: true });
   window.addEventListener('touchcancel', event => {
-    if (!touchById(event)) return;
+    if (touchId === undefined) return;
+    if (!touchById(event) && Array.from(event.touches).some(t => t.identifier === touchId)) return;
     finishTouch(true);
   }, { capture: true });
   // Не оставляем активный жест после ухода из приложения.
