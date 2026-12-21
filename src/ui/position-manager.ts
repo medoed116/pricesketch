@@ -10,9 +10,9 @@ import type { mountChart } from '../chart/candlesticks';
 import type { BadgeAnchor, Drawing } from '../drawings/model';
 import { loadPositionPortfolio, savePositionPortfolio } from '../storage/position-portfolio';
 import type { PositionPortfolioState, StorageLike, TradeJournalEntry } from '../storage/position-portfolio';
-import { reconcilePositionJournal } from '../storage/position-transactions';
+import { reconcilePositionJournal, validateCloseTimestamp, retimeJournalEntry } from '../storage/position-transactions';
 import type { PositionLineAction, PositionLineActionResult } from '../drawings/position-line-actions';
-import { displayDateTimeLocal, displayDateTimeToUnix, displayTimezoneTag, onDisplayTimezoneChange } from '../chart/display-time';
+import { displayDateTimeLocal, displayDateTimeToUnix, displayTimezone, displayTimezoneTag, onDisplayTimezoneChange } from '../chart/display-time';
 import { exportPositionBackup, restoreRawPositionBackup } from '../storage/position-portfolio';
 import { exportDrawings, saveDrawings } from '../storage/drawings';
 import { emptyDocument } from '../drawings/model';
@@ -729,6 +729,7 @@ export function installPositionManager(chart: ChartBridge): {
     const latestPosition = state.positions.find(item => item.id === position.id);
     if (!latestPosition || latestPosition.status === 'closed' || latestPosition.openLots <= 0) throw new Error('Позиция уже закрыта или удалена');
     position = latestPosition;
+    validateCloseTimestamp(exitTime, position.openedAtTime, Date.now() / 1000);
     if (position.drawingVisibility !== 'hidden'
       && (position.drawingSyncStatus === 'error' || position.drawingSyncStatus === 'pending')) {
       announce('Предыдущее финансовое действие сохранено, но линия ещё не синхронизирована. Повторное закрытие заблокировано.', true);
@@ -761,11 +762,24 @@ export function installPositionManager(chart: ChartBridge): {
     return pending ? 'saved_pending_projection' : 'saved';
   }
 
-  async function editJournalEntry(slice: TradeJournalEntry, closeLots: number, exitPrice: number): Promise<PositionLineActionResult> {
+  async function editJournalEntry(slice: TradeJournalEntry, closeLots: number, exitPrice: number, closedAtTime: number): Promise<PositionLineActionResult> {
     const latestSlice = state.journal.find(item => item.id === slice.id);
     if (!latestSlice) throw new Error('Запись закрытия уже удалена');
     slice = latestSlice;
     const position = state.positions.find(item => item.id === slice.positionId);
+    const timedSlice = retimeJournalEntry(slice, closedAtTime, position?.openedAtTime, Date.now() / 1000);
+    // При правке времени не запускаем финансовый пересчёт: сохраняем точные суммы и снимки.
+    if (closeLots === slice.closeLots && exitPrice === slice.exitPrice) {
+      const journal = state.journal.map(item => item.id === slice.id ? timedSlice : item);
+      if (!persist({ ...state, journal })) return 'not_saved';
+      const synced = await syncProjection(slice.ticker);
+      const statusSaved = updateProjectionStatus(slice.ticker, synced);
+      editingJournalId = undefined;
+      const pending = !synced || !statusSaved;
+      announce(pending ? 'Время закрытия сохранено; линия ожидает синхронизации.'
+        : 'Время закрытия сохранено. Финансовый результат не изменился.', pending);
+      return pending ? 'saved_pending_projection' : 'saved';
+    }
     const entryPrice = position?.avgEntryPrice ?? slice.entryPrice;
     const direction = position?.direction ?? slice.direction;
     const initialLots = position?.initialLots ?? slice.positionInitialLots ?? slice.closeLots;
@@ -786,7 +800,7 @@ export function installPositionManager(chart: ChartBridge): {
     const recalculated = recalculateClosedSlice(slice, { closeLots, exitPrice, position: { avgEntryPrice: entryPrice, direction },
       entryFeeSlice, brokerEntryFeeSlice: allocateEntryFee(brokerEntryTotal, closeLots, initialLots),
       exchangeEntryFeeSlice: allocateEntryFee(exchangeEntryTotal, closeLots, initialLots), spec });
-    const updatedSlice: TradeJournalEntry = { ...slice, closeLots, exitPrice, entryPrice, direction,
+    const updatedSlice: TradeJournalEntry = { ...timedSlice, closeLots, exitPrice, entryPrice, direction,
       instrumentSnapshot: recalculated.instrumentSnapshot, closingInstrumentSnapshot: recalculated.closingInstrumentSnapshot,
       positionInitialLots: initialLots, positionInitialEntryFee: totalEntryFee,
       positionInitialBrokerEntryFee: brokerEntryTotal, positionInitialExchangeEntryFee: exchangeEntryTotal,
@@ -904,6 +918,27 @@ export function installPositionManager(chart: ChartBridge): {
       }
     }
   }
+  // Пустое время при новом закрытии означает момент подтверждения, а не момент открытия формы.
+  // Часовой пояс фиксируется для конкретного поля; неизменённый текст сохраняет точный UTC
+  // даже на повторяющемся локальном часу при переходе с летнего времени.
+  function closeTimeField(initial?: number) {
+    const zone = displayTimezone();
+    const label = document.createElement('label'); label.className = 'position-close-time';
+    label.textContent = 'Дата и время закрытия (' + displayTimezoneTag() + ')' + (initial === undefined ? ' · пусто — сейчас' : '');
+    const input = document.createElement('input'); input.type = 'datetime-local'; input.step = '1';
+    input.setAttribute('aria-label', 'Дата и время закрытия');
+    input.required = initial !== undefined;
+    label.dataset.zone = displayTimezoneTag();
+    const original = initial === undefined ? '' : displayDateTimeLocal(initial, true, zone);
+    input.value = original;
+    // HTML нормализует строку datetime-local, в частности убирает нулевые секунды.
+    const normalized = input.value;
+    label.append(input);
+    return { label, read: () => initial !== undefined && input.value === normalized ? initial
+      : !input.value && initial === undefined ? Date.now() / 1000 : displayDateTimeToUnix(input.value, zone),
+      format: (time: number) => displayDateTimeLocal(time, true, zone).replace('T', ' ') + ' (' + label.dataset.zone + ')' };
+  }
+
   function renderOpenPositions(): void {
     const host = byId<HTMLElement>('open-position-list'); host.replaceChildren();
     byId<HTMLInputElement>('position-initial-deposit').value = String(state.settings.initialDeposit || '');
@@ -965,7 +1000,8 @@ export function installPositionManager(chart: ChartBridge): {
       const closeQty = document.createElement('input'); closeQty.type = 'number'; closeQty.min = '1'; closeQty.step = '1'; closeQty.max = String(position.openLots); closeQty.value = String(position.openLots); closeQty.required = true; closeQty.setAttribute('aria-label', 'Количество лотов для закрытия');
       const closePrice = document.createElement('input'); closePrice.type = 'number'; closePrice.min = '0'; closePrice.step = 'any'; closePrice.required = true; closePrice.value = currentPrice ? String(currentPrice) : ''; closePrice.setAttribute('aria-label', 'Цена закрытия');
       const closeButton = document.createElement('button'); closeButton.type = 'submit'; closeButton.className = 'position-primary'; closeButton.textContent = 'Закрыть объём';
-      closeForm.append(closeQty, closePrice, closeButton);
+      const closeTime = closeTimeField();
+      closeForm.append(closeQty, closePrice, closeButton, closeTime.label);
       closeForm.onsubmit = async event => {
         event.preventDefault(); closeButton.disabled = true;
         try {
@@ -975,8 +1011,9 @@ export function installPositionManager(chart: ChartBridge): {
             if (!latest || latest.status === 'closed' || !Number.isSafeInteger(lots) || lots <= 0 || lots > latest.openLots || !Number.isFinite(price) || price <= 0) {
               announce('Проверьте объём и цену закрытия.', true); return 'not_saved';
             }
-            if (!window.confirm(`Действительно закрыть ${lots} из ${latest.openLots} лот позиции ${latest.ticker} · ${latest.direction === 'long' ? 'Long' : 'Short'} по цене ${price}?\n\nЗакрытие будет записано в журнал и изменит расчёт баланса.\nОтмена — ничего не изменять.`)) return 'not_saved';
-            return performClose(latest, lots, price);
+            const exitTime = validateCloseTimestamp(closeTime.read(), latest.openedAtTime, Date.now() / 1000);
+            if (!window.confirm(`Действительно закрыть ${lots} из ${latest.openLots} лот позиции ${latest.ticker} · ${latest.direction === 'long' ? 'Long' : 'Short'} по цене ${price}, время ${closeTime.format(exitTime)}?\n\nЗакрытие будет записано в журнал и изменит расчёт баланса.\nОтмена — ничего не изменять.`)) return 'not_saved';
+            return performClose(latest, lots, price, exitTime);
           });
           if (result !== 'not_saved') render();
         }
@@ -997,7 +1034,7 @@ export function installPositionManager(chart: ChartBridge): {
       const card = document.createElement('article'); card.className = 'position-card journal-entry';
       const head = document.createElement('header'); const title = document.createElement('strong');
       title.textContent = `${entry.ticker} · ${entry.direction === 'long' ? 'Long' : 'Short'} · закрыто ${entry.closeLots} лот`;
-      const stamp = document.createElement('small'); stamp.textContent = new Date(entry.closedAtTime * 1000).toLocaleString('ru-RU'); head.append(title, stamp); card.append(head);
+      const stamp = document.createElement('small'); stamp.textContent = localDateTimeValue(entry.closedAtTime).replace('T', ' ') + ' (' + displayTimezoneTag() + ')'; head.append(title, stamp); card.append(head);
       const linkedPosition = state.positions.find(position => position.id === entry.positionId);
       const entryPrice = linkedPosition?.avgEntryPrice ?? entry.entryPrice;
       const entrySnapshot = entry.instrumentSnapshot ?? linkedPosition?.instrumentSnapshot;
@@ -1022,9 +1059,10 @@ export function installPositionManager(chart: ChartBridge): {
         const lots = document.createElement('input'); lots.type = 'number'; lots.min = '1'; lots.step = '1'; lots.value = String(entry.closeLots); lots.required = true; lots.setAttribute('aria-label', 'Количество закрытых лотов');
         const exit = document.createElement('input'); exit.type = 'number'; exit.min = '0'; exit.step = 'any'; exit.value = String(entry.exitPrice); exit.required = true; exit.setAttribute('aria-label', 'Цена выхода');
         const save = document.createElement('button'); save.type = 'submit'; save.className = 'position-primary'; save.textContent = 'Сохранить пересчёт';
-        form.append(lots, exit, save); form.onsubmit = async event => {
+        const closeTime = closeTimeField(entry.closedAtTime);
+        form.append(lots, exit, save, closeTime.label); form.onsubmit = async event => {
           event.preventDefault(); if (editingJournalId !== entry.id) return; save.disabled = true;
-          try { await withOperationLock(`journal:${entry.id}`, () => editJournalEntry(entry, lots.valueAsNumber, exit.valueAsNumber)); render(); }
+          try { await withOperationLock(`journal:${entry.id}`, () => editJournalEntry(entry, lots.valueAsNumber, exit.valueAsNumber, closeTime.read())); render(); }
           catch (error) { announce(error instanceof Error ? error.message : 'Не удалось пересчитать запись.', true); }
           finally { save.disabled = false; }
         };
