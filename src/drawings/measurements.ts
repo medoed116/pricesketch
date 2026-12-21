@@ -136,9 +136,11 @@ export function measurement(drawing: Drawing, pixels: Pixel[], transform: Transf
       const zone = (y: number) => [{ x: left, y }, { x: end, y }, { x: end, y: a.y }, { x: left, y: a.y }];
       overlay.fills.push({ corners: zone(b.y), color: '#35caa5' }, { corners: zone(c.y), color: '#f06a80' });
       const ratio = Math.abs((second.price - first.price) / (third.price - first.price));
-      level(a.y, 'Вход ' + number.format(first.price) + ' · П/Р ' + percent.format(ratio), end);
-      level(b.y, 'Цель ' + number.format(second.price) + ' · ' + change(first.price, second.price), end);
-      level(c.y, 'Стоп ' + number.format(third.price) + ' · ' + change(first.price, third.price), end);
+      const distancePercent = (price: number) => first.price === 0 ? '—'
+        : percent.format(Math.abs((price - first.price) / first.price) * 100) + ' %';
+      level(a.y, 'Вход ' + transform.formatPriceLabel(first.price) + ' · П/Р ' + percent.format(ratio), end);
+      level(b.y, 'Цель ' + transform.formatPriceLabel(second.price) + ' · ' + distancePercent(second.price), end);
+      level(c.y, 'Стоп ' + transform.formatPriceLabel(third.price) + ' · ' + distancePercent(third.price), end);
       break;
     }
   }

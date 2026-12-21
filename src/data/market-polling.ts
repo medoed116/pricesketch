@@ -33,7 +33,11 @@ export function createMarketPoller(onError: (error: unknown) => void) {
     const started = Date.now();
     const controller = new AbortController();
     running = controller;
-    const timeout = window.setTimeout(() => controller.abort(), requestTimeout);
+    let timedOut = false;
+    const timeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort(new DOMException('Истекло время ожидания.', 'TimeoutError'));
+    }, requestTimeout);
     try {
       await poll(controller.signal);
       if (running !== controller) return;
@@ -45,7 +49,7 @@ export function createMarketPoller(onError: (error: unknown) => void) {
         delay = Math.min(delay * 2, maxDelay);
         retryAt = Date.now() + delay;
       }
-      onError(error);
+      onError(timedOut ? new Error('Истекло время ожидания.') : error);
     } finally {
       window.clearTimeout(timeout);
       if (running === controller) {
