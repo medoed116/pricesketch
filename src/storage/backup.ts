@@ -2,7 +2,7 @@ import { timeframes } from '../data/instruments';
 import type { Timeframe } from '../data/instruments';
 import { drawingTools, isAnnotation, normaliseDrawingDocument } from '../drawings/model';
 import type { DrawingDocument, DrawingTool } from '../drawings/model';
-import { isFibonacciType, validFibonacciOptions } from '../drawings/fibonacci';
+import { isFibonacciType, normaliseFibonacciLevels, validFibonacciOptions } from '../drawings/fibonacci';
 import { validAppearance } from '../drawings/appearance';
 import { supportsAlert } from '../drawings/alert-rules';
 import { steps } from '../drawings/placement';
@@ -23,8 +23,7 @@ function validDrawing(value: unknown): boolean {
       && (value.alert.afterMinute == null || Number.isSafeInteger(value.alert.afterMinute))
       && (value.alert.frame === undefined || timeframes.includes(value.alert.frame as Timeframe))))
     && (value.label === undefined || (typeof value.label === 'string' && value.label.length <= 160))
-    && (value.levels === undefined || (Array.isArray(value.levels) && value.levels.length > 0 && value.levels.length <= 100
-      && value.levels.every(level => typeof level === 'number' && Number.isFinite(level) && Math.abs(level) <= 1000)))
+    && (value.levels === undefined || normaliseFibonacciLevels(value.levels)!==undefined)
     && (value.fibonacci === undefined || (isFibonacciType(value.type) && validFibonacciOptions(value.fibonacci)))
     && validAppearance(value.appearance)
     && [value.extendStart, value.extendEnd].every(flag => flag === undefined || typeof flag === 'boolean')
@@ -33,7 +32,7 @@ function validDrawing(value: unknown): boolean {
     && (!isAnnotation(value.type as DrawingTool) || typeof value.text === 'string')
     && value.points.every(point => object(point) && Number.isFinite(point.time) && Number.isFinite(point.price));
 }
-function validDocument(value: unknown): value is DrawingDocument {
+export function validDrawingDocument(value: unknown): value is DrawingDocument {
   return object(value) && Array.isArray(value.lines) && value.lines.every(validDrawing)
     && Array.isArray(value.undo) && value.undo.every(item => Array.isArray(item) && item.every(validDrawing))
     && Array.isArray(value.redo) && value.redo.every(item => Array.isArray(item) && item.every(validDrawing));
@@ -61,7 +60,7 @@ export function installBackup(): void {
     try {
       const data: unknown = JSON.parse(await file.text());
       if (!object(data) || data.version !== 1 || !object(data.drawings) || !object(data.settings)
-        || !Object.values(data.drawings).every(validDocument)
+        || !Object.values(data.drawings).every(validDrawingDocument)
         || !settingsKeys.every(key => data.settings && object(data.settings)
           && (data.settings[key] === undefined || data.settings[key] === null || typeof data.settings[key] === 'string'))) {
         throw new Error('Некорректный файл резервной копии');

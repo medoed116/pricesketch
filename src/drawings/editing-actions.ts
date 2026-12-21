@@ -1,4 +1,4 @@
-import { isFibonacci, validFibonacciOptions } from './fibonacci';
+import { fibonacciLevels, isFibonacci, normaliseFibonacciLevels, validFibonacciOptions } from './fibonacci';
 import type { FibonacciOptions } from './fibonacci';
 import type { Appearance } from './appearance';
 import { degrees } from './degree';
@@ -45,7 +45,11 @@ export function editingActions(
     },
     levels(values: number[]) {
       const line = activeLine();
-      if (line && !line.locked && isFibonacci(line)) replace({ ...line, levels: values });
+      const levels=normaliseFibonacciLevels(values);
+      if (!line||line.locked||!isFibonacci(line)||!levels) return;
+      const previous=fibonacciLevels(line);
+      if (levels.length===previous.length&&levels.every((n,i)=>n===previous[i])) return;
+      replace({ ...line, levels });
     },
     remove() {
       const line = activeLine();

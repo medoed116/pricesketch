@@ -19,6 +19,13 @@ export function fibonacciLevels(drawing: Drawing): readonly number[] {
   return drawing.type === 'fib-extension' ? extension : correction;
 }
 
+/** Validate at action and backup boundaries, independent of the text editor. */
+export function normaliseFibonacciLevels(value: unknown): number[] | undefined {
+  if (!Array.isArray(value)||!value.length||value.length>100) return;
+  if (!value.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=1000)) return;
+  return [...new Set<number>(value)].sort((a,b)=>a-b);
+}
+
 export function parseLevels(text: string): number[] | undefined {
   const entries = text.split(/[;\n]+/).map(value => value.trim()).filter(Boolean);
   if (!entries.length || entries.length > 100) return;
@@ -26,8 +33,7 @@ export function parseLevels(text: string): number[] | undefined {
     const normalized = value.replace(',', '.');
     return /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized) ? Number(normalized) : NaN;
   });
-  if (numbers.some(number => !Number.isFinite(number) || Math.abs(number) > 1000)) return;
-  return [...new Set(numbers)].sort((a, b) => a - b);
+  return normaliseFibonacciLevels(numbers);
 }
 
 export interface FibonacciLevelStyle {
