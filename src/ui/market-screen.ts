@@ -6,7 +6,7 @@ import { findInstrument, minuteGridVersion, usesMinuteGrid } from '../data/instr
 import type { Instrument, Timeframe } from '../data/instruments';
 import { combineCandles, firstChangedCandle, loadDataVersion, loadMarketPage } from '../data/market';
 import type { MarketPage } from '../data/market';
-import { createMarketPoller } from '../data/market-polling';
+import { createMarketPoller, setMarketRapid } from '../data/market-polling';
 import { moexClosure } from '../data/market-session';
 import { readHistory, readPreferences, saveHistory, savePreferences } from '../data/market-storage';
 import type { CachedHistory } from '../data/market-storage';
@@ -58,7 +58,10 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
   let requested: Selection | undefined;
   let displayed: Selection | undefined;
   let demo = false;
-  const collection = installMarketCollection(() => requested?.history?.updatedAt, poll.setRapid);
+  const collection = installMarketCollection(() => requested?.history?.updatedAt, value => {
+    poll.setRapid(value);
+    setMarketRapid(value);
+  });
   const portfolioPoll = createMarketPoller(error => {
     const message = describeError(error);
     if (message) positionManager.setPortfolioMarketError(`Не удалось обновить котировки портфеля. ${message}`);

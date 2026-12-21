@@ -3,6 +3,7 @@ import type { PaneId, PaneSettings, WorkspaceLayout } from '../chart/workspace-m
 import { mountPriceView } from '../chart/price-view';
 import type { BasicChartMode } from '../chart/price-view';
 import { createPaneMarketController, createPaneMarketSource } from '../data/pane-market';
+import { createMarketPoller, subscribeMarketRapid } from '../data/market-polling';
 import type { PaneMarketState } from '../data/pane-market';
 import { instruments, timeframes } from '../data/instruments';
 import { readPreferences } from '../data/market-storage';
@@ -95,7 +96,6 @@ export function installChartWorkspace(): void {
   let workspace = createWorkspace(initialSettings());
   let firstSplit = true;
   let editing: AuxiliaryId | undefined;
-  let timer: number | undefined;
   const source = createPaneMarketSource();
   const mounted = new Map<AuxiliaryId, ReturnType<typeof mountAuxiliary>>();
 
@@ -227,7 +227,26 @@ export function installChartWorkspace(): void {
     });
     view.onNearStart(() => { if (!document.hidden) void market.loadEarlier(); });
     const unsubscribe = onDisplayTimezoneChange(renderStatus);
-    refresh.onclick = () => { if (!document.hidden) void market.refresh(); };
+    let rapid = false;
+    const poller = createMarketPoller(() => { /* Controller has already published the error. */ });
+    const pollTask = async (signal: AbortSignal) => {
+      if (market.state().phase === 'loading') return;
+      await market.refresh(signal, rapid);
+      const state = market.state();
+      if (state.phase === 'error') throw Error(state.error ?? 'Не удалось обновить свечи');
+    };
+    const unsubscribeRapid = subscribeMarketRapid(value => {
+      rapid = value;
+      poller.setRapid(value);
+      if (value) poller.checkNow();
+    });
+    function pause() { poller.suspend(); market.pause(); }
+    function resume() { poller.resume(); }
+    function onVisibility() { if (document.hidden) pause(); else resume(); }
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', pause);
+    window.addEventListener('pageshow', resume);
+    refresh.onclick = () => { if (!document.hidden) void market.refresh(undefined, true); };
     function apply(settings: PaneSettings) {
       const basic = basicMode(settings.mode);
       const label = id.toUpperCase() + ' · ' + settings.ticker + ' · ' + settings.timeframe;
@@ -239,28 +258,23 @@ export function installChartWorkspace(): void {
       void market.select(settings);
     }
     apply(initial);
+    poller.setTask(pollTask);
+    if (document.hidden) pause();
     return {
-      apply, refresh: () => market.refresh(),
+      apply,
       setActive(active: boolean) {
         pane.dataset.active = String(active);
         settingsButton.setAttribute('aria-pressed', String(active));
       },
-      dispose() { unsubscribe(); market.dispose(); view.dispose(); pane.remove(); },
+      dispose() {
+        unsubscribe(); unsubscribeRapid(); poller.dispose();
+        document.removeEventListener('visibilitychange', onVisibility);
+        window.removeEventListener('pagehide', pause);
+        window.removeEventListener('pageshow', resume);
+        market.dispose(); view.dispose(); pane.remove();
+      },
     };
   }
-
-  function stopPolling() { window.clearInterval(timer); timer = undefined; }
-  function refreshVisible() {
-    if (document.hidden) return;
-    for (const pane of mounted.values()) void pane.refresh();
-  }
-  function syncPolling() {
-    stopPolling();
-    if (mounted.size && !document.hidden) timer = window.setInterval(refreshVisible, 30_000);
-  }
-  document.addEventListener('visibilitychange', () => { syncPolling(); refreshVisible(); });
-  window.addEventListener('pagehide', stopPolling);
-  window.addEventListener('pageshow', () => { syncPolling(); refreshVisible(); });
 
   function applyLayout(layout: WorkspaceLayout) {
     if (layout !== 'single' && firstSplit) { workspace = createWorkspace(initialSettings()); firstSplit = false; }
@@ -284,7 +298,6 @@ export function installChartWorkspace(): void {
     open.setAttribute('aria-pressed', String(workspace.layout !== 'single'));
     for (const button of options.querySelectorAll<HTMLButtonElement>('[data-layout]'))
       button.setAttribute('aria-pressed', String(button.dataset.layout === workspace.layout));
-    syncPolling();
   }
   for (const layout of Object.keys(layouts) as WorkspaceLayout[]) {
     const button = document.createElement('button');

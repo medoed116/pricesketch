@@ -352,6 +352,18 @@ def chart_smoke(browser):
         expect(b).to_have_attribute("data-bars", "241")
         page.locator("#workspace-primary-head button").click()
         print("PASS shared IndexedDB retains deep history after auxiliary remount", flush=True)
+        # Simulate application-wide collection mode without a token or GitHub call.
+        with page.expect_request(lambda req: "/data/market/SBER/5m/tail.json" in req.url):
+            page.evaluate("""async () => {
+              const {setMarketRapid}=await import('/pricesketch/src/data/market-polling.ts');
+              setMarketRapid(true);
+            }""")
+        pane_ready("b", "SBER", "5m")
+        page.evaluate("""async () => {
+          const {setMarketRapid}=await import('/pricesketch/src/data/market-polling.ts');
+          setMarketRapid(false);
+        }""")
+        print("PASS collection refresh mode reaches visible auxiliary chart", flush=True)
         print("PASS auxiliary history prepend and tail refresh retain older candles", flush=True)
         for width, height in ((320, 844), (390, 844), (430, 844), (844, 390)):
             page.set_viewport_size({"width": width, "height": height})

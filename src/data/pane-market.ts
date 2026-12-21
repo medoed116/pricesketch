@@ -18,27 +18,27 @@ export interface PaneSnapshot extends PriceSnapshot {
   readonly nextPage?: number;
 }
 type Operation = 'refresh' | 'earlier';
-type Loader = (market: PaneMarket, signal: AbortSignal, previous?: PaneSnapshot, operation?: Operation) => Promise<PaneSnapshot>;
+type Loader = (market: PaneMarket, signal: AbortSignal, previous?: PaneSnapshot, operation?: Operation, fresh?: boolean) => Promise<PaneSnapshot>;
 interface Source {
   version(signal: AbortSignal): Promise<number>;
-  page(instrument: Instrument, frame: Timeframe, version: number, signal: AbortSignal, page: number | 'tail'): Promise<MarketPage>;
+  page(instrument: Instrument, frame: Timeframe, version: number, signal: AbortSignal, page: number | 'tail', cache: 'no-cache' | 'no-store'): Promise<MarketPage>;
 }
 const defaultSource: Source = {
   version: loadDataVersion,
-  page: (instrument, frame, version, signal, page) => loadMarketPage(instrument, frame, page, signal, 'no-cache', version),
+  page: (instrument, frame, version, signal, page, cache) => loadMarketPage(instrument, frame, page, signal, cache, version),
 };
 
 /** Shared in-flight auxiliary requests and the existing versioned candle cache. */
 export function createPaneMarketSource(source: Source = defaultSource): Loader {
   const manifest = createRequestPool((_key: 'manifest', signal) => source.version(signal));
   const pages = createRequestPool(async (key: string, signal): Promise<PaneSnapshot> => {
-    const [versionString, ticker, frame, pageString] = key.split('/');
+    const [versionString, ticker, frame, pageString, cache] = key.split('/');
     const version = Number(versionString);
     const instrument = findInstrument(ticker);
     if (!instrument) throw new Error('Неизвестный инструмент');
     const timeframe = frame as Timeframe;
     const index = pageString === 'tail' ? 'tail' : Number(pageString);
-    const page = await source.page(instrument, timeframe, version, signal, index);
+    const page = await source.page(instrument, timeframe, version, signal, index, cache === 'no-store' ? 'no-store' : 'no-cache');
     if (page.dataVersion !== version || (usesMinuteGrid(timeframe) && page.minuteGridVersion !== minuteGridVersion))
       throw new Error('Версия данных изменилась');
     return Object.freeze({
@@ -63,9 +63,9 @@ export function createPaneMarketSource(source: Source = defaultSource): Loader {
     return Object.freeze({ ...latest, nextPage: 1,
       candles: Object.freeze([...prefix, ...latest.candles]) });
   }
-  const load: Loader = async (market, signal, previous, operation = 'refresh') => {
+  const load: Loader = async (market, signal, previous, operation = 'refresh', fresh = false) => {
     const version = await manifest.request('manifest', signal);
-    const request = (page: number | 'tail') => pages.request(`${version}/${market.ticker}/${market.timeframe}/${page}`, signal);
+    const request = (page: number | 'tail') => pages.request(`${version}/${market.ticker}/${market.timeframe}/${page}/${fresh ? 'no-store' : 'no-cache'}`, signal);
     if (!previous || previous.dataVersion !== version) return request(0);
     if (operation === 'earlier') {
       if (previous.nextPage === undefined || previous.pages === undefined || previous.nextPage >= previous.pages) return previous;
@@ -98,8 +98,8 @@ export function createPaneMarketSource(source: Source = defaultSource): Loader {
   };
   // Injected sources remain pure and deterministic in unit tests. The app
   // shares only validated market history, never drawing or portfolio storage.
-  return async (market, signal, previous, operation) => {
-    const snapshot = await load(market, signal, previous, operation);
+  return async (market, signal, previous, operation, fresh) => {
+    const snapshot = await load(market, signal, previous, operation, fresh);
     if (signal.aborted) throw signal.reason;
     if (source !== defaultSource || snapshot === previous || snapshot.pages === undefined || snapshot.nextPage === undefined)
       return snapshot;
@@ -140,17 +140,27 @@ export function createPaneMarketController(load: Loader, publish: (state: PaneMa
   function same(a: PaneMarket, b: PaneMarket) {
     return a.ticker === b.ticker && a.timeframe === b.timeframe;
   }
-  function begin(market: PaneMarket, previous?: PaneSnapshot, operation: Operation = 'refresh'): Promise<void> {
+  function begin(market: PaneMarket, previous?: PaneSnapshot, operation: Operation = 'refresh', fresh = false, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.resolve();
     cancel();
     const controller = new AbortController();
     current = controller;
     const selection = { ...market };
     const active = () => !disposed && current === controller && !controller.signal.aborted;
     emit({ phase: 'loading', market: selection, snapshot: previous });
-    const work = Promise.resolve().then(() => {
+    // Race cancellation even if a custom transport or storage read ignores abort.
+    let rejectAbort!: (reason: unknown) => void;
+    const aborted = new Promise<never>((_, reject) => { rejectAbort = reject; });
+    const onAbort = () => rejectAbort(controller.signal.reason);
+    const forwardAbort = () => controller.abort(signal?.reason);
+    controller.signal.addEventListener('abort', onAbort, { once: true });
+    signal?.addEventListener('abort', forwardAbort, { once: true });
+    if (signal?.aborted) forwardAbort();
+    const loaded = Promise.resolve().then(() => {
       if (!active()) return undefined;
-      return load(selection, controller.signal, previous, operation);
-    }).then(snapshot => {
+      return load(selection, controller.signal, previous, operation, fresh);
+    });
+    const work = Promise.race([loaded, aborted]).then(snapshot => {
       if (!active() || !snapshot) return;
       if (!same(selection, snapshot)) throw new Error('Ответ для другого инструмента или таймфрейма');
       if (previous && (snapshot.dataVersion < previous.dataVersion ||
@@ -159,9 +169,11 @@ export function createPaneMarketController(load: Loader, publish: (state: PaneMa
       }
       emit({ phase: 'ready', market: selection, snapshot });
     }).catch(error => {
-      if (active()) emit({ phase: 'error', market: selection, snapshot: previous,
+      if (!disposed && current === controller) emit({ phase: 'error', market: selection, snapshot: previous,
         error: error instanceof Error ? error.message : String(error) });
     }).finally(() => {
+      controller.signal.removeEventListener('abort', onAbort);
+      signal?.removeEventListener('abort', forwardAbort);
       if (current === controller) { current = undefined; running = undefined; }
     });
     running = work;
@@ -177,9 +189,16 @@ export function createPaneMarketController(load: Loader, publish: (state: PaneMa
       }
       return begin(market);
     },
-    refresh(): Promise<void> {
-      if (disposed || state.phase === 'idle') return Promise.resolve();
-      return running ?? begin(state.market, state.snapshot);
+    refresh(signal?: AbortSignal, fresh = false): Promise<void> {
+      if (disposed || state.phase === 'idle' || signal?.aborted) return Promise.resolve();
+      return running ?? begin(state.market, state.snapshot, 'refresh', fresh, signal);
+    },
+    pause(): void {
+      if (disposed || state.phase !== 'loading') return;
+      const previous = state;
+      cancel();
+      emit(previous.snapshot ? { phase: 'ready', market: previous.market, snapshot: previous.snapshot }
+        : { phase: 'error', market: previous.market, error: 'Обновление приостановлено' });
     },
     loadEarlier(): Promise<void> {
       if (disposed || state.phase === 'idle' || !state.snapshot || state.snapshot.nextPage === undefined ||
