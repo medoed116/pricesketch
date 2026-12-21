@@ -10,7 +10,7 @@ export function advancedFibonacciOverlay(drawing: Drawing, points: readonly Pixe
   const [a,b,c] = points;
   const {width,height} = transform.size;
   if (!a || !b || !points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))) return;
-  if (drawing.type==='fib-circles'||drawing.type==='fib-arcs') return radialFibonacciOverlay(drawing,points,transform.size);
+  if (drawing.type==='fib-circles'||drawing.type==='fib-arcs') return radialFibonacciOverlay(drawing,points,transform);
   const dx=b.x-a.x, dy=b.y-a.y;
   if (Math.abs(dx)<0.01) return;
   const type=drawing.type;

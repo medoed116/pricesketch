@@ -29,8 +29,8 @@ export const steps: Record<DrawingTool, string[]> = {
   'fib-extension': ['Укажите начало движения', 'Укажите конец движения', 'Укажите конец коррекции'],
   'fib-time-zones': ['Укажите начало периода', 'Укажите базовый интервал'],
   'fib-trend-time': ['Укажите начало движения', 'Укажите конец движения', 'Укажите начало прогноза'],
-  'fib-circles': ['Укажите центр окружностей', 'Укажите базовый радиус'],
-  'fib-arcs': ['Укажите начало движения', 'Укажите конец движения — центр дуг'],
+  'fib-circles': ['Укажите центр окружностей', 'Укажите радиус: другая цена и время'],
+  'fib-arcs': ['Укажите начало движения', 'Укажите центр дуг: другая цена и время'],
   'fib-fan': ['Укажите начало движения', 'Укажите конец движения'],
   'fib-channel': ['Укажите начало базовой линии', 'Укажите конец базовой линии', 'Укажите уровень 1'],
   channel: ['Укажите начало границы', 'Укажите конец границы', 'Укажите вторую границу'],
@@ -92,10 +92,7 @@ export function validAnchors(tool: DrawingTool, points: readonly DrawingPoint[],
   if (tool === 'fib-retracement' || tool === 'fib-extension') return a.price !== b.price;
   if (tool === 'fib-time-zones' || tool === 'fib-trend-time') return a.time !== b.time;
   if (tool === 'fib-circles' || tool === 'fib-arcs') {
-    if (a.time === b.time && a.price === b.price) return false;
-    if (!transform) return true;
-    const p=transform.point(a),q=transform.point(b);
-    return !!p&&!!q&&Math.hypot(q.x-p.x,q.y-p.y)>0.01;
+    return Number.isFinite(b.time-a.time)&&Number.isFinite(b.price-a.price)&&a.time!==b.time&&a.price!==b.price;
   }
   if (tool === 'fib-fan') return a.time !== b.time && a.price !== b.price;
   if (tool === 'fib-channel') {
