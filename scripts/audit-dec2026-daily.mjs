@@ -50,13 +50,16 @@ export async function readPublished(fetchJson, url) {
 export function compareDaily(ticker, raw, snapshot, now, start=from, end=till) {
   const moex = dateRows(raw, c=>c.begin.slice(0,10), 'ISS');
   const local = dateRows(snapshot.candles, c=>moscowDate(c.time), 'PriceSketch');
+  const today = moscowDate(Math.floor(now/1000));
   const dates = [...new Set([...moex.keys(), ...local.keys()])].filter(d=>d>=start&&d<=end).sort();
   return dates.map(date=>{
     const c=moex.get(date), p=local.get(date);
+    const sourceEnd=c?endTime(c):undefined;
     const different=c&&p?fields.filter(key=>Math.abs(c[key]-p[key])>1e-8):[];
     // Торговая дата ISS может быть позже календарной даты (вечерняя/выходная сессия).
-    // До указанного ISS конца или при снимке, сделанном ранее него, окончательное сравнение невозможно.
-    const status=!c?'PUBLISHED_ONLY':endTime(c)>now?'PROVISIONAL_ISS':endTime(c)>Date.parse(snapshot.updatedAt)?'SNAPSHOT_BEFORE_CLOSE':!p?'MISSING_IN_HISTORY':different.length?'DIFF_'+different.join('_'):'MATCH';
+    // Для активной свечи end может обозначать последнее наблюдение, а не закрытие сессии.
+    // Текущую и будущую торговые даты считаем предварительными независимо от end.
+    const status=!c?(date>=today?'PROVISIONAL_PUBLISHED_ONLY':'PUBLISHED_ONLY'):date>=today||sourceEnd>now?'PROVISIONAL_ISS':sourceEnd>Date.parse(snapshot.updatedAt)?'SNAPSHOT_BEFORE_ISS_END':!p?'MISSING_IN_HISTORY':different.length?'DIFF_'+different.join('_'):'MATCH';
     return {ticker,date,begin:c?.begin,end:c?.end, ...Object.fromEntries(fields.map(k=>['moex_'+k,c?.[k]])), ...Object.fromEntries(fields.map(k=>['published_'+k,p?.[k]])), status, moex_color:c?(c.close>c.open?'green':c.close<c.open?'red':'doji'):'unknown'};
   });
 }

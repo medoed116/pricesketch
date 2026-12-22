@@ -17,7 +17,9 @@ test('Moscow date and complete history distinguish match, real missing and diffe
 test('Future trading date and snapshot before end are not final discrepancies',()=>{
   const c=iss('2026-12-21'), old=snapshot([], '2026-12-19T21:00:00Z');
   assert.equal(compareDaily('TEST',[c],old,Date.parse('2026-12-19T21:00:00Z'))[0].status,'PROVISIONAL_ISS');
-  assert.equal(compareDaily('TEST',[c],old,Date.parse('2026-12-22T03:00:00Z'))[0].status,'SNAPSHOT_BEFORE_CLOSE');
+  assert.equal(compareDaily('TEST',[c],old,Date.parse('2026-12-22T03:00:00Z'))[0].status,'SNAPSHOT_BEFORE_ISS_END');
+  const partial={...iss('2026-12-22'),end:'2026-12-22 17:52:37'};
+  assert.equal(compareDaily('TEST',[partial],old,Date.parse('2026-12-22T14:54:27Z'))[0].status,'PROVISIONAL_ISS');
 });
 test('Reject duplicates and invalid OHLCV instead of yielding misleading matches',()=>{
   const c=iss('2026-12-21');
