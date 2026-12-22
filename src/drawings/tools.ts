@@ -257,6 +257,8 @@ export function installDrawingTools(actions: Actions) {
 
   activate(get('drawing-done'), actions.done);
   activate(get('drawing-edit-mode'), () => {
+    const event = new CustomEvent('drawing-edit-request', { bubbles: true, cancelable: true });
+    if (!get('drawing-edit-mode').dispatchEvent(event)) return;
     picker.close();
     actions.edit();
   });
@@ -359,7 +361,7 @@ export function installDrawingTools(actions: Actions) {
       updateQuickStyle(line);
       menu.disabled = !line;
       lineActions.hidden = !state.enabled || !line;
-      if (!state.available && picker.open) picker.close();
+      if (!state.available && picker.open && (!picker.dataset.pane || picker.dataset.pane === 'a')) picker.close();
       if (!state.enabled || !line) {
         if (dialog.open && !positionDraftDirty) dialog.close();
         if (!positionDraftDirty) selectedDrawing = undefined;

@@ -5,7 +5,7 @@ import type { DrawingTool } from './model';
 
 type CatalogTool = DrawingTool | CaptureTool;
 const names = { ...drawingTools, ...captureTools };
-export const drawingCatalogGroups: Record<string, CatalogTool[]> = {
+const groups: Record<string, CatalogTool[]> = {
   'Избранное': [],
   'Инструменты': ['ruler', 'capture-three', 'capture-range'],
   'Линии тренда': ['trend-line', 'ray', 'info-line', 'extended-line', 'trend-angle', 'horizontal-line', 'horizontal-ray', 'vertical-line', 'cross-line', 'channel', 'flat-channel', 'disjoint-channel', 'pitchfork', 'modified-schiff'],
@@ -59,32 +59,24 @@ const icons: Record<CatalogTool, string> = {
   'elliott-double': 'M1 4l7 15 6 -10 8 10', 'elliott-triple': 'M1 3l5 16 5 -10 4 8 4 -7 4 12',
 };
 
-export const drawingFavoritesKey = 'replicatw.drawings.favorites';
-export const drawingFavoritesChanged = 'pricesketch:drawing-favorites-changed';
-export function readDrawingFavorites(): Set<CatalogTool> {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(drawingFavoritesKey) || '[]');
-    return new Set(Array.isArray(stored) ? stored.filter((tool): tool is CatalogTool => typeof tool === 'string' && Object.hasOwn(names, tool)) : []);
-  } catch { return new Set(); }
-}
-export function saveDrawingFavorites(favorites: ReadonlySet<CatalogTool>): void {
-  try { localStorage.setItem(drawingFavoritesKey, JSON.stringify([...favorites])); } catch { /* Session-only favorites. */ }
-  window.dispatchEvent(new Event(drawingFavoritesChanged));
-}
-
 export function installCatalog(choose: (tool: CatalogTool) => void) {
   const list = document.getElementById('drawing-tool-list')!;
   const tabs = document.getElementById('drawing-groups')!;
   const search = document.querySelector<HTMLInputElement>('#drawing-search')!;
-  let favorites = readDrawingFavorites();
+  const prefs = 'replicatw.drawings.favorites';
+  let favorites = new Set<CatalogTool>();
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(prefs) || '[]');
+    if (Array.isArray(stored)) favorites = new Set(stored.filter((tool): tool is CatalogTool => typeof tool === 'string' && Object.hasOwn(names, tool)));
+  } catch { /* Настройки по умолчанию. */ }
   let group = 'Линии тренда';
   let selected: CatalogTool;
   function render() {
     const query = search.value.trim().toLocaleLowerCase('ru');
     for (const tab of tabs.querySelectorAll('button')) tab.setAttribute('aria-pressed', String(!query && tab.textContent === group));
     document.getElementById('drawing-utilities')!.hidden = !!query || group !== 'Инструменты';
-    const tools = query ? Object.values(drawingCatalogGroups).flat().filter(t => names[t].toLocaleLowerCase('ru').includes(query))
-      : group === 'Избранное' ? Object.values(drawingCatalogGroups).flat().filter(t => favorites.has(t)) : drawingCatalogGroups[group];
+    const tools = query ? Object.values(groups).flat().filter(t => names[t].toLocaleLowerCase('ru').includes(query))
+      : group === 'Избранное' ? Object.values(groups).flat().filter(t => favorites.has(t)) : groups[group];
     list.replaceChildren();
     for (const tool of tools) {
       const button = document.createElement('button');
@@ -98,7 +90,7 @@ export function installCatalog(choose: (tool: CatalogTool) => void) {
       button.toggleAttribute('data-star', favorites.has(tool));
       const toggle = () => {
         if (favorites.has(tool)) favorites.delete(tool); else favorites.add(tool);
-        saveDrawingFavorites(favorites);
+        try { localStorage.setItem(prefs, JSON.stringify([...favorites])); } catch { /* Выбор действует в этом сеансе. */ }
         button.toggleAttribute('data-star', favorites.has(tool));
       };
       let timer: number | undefined, held = false;
@@ -106,19 +98,22 @@ export function installCatalog(choose: (tool: CatalogTool) => void) {
       button.onpointerup = button.onpointercancel = button.onpointerleave = () => clearTimeout(timer);
       button.oncontextmenu = event => event.preventDefault();
       button.onkeydown = event => { if (event.key === 'F2') { event.preventDefault(); toggle(); render(); } };
-      button.onclick = () => { if (!held) choose(tool); else render(); };
+      button.onclick = () => {
+        if (held) { render(); return; }
+        const event = new CustomEvent('drawing-tool-choice', { bubbles: true, cancelable: true, detail: tool });
+        if (button.dispatchEvent(event)) choose(tool);
+      };
       list.append(button);
     }
     if (!tools.length) list.textContent = query ? 'Инструменты не найдены' : 'Удерживайте инструмент, чтобы добавить его в избранное.';
   }
-  for (const name of Object.keys(drawingCatalogGroups)) {
+  for (const name of Object.keys(groups)) {
     const tab = document.createElement('button');
     tab.textContent = name;
     tab.onclick = () => { group = name; search.value = ''; render(); };
     tabs.append(tab);
   }
   search.oninput = render;
-  window.addEventListener(drawingFavoritesChanged, () => { favorites = readDrawingFavorites(); render(); });
   render();
   return (tool: CatalogTool) => {
     selected = tool;

@@ -124,15 +124,6 @@
 #workspace-edit-strip button { min-height:25px; padding:2px 5px; font-size:11px; color:inherit; background:#353539; border:1px solid #555; border-radius:4px; }
 #workspace-edit-strip button:disabled { opacity:.45; }
 
-/* Keep the expanded catalog scrollable even on a narrow mobile sheet. */
-#workspace-drawing-options { grid-template-columns:repeat(2,minmax(0,1fr)); overflow-y:auto; }
-#workspace-drawing-options .workspace-drawing-group { grid-column:1/-1; margin:5px 0 0; font-size:12px; color:var(--muted); }
-#workspace-drawing-options button { min-width:0; min-height:38px; white-space:normal; overflow-wrap:anywhere; }
-@media(max-width:900px),(max-height:500px) {
-  #workspace-drawing-dialog[open] > .workspace-dialog-body { flex:0 1 auto; margin-top:auto; }
-  #workspace-drawing-dialog[open] > .debug-heading { margin-top:0!important; }
-}
-
 #workspace-edit-strip button[hidden] { display:none!important; }
 
 #workspace-style-form input, #workspace-coordinate-fields input { box-sizing:border-box; min-width:0; width:100%; min-height:40px; background:#303033;color:#eee;border:1px solid #545459;border-radius:8px;padding:0 5px;font-size:16px; }
@@ -160,7 +151,5 @@
 #workspace-positions-open { flex:none; width:auto; min-width:58px; padding-inline:5px; }
 #workspace-positions-open:disabled {opacity:.45;}
 
-/* Auxiliary catalog search uses the same mobile-friendly field geometry as the main picker. */
-#workspace-drawing-search { box-sizing:border-box; width:calc(100% - 24px); margin:8px 12px; min-height:40px; padding:6px 10px; border:1px solid #555; border-radius:8px; background:#303033; color:#eee; font-size:16px; }
-.workspace-catalog-search-label { display:block; margin:8px 12px 0; color:var(--muted); font-size:12px; }
-#workspace-drawing-options :is(button,.workspace-drawing-group)[hidden] { display:none!important; }
+#drawing-picker[open] .workspace-history-action:not([hidden]) { position:absolute; left:5px; top:50%; transform:translateY(-50%); width:34px; height:34px; border:1px solid #48484c; border-radius:50%; color:#e7e7eb; background:#202022; font-size:20px; }
+#drawing-picker[open] #workspace-redo:not([hidden]) { left:43px; }

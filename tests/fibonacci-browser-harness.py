@@ -298,8 +298,35 @@ def chart_smoke(browser):
         page.locator("#workspace-active-ticker").click()
         expect(page.locator("#workspace-pane-title")).to_have_text("График C")
         page.locator("#workspace-pane-dialog .debug-close").click()
+        # One picker for A/B/C: search, hold-to-favorite and routing on C.
+        page.locator('#workspace-aux-drawing').click()
+        picker = page.locator('#drawing-picker')
+        expect(picker).to_be_visible()
+        page.locator('#drawing-search').fill('линия тренда')
+        tile = page.locator('#drawing-tool-list [data-tool="trend-line"]')
+        # Use the actual catalog label, independent of translation word order.
+        if not tile.count():
+            page.locator('#drawing-search').fill('тренд')
+        expect(tile).to_be_visible()
+        tile.hover()
+        page.mouse.down()
+        page.wait_for_timeout(650)
+        page.mouse.up()
+        expect(picker).to_be_visible()
+        expect(tile).to_have_attribute('data-star', '')
+        page.locator('#drawing-groups').get_by_role('button', name='Избранное', exact=True).click()
+        expect(tile).to_be_visible()
+        tile.tap()
+        expect(page.locator('#workspace-active-notice')).to_contain_text('Коснитесь начала линии')
+        expect(page.locator('.workspace-pane[data-pane=c] .workspace-pane-chart')).to_have_class('workspace-pane-chart workspace-drawing-placement')
+        page.locator('#workspace-aux-drawing').click()
+        assert page.evaluate(READ) == snapshot
         page.locator("#workspace-primary-head button").click()
         expect(host).to_have_attribute("data-active", "a")
+        page.locator('#drawing-toggle').click()
+        expect(picker).to_be_visible()
+        expect(tile).to_have_attribute('data-star', '')
+        picker.locator('.debug-close').click()
         expect(page.locator("#workspace-primary-controls #timeframe-button")).to_be_visible()
         expect(page.locator("#indicators-toggle")).to_be_visible()
         for frame in ("3h", "1h"):
@@ -316,9 +343,18 @@ def chart_smoke(browser):
         expect(b).to_have_attribute("data-bars", "120")
         canvas = b.locator(".workspace-pane-chart")
         canvas.click()
+        def catalog_tool(tool):
+            page.locator('#drawing-search').fill('')
+            for tab in page.locator('#drawing-groups button').all():
+                tab.click()
+                item = page.locator(f'#drawing-tool-list button[data-tool="{tool}"]')
+                if item.count():
+                    item.click()
+                    return
+            raise AssertionError('Инструмент отсутствует в общем каталоге: '+tool)
         expect(page.locator("#workspace-aux-drawing")).to_be_visible()
         page.locator("#workspace-aux-drawing").click()
-        page.locator('#workspace-drawing-options button[data-tool="trend-line"]').click()
+        catalog_tool('trend-line')
         expect(page.locator("#workspace-active-notice")).to_contain_text("Коснитесь начала линии")
         expect(canvas).to_have_class("workspace-pane-chart workspace-drawing-placement")
         bounds = canvas.bounding_box()
@@ -337,7 +373,7 @@ def chart_smoke(browser):
         assert page.evaluate(READ) == snapshot
         # Switching active panes cancels an unfinished placement.
         page.locator("#workspace-aux-drawing").click()
-        page.locator('#workspace-drawing-options button[data-tool="rectangle"]').click()
+        catalog_tool('rectangle')
         canvas.click(position={"x":bounds["width"]*0.25,"y":bounds["height"]*0.40})
         expect(page.locator("#workspace-active-notice")).to_contain_text("Коснитесь противоположного угла")
         page.locator("#workspace-primary-head button").click()
@@ -347,8 +383,11 @@ def chart_smoke(browser):
         print("PASS auxiliary drawing creation uses primary owner, shared undo and cancel", flush=True)
         # Select the midpoint of the existing trend line and drag it.
         page.locator("#workspace-aux-drawing").click()
-        page.locator('#workspace-drawing-options button[data-action="edit"]').click()
+        edit = page.locator('#drawing-edit-mode').bounding_box()
+        assert edit
+        page.touchscreen.tap(edit['x'] + edit['width']/2, edit['y'] + edit['height']/2)
         expect(page.locator("#workspace-active-notice")).to_contain_text("Выберите рисунок")
+        assert page.evaluate(READ) == snapshot
         bounds=canvas.bounding_box()
         assert bounds
         x=bounds["x"]+bounds["width"]*0.40
@@ -363,11 +402,11 @@ def chart_smoke(browser):
         assert moved_b["lines"][0]["points"] != saved_b["lines"][0]["points"]
         for action, expected in (("undo",saved_b["lines"]),("redo",moved_b["lines"])):
             page.locator("#workspace-aux-drawing").click()
-            page.locator(f'#workspace-drawing-options button[data-action="{action}"]').click()
+            page.locator(f'#workspace-{action}').click()
             expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
             assert page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))["lines"] == expected
         page.locator("#workspace-aux-drawing").click()
-        page.locator('#workspace-drawing-options button[data-action="edit"]').click()
+        page.locator('#drawing-edit-mode').click()
         bounds=canvas.bounding_box()
         canvas.click(position={"x":bounds["width"]*0.40+15,"y":bounds["height"]*0.50+10})
         expect(page.locator("#workspace-delete-drawing")).to_be_enabled()
@@ -383,8 +422,7 @@ def chart_smoke(browser):
             ("elliott-correction",[(.16,.35),(.30,.67),(.44,.43),(.60,.72)]),
         ):
             page.locator("#workspace-aux-drawing").click()
-            expect(page.locator('#workspace-drawing-options button[data-tool]')).to_have_count(46)
-            page.locator(f'#workspace-drawing-options button[data-tool="{tool}"]').click()
+            catalog_tool(tool)
             for px,py in positions:
                 bounds=canvas.bounding_box()
                 assert bounds
@@ -395,14 +433,14 @@ def chart_smoke(browser):
             assert document_b["lines"][0]["type"] == tool
             assert len(document_b["lines"][0]["points"]) == len(positions)
             page.locator("#workspace-aux-drawing").click()
-            page.locator('#workspace-drawing-options button[data-action="undo"]').click()
+            page.locator('#workspace-undo').click()
             expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
             assert page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))["lines"] == []
         assert page.evaluate(READ) == snapshot
         print("PASS auxiliary Fibonacci, channel, Elliott creation and undo", flush=True)
         def choose_aux(tool):
             page.locator("#workspace-aux-drawing").click()
-            page.locator(f'#workspace-drawing-options button[data-tool="{tool}"]').click()
+            catalog_tool(tool)
         def tap_aux(px, py):
             bounds = canvas.bounding_box()
             assert bounds
@@ -411,7 +449,7 @@ def chart_smoke(browser):
             return page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))["lines"]
         def undo_aux():
             page.locator("#workspace-aux-drawing").click()
-            page.locator('#workspace-drawing-options button[data-action="undo"]').click()
+            page.locator('#workspace-undo').click()
             expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
             assert read_aux() == []
         # All three remaining drawing-only tools must not open actual positions.
@@ -471,7 +509,7 @@ def chart_smoke(browser):
         original_line=read_aux()[0]
         def open_aux_style():
             page.locator("#workspace-aux-drawing").click()
-            page.locator('#workspace-drawing-options button[data-action="edit"]').click()
+            page.locator('#drawing-edit-mode').click()
             tap_aux(.35,.45)
             expect(page.locator("#workspace-edit-style")).to_be_enabled()
             page.locator("#workspace-edit-style").click()
@@ -498,7 +536,7 @@ def chart_smoke(browser):
         assert abs(changed["points"][0]["price"]-price)<1e-9 and changed["style"]==styled["style"]
         for expected in (styled,original_line,None):
             page.locator("#workspace-aux-drawing").click()
-            page.locator('#workspace-drawing-options button[data-action="undo"]').click()
+            page.locator('#workspace-undo').click()
             expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
             assert read_aux()==([expected] if expected else [])
         assert page.evaluate(READ)==snapshot
@@ -523,7 +561,7 @@ def chart_smoke(browser):
         assert read_aux()[0]["appearance"]["fontSize"] == 14
         for _ in range(4):
             page.locator("#workspace-aux-drawing").click()
-            page.locator('#workspace-drawing-options button[data-action="undo"]').click()
+            page.locator('#workspace-undo').click()
             expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
         assert read_aux() == []
         assert page.evaluate(READ)==snapshot
@@ -551,7 +589,7 @@ def chart_smoke(browser):
         page.locator("#workspace-finish-edit").click()
         for _ in range(2):
             page.locator("#workspace-aux-drawing").click()
-            page.locator('#workspace-drawing-options button[data-action="undo"]').click()
+            page.locator('#workspace-undo').click()
             expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
         assert read_aux()==[]
         assert page.evaluate(READ)==snapshot
@@ -560,7 +598,7 @@ def chart_smoke(browser):
         before_capture=page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))
         def choose_capture(kind):
             page.locator("#workspace-aux-drawing").click()
-            page.locator(f'#workspace-drawing-options button[data-capture="{kind}"]').click()
+            catalog_tool(kind)
         choose_capture("capture-three")
         expect(page.locator("#workspace-active-notice")).to_contain_text("Коснитесь центральной свечи")
         tap_aux(.40,.45)
@@ -718,7 +756,7 @@ def chart_smoke(browser):
         original=next(l for l in read_aux() if not l.get("positionLink"))
         def choose_data_line():
             page.locator("#workspace-aux-drawing").click()
-            page.locator('#workspace-drawing-options button[data-action="edit"]').click()
+            page.locator('#drawing-edit-mode').click()
             tap_aux(.22,.32)
             expect(page.locator("#workspace-edit-finance")).to_have_text("Связать с позицией")
             page.locator("#workspace-edit-finance").click()
@@ -754,7 +792,7 @@ def chart_smoke(browser):
         expect(manager).not_to_be_visible()
         def drag_financial(ax,ay,bx,by):
             page.locator("#workspace-aux-drawing").click()
-            page.locator('#workspace-drawing-options button[data-action="edit"]').click()
+            page.locator('#drawing-edit-mode').click()
             bounds=canvas.bounding_box()
             assert bounds
             page.mouse.move(bounds["x"]+bounds["width"]*ax,bounds["y"]+bounds["height"]*ay)

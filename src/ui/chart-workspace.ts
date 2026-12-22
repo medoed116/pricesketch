@@ -5,7 +5,6 @@ import { isPortfolioLine,isPromotableLine,isEditablePortfolioLine } from '../dra
 import type { Drawing, DrawingPoint } from '../drawings/model';
 import { steps } from '../drawings/placement';
 import { installAuxiliaryDrawingSettings } from './auxiliary-drawing-settings';
-import { drawingCatalogGroups, drawingFavoritesChanged, readDrawingFavorites, saveDrawingFavorites } from '../drawings/catalog';
 import { captureTools, captureMatches } from '../drawings/candle-capture';
 import type { CandleCapture, CaptureTool } from '../drawings/candle-capture';
 import { selectCapture } from '../drawings/auxiliary-capture';
@@ -97,31 +96,11 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   auxDrawing.type = 'button'; auxDrawing.id = 'workspace-aux-drawing';
   auxDrawing.setAttribute('aria-label', 'Рисование на активном графике');
   auxDrawing.setAttribute('aria-haspopup', 'dialog');
+  auxDrawing.setAttribute('aria-controls', 'drawing-picker');
   auxDrawing.innerHTML = $('drawing-toggle').innerHTML;
   auxDrawing.hidden = true;
   $('drawing-toggle').before(auxDrawing);
-  const drawingDialog = $<HTMLDialogElement>('workspace-drawing-dialog');
-  const drawingOptions = $('workspace-drawing-options');
-  const drawingSearch = $<HTMLInputElement>('workspace-drawing-search');
-  drawingSearch.addEventListener('input', () => {
-    const query = drawingSearch.value.trim().toLocaleLowerCase('ru');
-    for (const button of drawingOptions.querySelectorAll<HTMLButtonElement>('button')) {
-      button.hidden = !!query && !(button.textContent ?? '').toLocaleLowerCase('ru').includes(query);
-    }
-    for (const button of favoritesArea.querySelectorAll<HTMLButtonElement>('button')) {
-      button.hidden = !!query && !(button.textContent ?? '').toLocaleLowerCase('ru').includes(query);
-    }
-    for (const heading of drawingOptions.querySelectorAll<HTMLElement>('.workspace-drawing-group')) {
-      let sibling = heading.nextElementSibling;
-      let visible = false;
-      while (sibling && !sibling.classList.contains('workspace-drawing-group')) {
-        if (sibling instanceof HTMLButtonElement && !sibling.hidden) visible = true;
-        if (sibling.classList.contains('workspace-favorites') && sibling.querySelector('button:not([hidden])')) visible = true;
-        sibling = sibling.nextElementSibling;
-      }
-      heading.hidden = !visible;
-    }
-  });
+  const drawingDialog = $<HTMLDialogElement>('drawing-picker');
   const drawingSettings=installAuxiliaryDrawingSettings();
   const noteDialog = $<HTMLDialogElement>('workspace-note-dialog');
   const noteForm = $<HTMLFormElement>('workspace-note-form');
@@ -154,83 +133,29 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     const id = noteRequest.pane; noteRequest=undefined;
     mounted.get(id)?.cancelDrawing();
   });
-  const favoritesHeading = document.createElement('h3');
-  favoritesHeading.className = 'workspace-drawing-group';
-  favoritesHeading.textContent = 'Избранное';
-  drawingOptions.append(favoritesHeading);
-  const favoritesArea = document.createElement('div');
-  favoritesArea.className = 'workspace-favorites';
-  drawingOptions.append(favoritesArea);
-  const selectAuxiliaryTool = (tool: string) => {
+  // Общий каталог сохраняет поиск, категории и избранное для всех графиков.
+  drawingDialog.addEventListener('drawing-tool-choice', event => {
     const id = workspace.active;
-    drawingDialog.close();
     if (id === 'a') return;
-    if (Object.hasOwn(auxiliaryTools, tool)) mounted.get(id)?.beginDrawing(tool as AuxiliaryTool);
-    else if (Object.hasOwn(captureTools, tool)) mounted.get(id)?.beginCapture(tool as CaptureTool);
-  };
-  function renderAuxiliaryFavorites() {
-    favoritesArea.replaceChildren();
-    for (const tool of readDrawingFavorites()) {
-      const button = document.createElement('button');
-      button.type = 'button'; button.className = 'drawing-dialog-button';
-      button.dataset.favorite = tool;
-      button.textContent = auxiliaryTools[tool as AuxiliaryTool] ?? captureTools[tool as CaptureTool];
-      button.onclick = () => selectAuxiliaryTool(tool);
-      favoritesArea.append(button);
-    }
-    favoritesHeading.hidden = favoritesArea.childElementCount === 0;
-    favoritesArea.hidden = favoritesHeading.hidden;
-  }
-  window.addEventListener(drawingFavoritesChanged, renderAuxiliaryFavorites);
-  renderAuxiliaryFavorites();
-  // Оба режима используют категории основного каталога, но команды всегда
-  // отправляются владельцу выбранной панели через существующий контроллер.
-  for (const [group, tools] of Object.entries(drawingCatalogGroups)) {
-    if (group === 'Избранное') continue;
-    const heading = document.createElement('h3');
-    heading.className = 'workspace-drawing-group'; heading.textContent = group;
-    drawingOptions.append(heading);
-    for (const tool of tools) {
-      const button = document.createElement('button');
-      button.type = 'button'; button.className = 'drawing-dialog-button';
-      if (Object.hasOwn(auxiliaryTools, tool)) button.dataset.tool = tool;
-      else button.dataset.capture = tool;
-      button.textContent = auxiliaryTools[tool as AuxiliaryTool] ?? captureTools[tool as CaptureTool];
-      let holdTimer: number | undefined;
-      let held = false;
-      const toggleFavorite = () => {
-        const favorites = readDrawingFavorites();
-        const favoriteTool = tool as AuxiliaryTool | CaptureTool;
-        if (favorites.has(favoriteTool)) favorites.delete(favoriteTool); else favorites.add(favoriteTool);
-        saveDrawingFavorites(favorites);
-      };
-      button.onpointerdown = () => { held = false; holdTimer = window.setTimeout(() => { held = true; toggleFavorite(); }, 550); };
-      button.onpointerup = button.onpointercancel = button.onpointerleave = () => window.clearTimeout(holdTimer);
-      button.oncontextmenu = event => event.preventDefault();
-      button.onclick = () => { if (!held) selectAuxiliaryTool(tool); };
-      button.title = button.textContent + ' · Удерживайте для избранного';
-      drawingOptions.append(button);
-    }
-  }
-  for (const [action, title] of [['edit','Редактировать'],['undo','Отменить'],['redo','Повторить']] as const) {
-    const button = document.createElement('button');
-    button.type = 'button'; button.className = 'drawing-dialog-button'; button.dataset.action = action; button.textContent = title;
-    button.onclick = () => {
-      const id = workspace.active;
-      drawingDialog.close();
-      if (id === 'a') return;
-      const pane = mounted.get(id);
-      if (action === 'edit') pane?.beginEdit();
-      else pane?.applyEdit({ kind: action });
-    };
-    drawingOptions.append(button);
-  }
+    event.preventDefault();
+    const pane = mounted.get(id), tool = (event as CustomEvent<string>).detail;
+    if (!pane || !pane.canDraw()) return;
+    drawingDialog.close();
+    if (Object.hasOwn(captureTools, tool)) pane.beginCapture(tool as CaptureTool);
+    else if (Object.hasOwn(auxiliaryTools, tool)) pane.beginDrawing(tool as AuxiliaryTool);
+  });
+  drawingDialog.addEventListener('drawing-edit-request', event => {
+    if (workspace.active === 'a') return;
+    event.preventDefault();
+    const pane = mounted.get(workspace.active);
+    drawingDialog.close(); pane?.beginEdit();
+  }, true);
   auxDrawing.onclick = () => {
     const active = workspace.active;
     if (active === 'a') return;
     const pane = mounted.get(active);
     if (!pane || pane.cancelDrawing()) return;
-    if (pane.canDraw()) { renderAuxiliaryFavorites(); drawingSearch.value = ''; drawingSearch.dispatchEvent(new Event('input')); drawingDialog.showModal(); }
+    if (pane.canDraw()) drawingDialog.showModal();
   };
   const notice = document.createElement('p');
   notice.id = 'workspace-active-notice'; notice.hidden = true;
@@ -258,6 +183,13 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   const editFinance=document.createElement('button');
   editFinance.type='button';editFinance.id='workspace-edit-finance';editFinance.hidden=true;editFinance.textContent='Позиция';
   editFinance.onclick=()=>{const id=workspace.active;if(id!=='a')mounted.get(id)?.openSelectedFinance();};
+  for (const [kind, label] of [['undo','Отменить'],['redo','Повторить']] as const) {
+    const button=document.createElement('button'); button.type='button'; button.textContent=kind==='undo'?'↶':'↷'; button.setAttribute('aria-label',label); button.title=label;
+    button.id='workspace-'+kind;
+    button.onclick=()=>{const id=workspace.active;drawingDialog.close();if(id!=='a')mounted.get(id)?.applyEdit({kind});};
+    drawingDialog.querySelector('.debug-heading')!.prepend(button);
+    button.className='workspace-history-action'; button.hidden=true;
+  }
   editStrip.append(deleteDrawing, editText, editStyle, editFinance, finishEdit);
   const noticeRow = document.createElement('div'); noticeRow.id = 'workspace-notice-row'; noticeRow.hidden = true;
   noticeRow.append(notice, editStrip);
@@ -291,6 +223,8 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   function syncActive() {
     const active = workspace.active;
     const auxiliary = active !== 'a';
+    if (drawingDialog.open && drawingDialog.dataset.pane !== active) drawingDialog.close();
+    drawingDialog.dataset.pane = active;
     host.dataset.active = active;
     board.dataset.workspaceActive = active;
     primaryHead.hidden = workspace.layout === 'single';
@@ -303,6 +237,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     auxToolbar.hidden = !auxiliary;
     auxType.hidden = !auxiliary;
     auxDrawing.hidden = !auxiliary;
+    for (const button of drawingDialog.querySelectorAll<HTMLButtonElement>('.workspace-history-action')) button.hidden = !auxiliary;
     notice.hidden = !auxiliary;
     noticeRow.hidden = !auxiliary;
     if (!auxiliary) editStrip.hidden = true;
