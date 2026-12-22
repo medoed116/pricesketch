@@ -97,6 +97,31 @@ if(minuteRows?.count && !minuteRows.error){
    interpretation:'Calendar-date minute aggregation only; gaps and assigned trading dates not verified'});
  }
 }
+// Test whether weekend sessions account for the daily volume and low.
+// This is a hypothesis check, not a hardcoded trading-calendar assignment.
+report.weekendAssignmentHypothesis=null;
+if(report.nativeDaily.rows.length){
+ const raw=JSON.parse(await (await import('node:fs/promises')).readFile(root+'/IMOEXF.json','utf8'));
+ const weekend=raw.filter(x=>x.begin.startsWith('2026-12-12 ')||x.begin.startsWith('2026-12-13 '));
+ const monday=raw.filter(x=>x.begin.startsWith('2026-12-14 '));
+ const official=report.nativeDaily.rows.find(x=>x.begin==='2026-12-14 00:00:00');
+ if(official && weekend.length && monday.length){
+  const weekendVolume=weekend.reduce((sum,x)=>sum+x.volume,0);
+  const mondayVolume=monday.reduce((sum,x)=>sum+x.volume,0);
+  const weekendLow=Math.min(...weekend.map(x=>x.low));
+  const mondayLow=Math.min(...monday.map(x=>x.low));
+  report.weekendAssignmentHypothesis={
+   weekendMinutes:weekend.length,weekendVolume,weekendLow,
+   mondayMinutes:monday.length,mondayVolume,mondayLow,
+   combinedVolume:weekendVolume+mondayVolume,
+   combinedLow:Math.min(weekendLow,mondayLow),
+   officialVolume:official.volume,officialLow:official.low,
+   volumeMatches:weekendVolume+mondayVolume===official.volume,
+   lowMatches:Math.min(weekendLow,mondayLow)===official.low,
+   caution:'Candidate weekend-to-Monday assignment; MOEX trading-date calendar must confirm'
+  };
+ }
+}
 await writeFile(root+'/report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify(report,null,2));
 if(report.instruments.every(x=>!x.count)||report.officialDailyOpenCheck.status!=='confirmed')process.exitCode=1;
