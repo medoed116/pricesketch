@@ -35,7 +35,7 @@ async function audit(instrument: Instrument) {
   const now = Date.now();
   const plan = planMinuteIncrement(baseline.value, now);
   const contracts = await findContracts(instrument);
-  async function load(from: string, till: string) {
+  async function load(phase: 'partial' | 'full', from: string, till: string) {
     const skipped: SkippedCandle[] = [];
     const invalid = (time: unknown, reason: string) => skipped.push({
       ticker: instrument.ticker, interval: '1m', time: typeof time === 'string' || typeof time === 'number' ? time : null, reason,
@@ -43,13 +43,15 @@ async function audit(instrument: Instrument) {
     const accept = (candle: MoexCandle) => filterCandles([candle], instrument.ticker, '1m', skipped).length > 0;
     const rows = await loadMoexHistory(instrument, contracts, '1m', from, till, invalid, accept);
     // Не утверждаем равенство, если хотя бы один источник вернул непригодные записи.
-    if (skipped.length) throw new Error('ISS отвергнуто свечей: ' + skipped.length);
+    if (skipped.length) {
+      throw new Error(`ISS ${phase} (${from} — ${till}): отвергнуто свечей: ${skipped.length}; примеры: ${JSON.stringify(skipped.slice(0, 8))}`);
+    }
     validateMinuteRows(rows, instrument.ticker + ' ISS');
     return rows;
   }
-  const partial = await measure(() => load(plan.overlapFrom, plan.till));
+  const partial = await measure(() => load('partial', plan.overlapFrom, plan.till));
   const candidate = makeMinuteCandidate(baseline.value.candles, partial.value, plan.from, plan.overlapFrom, plan.till);
-  const full = await measure(() => load(plan.from, plan.till));
+  const full = await measure(() => load('full', plan.from, plan.till));
   if (full.value.some(c => c.time < dayStart(plan.from) || c.time >= dayStart(plan.till) + 86400)) {
     throw new Error('Полный запрос вернул свечу вне запрошенных календарных дат');
   }
