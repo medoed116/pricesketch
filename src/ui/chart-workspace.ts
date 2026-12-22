@@ -108,11 +108,15 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     for (const button of drawingOptions.querySelectorAll<HTMLButtonElement>('button')) {
       button.hidden = !!query && !(button.textContent ?? '').toLocaleLowerCase('ru').includes(query);
     }
+    for (const button of favoritesArea.querySelectorAll<HTMLButtonElement>('button')) {
+      button.hidden = !!query && !(button.textContent ?? '').toLocaleLowerCase('ru').includes(query);
+    }
     for (const heading of drawingOptions.querySelectorAll<HTMLElement>('.workspace-drawing-group')) {
       let sibling = heading.nextElementSibling;
       let visible = false;
       while (sibling && !sibling.classList.contains('workspace-drawing-group')) {
         if (sibling instanceof HTMLButtonElement && !sibling.hidden) visible = true;
+        if (sibling.classList.contains('workspace-favorites') && sibling.querySelector('button:not([hidden])')) visible = true;
         sibling = sibling.nextElementSibling;
       }
       heading.hidden = !visible;
@@ -192,8 +196,18 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       if (Object.hasOwn(auxiliaryTools, tool)) button.dataset.tool = tool;
       else button.dataset.capture = tool;
       button.textContent = auxiliaryTools[tool as AuxiliaryTool] ?? captureTools[tool as CaptureTool];
-      button.onclick = () => selectAuxiliaryTool(tool);
-      button.oncontextmenu = event => { event.preventDefault(); const favorites = readDrawingFavorites(); if (favorites.has(tool)) favorites.delete(tool); else favorites.add(tool); saveDrawingFavorites(favorites); };
+      let holdTimer: number | undefined;
+      let held = false;
+      const toggleFavorite = () => {
+        const favorites = readDrawingFavorites();
+        if (favorites.has(tool)) favorites.delete(tool); else favorites.add(tool);
+        saveDrawingFavorites(favorites);
+      };
+      button.onpointerdown = () => { held = false; holdTimer = window.setTimeout(() => { held = true; toggleFavorite(); }, 550); };
+      button.onpointerup = button.onpointercancel = button.onpointerleave = () => window.clearTimeout(holdTimer);
+      button.oncontextmenu = event => event.preventDefault();
+      button.onclick = () => { if (!held) selectAuxiliaryTool(tool); };
+      button.title = button.textContent + ' · Удерживайте для избранного';
       drawingOptions.append(button);
     }
   }
