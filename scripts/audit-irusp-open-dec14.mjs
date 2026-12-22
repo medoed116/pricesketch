@@ -179,6 +179,17 @@ try{
   volume:rows.reduce((sum,x)=>sum+x.volume,0),
   nextMonday:new Date(Date.parse(date+'T12:00:00Z')+((8-new Date(date+'T12:00:00Z').getUTCDay())%7)*86400000).toISOString().slice(0,10)
  }));
+ const mondays=['2026-12-07','2026-12-14','2026-12-21'];
+ report.additionalSessions.mondayReconciliation=mondays.map(date=>{
+  const day=new Date(date+'T12:00:00Z');
+  const saturday=new Date(day.getTime()-2*86400000).toISOString().slice(0,10);
+  const rows=minutes.filter(x=>x.begin.slice(0,10)>=saturday&&x.begin.slice(0,10)<=date);
+  const official=daily.find(x=>x.begin.slice(0,10)===date);
+  if(!official||!rows.length)return {date,status:'unverified',observations:rows.length};
+  const derived={open:rows[0].open,high:Math.max(...rows.map(x=>x.high)),low:Math.min(...rows.map(x=>x.low)),close:rows.at(-1).close,volume:rows.reduce((sum,x)=>sum+x.volume,0)};
+  const mismatches=['open','high','low','close','volume'].filter(k=>official[k]!==derived[k]);
+  return {date,status:mismatches.length?'mismatch':'confirmed',observations:rows.length,official,derived,mismatches};
+ });
  await writeFile(root+'/additional-sessions.json',JSON.stringify(report.additionalSessions,null,2));
 }catch(e){report.additionalSessions.error=String(e);}
 await writeFile(root+'/report.json',JSON.stringify(report,null,2));
