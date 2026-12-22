@@ -27,3 +27,24 @@ test('invalid schema and date range are rejected',()=>{
  assert.throws(()=>decodeFuturesCalendar({off_days:{columns:cols,data:rows}},'2026-12-22','2026-12-19'));
  assert.throws(()=>decodeFuturesCalendar({off_days:{columns:cols,data:rows}},'2026-02-30','2026-12-22'));
 });
+
+test('official 0:N records are closed days, not ordinary trading days',()=>{
+ const data=rows.map((r,i)=>i===0?[r[0],0,null,'N',r[4]]:r);
+ const decoded=decode(data);
+ assert.equal(decoded[0].isTraded,false);
+ assert.equal(decoded[0].assignedTradeDate,null);
+ assert.deepEqual(expectedMarketTradingDates(decoded),['2026-12-21','2026-12-22']);
+});
+test('2027 New Year weekend sessions deduplicate to their assigned trading dates',()=>{
+ const jan=[
+  ['2026-12-31',0,null,'N',null],['2027-01-01',0,null,'H',null],
+  ['2027-01-02',0,null,'N',null],['2027-01-03',0,null,'N',null],
+  ['2027-01-04',1,null,'N',null],['2027-01-05',1,null,'N',null],
+  ['2027-01-06',1,null,'N',null],['2027-01-07',1,'2027-01-08','W',null],
+  ['2027-01-08',1,null,'N',null],['2027-01-09',1,'2027-01-11','W',null],
+  ['2027-01-10',1,'2027-01-11','W',null],['2027-01-11',1,null,'N',null]
+ ];
+ const decoded=decodeFuturesCalendar({off_days:{columns:cols,data:jan}},'2026-12-31','2027-01-11');
+ assert.deepEqual(expectedMarketTradingDates(decoded),['2027-01-04','2027-01-05','2027-01-06','2027-01-08','2027-01-11']);
+ assert.deepEqual(decoded.slice(7,11).map(r=>r.assignedTradeDate),['2027-01-08','2027-01-08','2027-01-11','2027-01-11']);
+});
