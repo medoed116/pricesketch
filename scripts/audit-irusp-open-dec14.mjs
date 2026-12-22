@@ -138,6 +138,49 @@ if(officialDec14 && report.weekendAssignmentHypothesis && minuteRows?.count && !
    caution:'Historical evidence only; not a general trading-date rule'};
  }
 }
+// Extend the evidence window independently of the December 14 regression gate.
+// No assumption is made about whether a weekend is assigned to Monday.
+report.additionalSessions={from:'2026-12-01',till:'2026-12-22',daily:[],weekends:[],error:null};
+try{
+ const request=async(interval)=>{
+  const all=[],seen=new Set();
+  const url=new URL('https://iss.moex.com/iss/engines/futures/markets/forts/boards/RFUD/securities/IMOEXF/candles.json');
+  for(const [k,v] of Object.entries({from:'2026-12-01',till:'2026-12-22',interval:String(interval),'iss.meta':'off'}))url.searchParams.set(k,v);
+  for(let start=0;start<20000;){
+   url.searchParams.set('start',String(start));
+   const response=await fetch(url,{signal:AbortSignal.timeout(20000)});
+   if(!response.ok)throw Error('HTTP '+response.status+' for interval '+interval);
+   const raw=await response.text();
+   if(raw.trimStart().startsWith('<'))throw Error('HTML for interval '+interval);
+   const table=JSON.parse(raw)?.candles;
+   if(!Array.isArray(table?.columns)||!Array.isArray(table?.data))throw Error('Invalid table for interval '+interval);
+   if(!table.data.length)break;
+   const signature=JSON.stringify(table.data);
+   if(seen.has(signature))throw Error('Repeated page for interval '+interval);
+   seen.add(signature);
+   const ix=Object.fromEntries(table.columns.map((k,i)=>[k,i]));
+   if(['begin','open','high','low','close','volume'].some(k=>ix[k]===undefined))throw Error('Missing OHLCV for interval '+interval);
+   all.push(...table.data.map(row=>Object.fromEntries(['begin','open','high','low','close','volume'].map(k=>[k,row[ix[k]]]))));
+   start+=table.data.length;
+  }
+  return all.sort((a,b)=>a.begin.localeCompare(b.begin));
+ };
+ const daily=await request(24);
+ const minutes=await request(1);
+ report.additionalSessions.daily=daily;
+ const byDate=Object.groupBy(minutes,x=>x.begin.slice(0,10));
+ report.additionalSessions.weekends=Object.entries(byDate).filter(([date])=>{
+  const weekday=new Date(date+'T12:00:00Z').getUTCDay();
+  return weekday===0||weekday===6;
+ }).map(([date,rows])=>({
+  date,count:rows.length,first:rows[0].begin,last:rows.at(-1).begin,
+  open:rows[0].open,high:Math.max(...rows.map(x=>x.high)),
+  low:Math.min(...rows.map(x=>x.low)),close:rows.at(-1).close,
+  volume:rows.reduce((sum,x)=>sum+x.volume,0),
+  nextMonday:new Date(Date.parse(date+'T12:00:00Z')+((8-new Date(date+'T12:00:00Z').getUTCDay())%7)*86400000).toISOString().slice(0,10)
+ }));
+ await writeFile(root+'/additional-sessions.json',JSON.stringify(report.additionalSessions,null,2));
+}catch(e){report.additionalSessions.error=String(e);}
 await writeFile(root+'/report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify(report,null,2));
 if(report.instruments.every(x=>!x.count)||report.officialDailyOpenCheck.status!=='confirmed'||report.historicalReconciliation.status!=='confirmed')process.exitCode=1;
