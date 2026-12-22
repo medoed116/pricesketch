@@ -3,6 +3,10 @@ import type { AuxiliaryTool, AuxiliaryEditCommand } from '../drawings/auxiliary-
 import { isAnnotation } from '../drawings/model';
 import type { Drawing, DrawingPoint } from '../drawings/model';
 import { steps } from '../drawings/placement';
+import { captureTools, captureMatches } from '../drawings/candle-capture';
+import type { CandleCapture, CaptureTool } from '../drawings/candle-capture';
+import { selectCapture } from '../drawings/auxiliary-capture';
+import type { CaptureSelection } from '../drawings/auxiliary-capture';
 import { isHidden } from '../drawings/visibility';
 import type { mountChart } from '../chart/candlesticks';
 import { createWorkspace, setLayout, activatePane, updatePane, visiblePaneIds, layouts } from '../chart/workspace-model';
@@ -130,6 +134,19 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       };
       drawingOptions.append(button);
     }
+  }
+  const captureHeading=document.createElement('h3');
+  captureHeading.className='workspace-drawing-group';captureHeading.textContent='Захват свечей';
+  drawingOptions.append(captureHeading);
+  for (const [kind,title] of Object.entries(captureTools)) {
+    const button=document.createElement('button');
+    button.type='button';button.className='drawing-dialog-button';button.dataset.capture=kind;button.textContent=title;
+    button.onclick=()=>{
+      const id=workspace.active;
+      drawingDialog.close();
+      if(id!=='a')mounted.get(id)?.beginCapture(kind as CaptureTool);
+    };
+    drawingOptions.append(button);
   }
   for (const [action, title] of [['edit','Редактировать'],['undo','Отменить'],['redo','Повторить']] as const) {
     const button = document.createElement('button');
@@ -310,21 +327,30 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     let selectedDrawing: Drawing | undefined;
     let anchors: DrawingPoint[] = [];
     let message: string | undefined;
-    function drawingHint() { return tool ? steps[tool][tool === 'path' ? 0 : anchors.length] : message ?? (editingDrawing ? (selectedDrawing ? 'Перетащите рисунок' : 'Выберите рисунок') : undefined); }
+    let captureSelection: CaptureSelection | undefined;
+    let captured: CandleCapture | undefined;
+    function drawingHint() {
+      if(captureSelection) return message ?? (captureSelection.tool==='capture-three'?'Коснитесь центральной свечи':captureSelection.firstTime===undefined?'Коснитесь первой свечи':'Коснитесь последней свечи');
+      if(captured) return message ?? ('OHLC · свечей: '+captured.bars.length);
+      return tool ? steps[tool][tool === 'path' ? 0 : anchors.length] : message ?? (editingDrawing ? (selectedDrawing ? 'Перетащите рисунок' : 'Выберите рисунок') : undefined);
+    }
     function updateDrawingHint() {
       if (!active) return;
       notice.textContent = 'График ' + id.toUpperCase() + ' · ' + (drawingHint() ?? 'Рисование доступно; индикаторы пока на A');
-      auxDrawing.setAttribute('aria-pressed', String(!!tool || editingDrawing));
-      editStrip.hidden = !editingDrawing && tool !== 'path';
+      auxDrawing.setAttribute('aria-pressed', String(!!tool || editingDrawing || !!captureSelection));
+      editStrip.hidden = !editingDrawing && tool !== 'path' && !captureSelection && !captured;
       deleteDrawing.hidden = !editingDrawing;
       deleteDrawing.disabled = !selectedDrawing || saving;
       editText.hidden = !editingDrawing || !selectedDrawing || !isAnnotation(selectedDrawing.type);
-      finishEdit.textContent = tool === 'path' ? 'Завершить' : 'Готово';
+      finishEdit.textContent = tool === 'path' ? 'Завершить' : captured ? 'Убрать' : captureSelection ? 'Отмена' : 'Готово';
       finishEdit.disabled = tool === 'path' && anchors.length < 2;
     }
     function cancelDrawing(): boolean {
-      const wasDrawing = !!tool || editingDrawing;
+      const wasDrawing = !!tool || editingDrawing || !!captureSelection;
       tool = undefined; anchors = []; message = undefined;
+      captureSelection = undefined; captured = undefined;
+      delete pane.dataset.captureCount;
+      view.setCapturePicking(false); view.setCapture();
       editingDrawing = false; selectedDrawing = undefined;
       closeNote(id);
       view.setDrawingEditing();
@@ -335,6 +361,29 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       return wasDrawing;
     }
     function canDraw() { return active && !saving && !isHidden('drawings') && !!view.state()?.renderedBars; }
+    function beginCapture(kind: CaptureTool) {
+      if (!canDraw()) return;
+      cancelDrawing();
+      captureSelection = {tool:kind};
+      view.setCapturePicking(true); view.setDrawingPlacement(true);
+      updateDrawingHint();
+    }
+    function capturePoint(point: DrawingPoint) {
+      if (!captureSelection || lastState.phase === 'idle' || !lastState.snapshot) return;
+      const {ticker,timeframe,candles}=lastState.snapshot;
+      const result=selectCapture(captureSelection,candles,ticker,timeframe,point.time);
+      if(result.kind==='pending') {
+        captureSelection=result.selection;message=undefined;view.setDrawingAnchors([result.anchor]);
+      } else if(result.kind==='invalid') {
+        captureSelection=result.selection;message=result.message;
+        if(captureSelection.firstTime===undefined)view.setDrawingAnchors([]);
+      } else {
+        captured=result.snapshot;captureSelection=undefined;message=undefined;
+        view.setDrawingAnchors([]);view.setCapturePicking(false);view.setDrawingPlacement(false);
+        view.setCapture(captured);pane.dataset.captureCount=String(captured.bars.length);
+      }
+      updateDrawingHint();
+    }
     function beginDrawing(value: AuxiliaryTool) {
       if (!canDraw()) return;
       cancelDrawing();
@@ -396,7 +445,9 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       });
     }
     view.onDrawingPoint(point => {
-      if (!active || !tool || !canDraw() || lastState.phase === 'idle') return;
+      if (!active || !canDraw() || lastState.phase === 'idle') return;
+      if(captureSelection){capturePoint(point);return;}
+      if(!tool)return;
       const selectedTool = tool;
       if (selectedTool === 'brush' || noteDialog.open) return;
       const anchor = view.prepareDrawingAnchor(selectedTool, point);
@@ -441,6 +492,10 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       } else if (!state.snapshot && rendered) {
         view.setSnapshot({ ...state.market, dataVersion: 0, candles: [] }); rendered = undefined;
       }
+      if(captured && state.snapshot) {
+        message=captureMatches(captured,state.snapshot.candles)?undefined:'Данные изменились: повторите захват';
+        updateDrawingHint();
+      }
       renderStatus();
     });
     view.onNearStart(() => { if (!document.hidden) void market.loadEarlier(); });
@@ -480,7 +535,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     poller.setTask(pollTask);
     if (document.hidden) pause();
     return {
-      apply, beginDrawing, beginEdit, applyEdit, deleteSelected, editSelectedText, finishDrawing, cancelDrawing, canDraw, drawingHint,
+      apply, beginCapture, beginDrawing, beginEdit, applyEdit, deleteSelected, editSelectedText, finishDrawing, cancelDrawing, canDraw, drawingHint,
       setActive(value: boolean) {
         if (active && !value) cancelDrawing();
         active = value;
