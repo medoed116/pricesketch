@@ -17,12 +17,12 @@ try {
  report.sha256=createHash('sha256').update(body).digest('hex');
  const contentType=response.headers.get('content-type')??'';
  report.contentType=contentType;
- report.responseKind=/^\\s*</.test(body)?'html':/^\\s*[\\[{]/.test(body)?'json-candidate':'unexpected';
- if(report.responseKind==='html') {
+ report.responseKind=body.trimStart().startsWith('<')?'html':(['{','['].includes(body.trimStart()[0])?'json-candidate':'unexpected');
+ report.responseKind=body.trimStart().startsWith('<')?'html':(['{','['].includes(body.trimStart()[0])?'json-candidate':'unexpected');
   report.sourceStatus='subscription-or-html-response';
   throw Error('ISS calendar endpoint returned HTML instead of JSON; source unavailable for verification');
  }
- if(!/application\\/json|\\+json/i.test(contentType)) throw Error('unexpected calendar content type: '+contentType);
+ if(!(contentType.toLowerCase().includes('application/json') || contentType.toLowerCase().includes('+json'))) throw Error('unexpected calendar content type: '+contentType);
  const json=JSON.parse(body);
  report.tableColumns=json?.off_days?.columns??[];
  report.tableRows=json?.off_days?.data?.length??0;
