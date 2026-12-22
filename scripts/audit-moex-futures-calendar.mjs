@@ -11,10 +11,14 @@ try {
  report.httpStatus=response.status;
  if(!response.ok) throw Error('HTTP '+response.status);
  const body=await response.text();
+ await mkdir('artifacts',{recursive:true});
+ await writeFile('artifacts/moex-calendar-response.json',body);
+ report.sourceStatus='fetched';
  report.sha256=createHash('sha256').update(body).digest('hex');
  const json=JSON.parse(body);
  report.tableColumns=json?.off_days?.columns??[];
  report.tableRows=json?.off_days?.data?.length??0;
+ report.rawTable=json?.off_days??null;
  report.sourceStatus='fetched';
  const rows=decodeFuturesCalendar(json,from,till);
  report.rows=rows;
