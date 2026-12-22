@@ -1,0 +1,47 @@
+name: Audit MOEX futures calendar (manual, read-only)
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/settlement-price-projection
+    paths:
+      - '.github/workflows/audit-moex-futures-calendar.yml'
+      - 'scripts/audit-moex-futures-calendar.mjs'
+      - 'src/data/moex-futures-calendar.ts'
+      - 'tests/moex-futures-calendar.test.ts'
+      - 'src/data/settlement-projection.ts'
+      - 'tests/settlement-projection.test.ts'
+permissions:
+  contents: read
+jobs:
+  calendar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Check audit script syntax
+        run: node --check scripts/audit-moex-futures-calendar.mjs
+      - name: Unit tests for offline calendar decoder
+        run: bun test tests/moex-futures-calendar.test.ts tests/settlement-coverage.test.ts tests/settlement-projection.test.ts
+      - name: Audit real MOEX ISS response
+        if: success() || failure()
+        env:
+          NODE_EXTRA_CA_CERTS: scripts/certificates/russian-trusted-root.crt
+        run: node scripts/audit-moex-futures-calendar.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moex-calendar-audit
+          path: |
+            artifacts/moex-calendar-audit.json
+            artifacts/moex-calendar-response.json
+          if-no-files-found: warn
+          retention-days: 14

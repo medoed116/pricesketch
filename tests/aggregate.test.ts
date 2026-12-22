@@ -111,3 +111,25 @@ test('Полные шесть подтверждённых 10m свечей да
   expect(result.candles).toEqual([{ time: hour, open: 1, high: 8, low: 0, close: 7, volume: 21 }]);
   expect(result.uncertainHours.size).toBe(0);
 });
+
+test('Нативные дневные MOEX сохраняют выходные сессии в торговой дате при W/M', () => {
+  // 2026-12-14 native D includes 12–13 December trades; calendar-day minutes do not.
+  const official = [
+    { time: at('00:00', '11'), open: 2242.5, high: 2242.5, low: 2200.5, close: 2220, volume: 1653044 },
+    { time: at('00:00', '14'), open: 2222, high: 2246, low: 2207.5, close: 2227, volume: 1348188 },
+    { time: at('00:00', '15'), open: 2225.5, high: 2227, low: 2205, close: 2220, volume: 937406 },
+  ];
+  // Week begins on Monday: native Monday and Tuesday form a single weekly bar.
+  const week = aggregateCandles(official, 'W');
+  expect(week).toHaveLength(2);
+  expect(week[1]).toMatchObject({
+    open: 2222, high: 2246, low: 2205, close: 2220, volume: 2285594,
+  });
+  const month = aggregateCandles(official, 'M');
+  expect(month).toHaveLength(1);
+  expect(month[0]).toMatchObject({
+    open: 2242.5, high: 2246, low: 2200.5, close: 2220, volume: 3938638,
+  });
+  expect(official[1].low).toBe(2207.5);
+  expect(official[1].volume).toBe(1348188);
+});

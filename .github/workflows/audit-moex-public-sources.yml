@@ -1,0 +1,33 @@
+name: Audit public MOEX schedule and archive
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/settlement-price-projection
+    paths:
+      - '.github/workflows/audit-moex-public-sources.yml'
+      - 'scripts/audit-moex-public-sources.mjs'
+permissions:
+  contents: read
+jobs:
+  public-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Read public official notices and trade archive
+        env:
+          NODE_EXTRA_CA_CERTS: scripts/certificates/russian-trusted-root.crt
+        run: node scripts/audit-moex-public-sources.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moex-public-evidence
+          path: artifacts/moex-public-evidence/
+          if-no-files-found: warn
+          retention-days: 14

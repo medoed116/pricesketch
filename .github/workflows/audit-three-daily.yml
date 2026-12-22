@@ -1,0 +1,75 @@
+name: Check IRUS, IRUS.P and SBER daily snapshots (December 2026)
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/settlement-price-projection]
+    paths: ['.github/workflows/audit-three-daily.yml']
+permissions:
+  contents: read
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Collect public daily bars and dated RFUD history
+        env:
+          NODE_EXTRA_CA_CERTS: scripts/certificates/russian-trusted-root.crt
+        run: |
+          mkdir -p evidence
+          node --input-type=module <<'JS'
+          import {writeFile} from 'node:fs/promises';
+          const targets = [
+            ['RFUD','https://iss.moex.com/iss/history/engines/futures/markets/forts/boards/RFUD/securities/IMOEXF.json?from=2026-12-09&till=2026-12-21&iss.meta=off'],
+            ...['IRUS','IRUS.P','SBER'].map(s=>[s,'https://medoed116.github.io/pricesketch/data/market/'+s+'/D/0.json'])
+          ];
+          for (const [name,url] of targets) {
+            for (let i=1;i<=3;i++) {
+              try {
+                const res=await fetch(url,{signal:AbortSignal.timeout(18000)});
+                if(!res.ok)throw Error('HTTP '+res.status);
+                const body=await res.json();
+                if(name==='RFUD'?!body.history?.data?.length:!body.candles?.length)throw Error('No rows');
+                await writeFile('evidence/'+name+'.json',JSON.stringify(body));
+                console.log(name,body.updatedAt??new Date().toISOString());
+                break;
+              } catch(e) {
+                console.warn(name,i,String(e),e.cause?.code);
+                if(i===3)process.exitCode=1;
+                else await new Promise(r=>setTimeout(r,i*2000));
+              }
+            }
+          }
+          JS
+      - name: Apply draft projection to closed IMOEXF days only
+        run: |
+          bun - <<'JS'
+          import {decodeSettlementArchive,projectSettlementHistory} from './src/data/settlement-projection.ts';
+          import {getMoscowDate} from './src/data/moscow-time.ts';
+          const now=Date.now();
+          const raw=await Bun.file('evidence/IRUS.P.json').json();
+          const hist=await Bun.file('evidence/RFUD.json').json();
+          const dates=['09','10','11','14','15','16','17','18','21'].map(d=>'2026-12-'+d);
+          const key=c=>getMoscowDate(new Date(c.time*1000));
+          const daily=raw.candles.filter(c=>key(c)>=dates[0]&&key(c)<=dates.at(-1));
+          if(JSON.stringify(daily.map(key))!==JSON.stringify(dates))throw Error('Unexpected sample dates');
+          const archive=decodeSettlementArchive(hist,'IMOEXF',dates[0],dates.at(-1),now);
+          const projected=projectSettlementHistory(daily,archive,'IMOEXF','D',now);
+          console.log(JSON.stringify(projected));
+          await Bun.write('evidence/projection.json',JSON.stringify(projected));
+          if(projected.status!=='ready'||projected.provisionalRaw)throw Error('Incomplete projection');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: three-daily-snapshots
+          path: evidence/
+          retention-days: 14

@@ -1,0 +1,36 @@
+name: Verify public MOEX futures calendar (diagnostic only)
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/settlement-price-projection
+    paths:
+      - '.github/workflows/verify-moex-public-calendar.yml'
+      - 'scripts/audit-moex-public-sources.mjs'
+      - 'scripts/moex-public-calendar*.mjs'
+permissions:
+  contents: read
+jobs:
+  calendar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate fail-closed parser
+        run: node --test scripts/moex-public-calendar.test.mjs
+      - name: Fetch and cross-check public futures schedule
+        env:
+          NODE_EXTRA_CA_CERTS: scripts/certificates/russian-trusted-root.crt
+        run: node scripts/audit-moex-public-sources.mjs --schedule-only
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moex-verified-public-schedule
+          path: artifacts/moex-public-evidence/
+          if-no-files-found: warn
+          retention-days: 14
