@@ -127,6 +127,17 @@
       <header class="debug-heading"><h2 id="workspace-drawing-title">Рисование</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
       <div class="workspace-dialog-body" id="workspace-drawing-options"></div>
     </dialog>
+    <dialog class="drawing-style" id="workspace-note-dialog" aria-labelledby="workspace-note-title">
+      <header class="debug-heading"><h2 id="workspace-note-title">Текст</h2></header>
+      <form class="drawing-note-form" id="workspace-note-form">
+        <label for="workspace-note-text">Текст</label>
+        <textarea id="workspace-note-text" rows="4" maxlength="160" required autofocus></textarea>
+        <div class="drawing-note-actions">
+          <button class="drawing-dialog-button" type="button" id="workspace-note-cancel">Отмена</button>
+          <button class="drawing-dialog-button" type="submit" id="workspace-note-save">Сохранить</button>
+        </div>
+      </form>
+    </dialog>
     <template id="drawing-dialogs"></template>
     <dialog class="drawing-style menu-sheet" id="indicators" aria-labelledby="indicators-title">
       <header class="debug-heading"><h2 id="indicators-title">Индикаторы</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>

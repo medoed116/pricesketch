@@ -382,7 +382,7 @@ def chart_smoke(browser):
             ("elliott-correction",[(.16,.35),(.30,.67),(.44,.43),(.60,.72)]),
         ):
             page.locator("#workspace-aux-drawing").click()
-            expect(page.locator('#workspace-drawing-options button[data-tool]')).to_have_count(37)
+            expect(page.locator('#workspace-drawing-options button[data-tool]')).to_have_count(43)
             page.locator(f'#workspace-drawing-options button[data-tool="{tool}"]').click()
             for px,py in positions:
                 bounds=canvas.bounding_box()
@@ -399,6 +399,58 @@ def chart_smoke(browser):
             assert page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))["lines"] == []
         assert page.evaluate(READ) == snapshot
         print("PASS auxiliary Fibonacci, channel, Elliott creation and undo", flush=True)
+        def choose_aux(tool):
+            page.locator("#workspace-aux-drawing").click()
+            page.locator(f'#workspace-drawing-options button[data-tool="{tool}"]').click()
+        def tap_aux(px, py):
+            bounds = canvas.bounding_box()
+            assert bounds
+            canvas.tap(position={"x":bounds["width"]*px,"y":bounds["height"]*py})
+        def read_aux():
+            return page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))["lines"]
+        def undo_aux():
+            page.locator("#workspace-aux-drawing").click()
+            page.locator('#workspace-drawing-options button[data-action="undo"]').click()
+            expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+            assert read_aux() == []
+        choose_aux("path")
+        for px,py in ((.20,.32),(.32,.65),(.47,.40),(.60,.60)):
+            tap_aux(px,py)
+        assert read_aux() == []
+        page.locator("#workspace-finish-edit").click()
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Рисунок сохранён")
+        assert len(read_aux()) == 1 and read_aux()[0]["type"] == "path"
+        assert len(read_aux()[0]["points"]) == 4
+        undo_aux()
+        choose_aux("brush")
+        box=canvas.bounding_box()
+        assert box
+        page.mouse.move(box["x"]+box["width"]*.2,box["y"]+box["height"]*.4)
+        page.mouse.down()
+        page.mouse.move(box["x"]+box["width"]*.35,box["y"]+box["height"]*.6,steps=8)
+        page.mouse.move(box["x"]+box["width"]*.55,box["y"]+box["height"]*.35,steps=8)
+        page.mouse.up()
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Рисунок сохранён")
+        assert len(read_aux()) == 1 and read_aux()[0]["type"] == "brush"
+        assert len(read_aux()[0]["points"]) > 2
+        undo_aux()
+        choose_aux("text-note")
+        tap_aux(.35,.45)
+        expect(page.locator("#workspace-note-dialog")).to_be_visible()
+        page.locator("#workspace-note-text").fill("Проверка текста")
+        page.locator("#workspace-note-save").click()
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Рисунок сохранён")
+        assert len(read_aux()) == 1 and read_aux()[0]["text"] == "Проверка текста"
+        undo_aux()
+        choose_aux("comment")
+        tap_aux(.35,.45)
+        expect(page.locator("#workspace-note-dialog")).to_be_visible()
+        page.locator("#workspace-note-cancel").click()
+        expect(page.locator("#workspace-note-dialog")).not_to_be_visible()
+        expect(canvas).to_have_class("workspace-pane-chart")
+        assert read_aux() == []
+        assert page.evaluate(READ) == snapshot
+        print("PASS auxiliary path, brush, notes and cancellation", flush=True)
         box = canvas.bounding_box()
         assert box
         # Drag toward older candles until the left history threshold is reached.

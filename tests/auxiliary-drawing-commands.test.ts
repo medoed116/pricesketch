@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { appendAuxiliaryDrawing, applyAuxiliaryEdit, auxiliaryTools, auxiliaryPointCount } from '../src/drawings/auxiliary-commands';
-import { createDrawing, emptyDocument, stepHistory } from '../src/drawings/model';
+import { appendAuxiliaryDrawing, applyAuxiliaryEdit, auxiliaryTools, auxiliaryPointCount, variableAuxiliaryAnchors, maxAuxiliaryStrokePoints } from '../src/drawings/auxiliary-commands';
+import { createDrawing, emptyDocument, isAnnotation, stepHistory } from '../src/drawings/model';
 import type { AuxiliaryDrawingCommand } from '../src/drawings/auxiliary-commands';
 
 const points = [{time:100,price:10},{time:200,price:20}];
@@ -57,8 +57,10 @@ test('all fixed-anchor tools use the existing point-count and validation rules',
   const anchors=[{time:100,price:10},{time:200,price:30},{time:300,price:12},
     {time:400,price:35},{time:500,price:15},{time:600,price:40}];
   const keys=Object.keys(auxiliaryTools) as AuxiliaryDrawingCommand['tool'][];
-  expect(keys.length).toBe(37);
-  for(const tool of keys) {
+  expect(keys.length).toBe(43);
+  const fixed = keys.filter(tool=>!variableAuxiliaryAnchors(tool) && !isAnnotation(tool));
+  expect(fixed.length).toBe(37);
+  for(const tool of fixed) {
     const count=auxiliaryPointCount(tool);
     const selected=anchors.slice(0,count);
     const next=appendAuxiliaryDrawing(emptyDocument,{tool,points:selected});
@@ -73,4 +75,30 @@ test('all fixed-anchor tools use the existing point-count and validation rules',
 test('wave anchors must advance in time and radial Fibonacci must have nonzero axes', () => {
   expect(appendAuxiliaryDrawing(emptyDocument,{tool:'elliott-correction',points:[{time:1,price:10},{time:3,price:20},{time:2,price:10},{time:4,price:30}]})).toBeUndefined();
   expect(appendAuxiliaryDrawing(emptyDocument,{tool:'fib-circles',points:[{time:1,price:10},{time:2,price:10}]})).toBeUndefined();
+});
+
+test('variable-anchor tools preserve all points and reject incomplete, duplicate or excessive strokes', () => {
+  const sample = [...points,{time:300,price:12},{time:350,price:22}];
+  for (const tool of ['path','brush'] as const) {
+    const next = appendAuxiliaryDrawing(emptyDocument,{tool,points:sample})!;
+    expect(next.lines[0].points).toEqual(sample);
+    expect(stepHistory(next,'undo').lines).toEqual([]);
+    expect(appendAuxiliaryDrawing(emptyDocument,{tool,points:sample.slice(0,1)})).toBeUndefined();
+    expect(appendAuxiliaryDrawing(emptyDocument,{tool,points:[sample[0],sample[0]]})).toBeUndefined();
+    expect(appendAuxiliaryDrawing(emptyDocument,{tool,points:Array.from({length:maxAuxiliaryStrokePoints+1},(_,i)=>({time:i,price:i}))})).toBeUndefined();
+  }
+});
+test('annotations are validated and edited with identity and stale-command protection', () => {
+  for(const tool of ['text','text-note','price-note','comment'] as const) {
+    const command={tool,points:[points[0]]};
+    const initial=appendAuxiliaryDrawing(emptyDocument,{...command,text:'  Тест  '})!;
+    expect(initial.lines[0]).toMatchObject({type:tool,text:'Тест'});
+    const changed=applyAuxiliaryEdit(initial,{kind:'text',expected:initial.lines[0],text:'Новый текст'})!;
+    expect(changed.lines[0]).toMatchObject({id:initial.lines[0].id,text:'Новый текст'});
+    expect(applyAuxiliaryEdit(changed,{kind:'text',expected:initial.lines[0],text:'Устарело'})).toBeUndefined();
+    expect(applyAuxiliaryEdit(changed,{kind:'undo'})?.lines).toEqual(initial.lines);
+    expect(appendAuxiliaryDrawing(emptyDocument,{...command,text:'x'.repeat(161)})).toBeUndefined();
+    if(tool!=='price-note')expect(appendAuxiliaryDrawing(emptyDocument,command)).toBeUndefined();
+    else expect(appendAuxiliaryDrawing(emptyDocument,command)?.lines[0]).toMatchObject({text:''});
+  }
 });

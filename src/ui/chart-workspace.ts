@@ -1,5 +1,6 @@
-import { auxiliaryTools, auxiliaryToolGroups, auxiliaryPointCount } from '../drawings/auxiliary-commands';
+import { auxiliaryTools, auxiliaryToolGroups, auxiliaryPointCount, maxAuxiliaryStrokePoints } from '../drawings/auxiliary-commands';
 import type { AuxiliaryTool, AuxiliaryEditCommand } from '../drawings/auxiliary-commands';
+import { isAnnotation } from '../drawings/model';
 import type { Drawing, DrawingPoint } from '../drawings/model';
 import { steps } from '../drawings/placement';
 import { isHidden } from '../drawings/visibility';
@@ -84,6 +85,37 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   $('drawing-toggle').before(auxDrawing);
   const drawingDialog = $<HTMLDialogElement>('workspace-drawing-dialog');
   const drawingOptions = $('workspace-drawing-options');
+  const noteDialog = $<HTMLDialogElement>('workspace-note-dialog');
+  const noteForm = $<HTMLFormElement>('workspace-note-form');
+  const noteText = $<HTMLTextAreaElement>('workspace-note-text');
+  const noteSave = $<HTMLButtonElement>('workspace-note-save');
+  let noteRequest: { pane: AuxiliaryId; save: (text:string)=>void } | undefined;
+  function closeNote(id: AuxiliaryId) {
+    if (noteRequest?.pane !== id) return;
+    noteRequest = undefined;
+    if (noteDialog.open) noteDialog.close();
+  }
+  function openNote(id: AuxiliaryId, title:string, value:string, save:(text:string)=>void) {
+    if (noteDialog.open || workspace.active !== id) return;
+    noteRequest = {pane:id,save};
+    $('workspace-note-title').textContent = title;
+    noteText.value = value; noteSave.disabled = !value.trim();
+    noteDialog.showModal();
+  }
+  noteText.oninput = () => { noteSave.disabled = !noteText.value.trim(); };
+  noteForm.onsubmit = event => {
+    event.preventDefault();
+    const request=noteRequest, value=noteText.value.trim();
+    if (!request || !value || value.length > 160) return;
+    closeNote(request.pane);
+    if (workspace.active === request.pane) request.save(value);
+  };
+  $('workspace-note-cancel').onclick = () => noteDialog.close();
+  noteDialog.addEventListener('close', () => {
+    if (noteDialog.open || !noteRequest) return;
+    const id = noteRequest.pane; noteRequest=undefined;
+    mounted.get(id)?.cancelDrawing();
+  });
   for (const [group, tools] of Object.entries(auxiliaryToolGroups)) {
     const heading = document.createElement('h3');
     heading.className = 'workspace-drawing-group'; heading.textContent = group;
@@ -134,9 +166,12 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   finishEdit.type = 'button'; finishEdit.id = 'workspace-finish-edit'; finishEdit.textContent = 'Готово';
   finishEdit.onclick = () => {
     const id = workspace.active;
-    if (id !== 'a') mounted.get(id)?.cancelDrawing();
+    if (id !== 'a') mounted.get(id)?.finishDrawing();
   };
-  editStrip.append(deleteDrawing, finishEdit);
+  const editText = document.createElement('button');
+  editText.type='button'; editText.id='workspace-edit-text'; editText.textContent='Текст'; editText.hidden=true;
+  editText.onclick=()=>{const id=workspace.active;if(id!=='a')mounted.get(id)?.editSelectedText();};
+  editStrip.append(deleteDrawing, editText, finishEdit);
   const noticeRow = document.createElement('div'); noticeRow.id = 'workspace-notice-row'; noticeRow.hidden = true;
   noticeRow.append(notice, editStrip);
   toolbar.before(noticeRow);
@@ -275,19 +310,25 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     let selectedDrawing: Drawing | undefined;
     let anchors: DrawingPoint[] = [];
     let message: string | undefined;
-    function drawingHint() { return tool ? steps[tool][anchors.length] : message ?? (editingDrawing ? (selectedDrawing ? 'Перетащите рисунок' : 'Выберите рисунок') : undefined); }
+    function drawingHint() { return tool ? steps[tool][tool === 'path' ? 0 : anchors.length] : message ?? (editingDrawing ? (selectedDrawing ? 'Перетащите рисунок' : 'Выберите рисунок') : undefined); }
     function updateDrawingHint() {
       if (!active) return;
       notice.textContent = 'График ' + id.toUpperCase() + ' · ' + (drawingHint() ?? 'Рисование доступно; индикаторы пока на A');
       auxDrawing.setAttribute('aria-pressed', String(!!tool || editingDrawing));
-      editStrip.hidden = !editingDrawing;
+      editStrip.hidden = !editingDrawing && tool !== 'path';
+      deleteDrawing.hidden = !editingDrawing;
       deleteDrawing.disabled = !selectedDrawing || saving;
+      editText.hidden = !editingDrawing || !selectedDrawing || !isAnnotation(selectedDrawing.type);
+      finishEdit.textContent = tool === 'path' ? 'Завершить' : 'Готово';
+      finishEdit.disabled = tool === 'path' && anchors.length < 2;
     }
     function cancelDrawing(): boolean {
       const wasDrawing = !!tool || editingDrawing;
       tool = undefined; anchors = []; message = undefined;
       editingDrawing = false; selectedDrawing = undefined;
+      closeNote(id);
       view.setDrawingEditing();
+      view.setDrawingStroke();
       view.setDrawingPlacement(false);
       view.setDrawingAnchors([]);
       updateDrawingHint();
@@ -298,6 +339,9 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       if (!canDraw()) return;
       cancelDrawing();
       tool = value;
+      if (value === 'brush') view.setDrawingStroke(points => {
+        if (tool === 'brush') saveCreation('brush', points);
+      });
       view.setDrawingPlacement(true);
       updateDrawingHint();
     }
@@ -328,26 +372,49 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     function deleteSelected() {
       if (editingDrawing && selectedDrawing) applyEdit({kind:'delete',expected:selectedDrawing});
     }
-    view.onDrawingPoint(point => {
-      if (!active || !tool || !canDraw() || lastState.phase === 'idle') return;
-      const selectedTool = tool, anchor = view.prepareDrawingAnchor(selectedTool, point);
-      if (!anchor) return;
-      const next = [...anchors, anchor];
-      // Validate each intermediate anchor in the actual pane transform, as in A.
-      // Keep previous valid anchors so the user can retry an invalid point.
-      if (!view.validDrawingPoints(selectedTool, next)) return;
-      if (next.length < auxiliaryPointCount(selectedTool)) {
-        anchors = next; view.setDrawingAnchors(anchors); updateDrawingHint(); return;
-      }
+    function finishDrawing() {
+      if (tool === 'path') {
+        if (anchors.length >= 2) saveCreation(tool, anchors);
+      } else cancelDrawing();
+    }
+    function editSelectedText() {
+      const line=selectedDrawing;
+      if (!editingDrawing || !line || !('text' in line) || !canDraw()) return;
+      openNote(id, auxiliaryTools[line.type], line.text, text => {
+        if (editingDrawing && selectedDrawing === line) applyEdit({kind:'text',expected:line,text});
+      });
+    }
+    function saveCreation(selectedTool: AuxiliaryTool, next: readonly DrawingPoint[], text?: string) {
+      if (!canDraw() || lastState.phase === 'idle' || tool !== selectedTool) return;
       const ticker = lastState.market.ticker;
       cancelDrawing();
       saving = true; message = 'Сохранение…'; updateDrawingHint();
-      void owner.createAuxiliaryDrawing(ticker, { tool: selectedTool, points: next }).then(saved => {
-        if (!disposed) { message = saved ? 'Рисунок сохранён' : 'Не подтверждено сохранение рисунка'; }
+      void owner.createAuxiliaryDrawing(ticker, { tool: selectedTool, points: next, text }).then(saved => {
+        if (!disposed) message = saved ? 'Рисунок сохранён' : 'Не подтверждено сохранение рисунка';
       }).catch(() => { if (!disposed) message = 'Ошибка сохранения рисунка'; }).finally(() => {
-        saving = false;
-        if (!disposed) updateDrawingHint();
+        saving = false; if (!disposed) updateDrawingHint();
       });
+    }
+    view.onDrawingPoint(point => {
+      if (!active || !tool || !canDraw() || lastState.phase === 'idle') return;
+      const selectedTool = tool;
+      if (selectedTool === 'brush' || noteDialog.open) return;
+      const anchor = view.prepareDrawingAnchor(selectedTool, point);
+      if (!anchor) return;
+      const next = [...anchors, anchor];
+      if (!view.validDrawingPoints(selectedTool, next)) return;
+      if (selectedTool === 'path') {
+        if (next.length <= maxAuxiliaryStrokePoints) {
+          anchors = next; view.setDrawingAnchors(anchors); updateDrawingHint();
+        }
+        return;
+      }
+      if (next.length < auxiliaryPointCount(selectedTool)) {
+        anchors = next; view.setDrawingAnchors(anchors); updateDrawingHint(); return;
+      }
+      if (isAnnotation(selectedTool) && selectedTool !== 'price-note') {
+        openNote(id, auxiliaryTools[selectedTool], '', text => saveCreation(selectedTool, next, text));
+      } else saveCreation(selectedTool, next);
     });
     let lastState: PaneMarketState = { phase: 'idle' };
     function renderStatus() {
@@ -413,7 +480,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     poller.setTask(pollTask);
     if (document.hidden) pause();
     return {
-      apply, beginDrawing, beginEdit, applyEdit, deleteSelected, cancelDrawing, canDraw, drawingHint,
+      apply, beginDrawing, beginEdit, applyEdit, deleteSelected, editSelectedText, finishDrawing, cancelDrawing, canDraw, drawingHint,
       setActive(value: boolean) {
         if (active && !value) cancelDrawing();
         active = value;
