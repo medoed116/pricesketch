@@ -5,6 +5,7 @@ import { getMoscowDate } from '../src/data/moscow-time';
 import { copyPreviousDiagnostic } from './market-fallback';
 import { filterCandles } from './candle-quality';
 import type { SkippedCandle } from './candle-quality';
+import { marketRetryPolicy } from './moex-background-retry';
 
 const till = getMoscowDate(new Date());
 const firstDay = new Date(till + 'T00:00:00Z');
@@ -17,7 +18,7 @@ try {
   const accept = (candle: MoexCandle) => filterCandles([candle], 'SBER', '1h', skipped).length > 0;
   const candles = await getCandles('SBER', '1h', from, till, 'shares', (time, reason) => {
     skipped.push({ ticker: 'SBER', interval: '1h', time: typeof time === 'string' || typeof time === 'number' ? time : null, reason });
-  }, accept);
+  }, accept, marketRetryPolicy);
   if (!candles.length) throw new Error('MOEX не вернула часовые свечи SBER');
   const data = { ticker: 'SBER', interval: '1h', from, till, updatedAt: new Date().toISOString(), candles };
   await mkdir('dist/data', { recursive: true });

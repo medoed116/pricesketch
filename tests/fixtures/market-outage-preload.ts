@@ -15,7 +15,7 @@ globalThis.fetch = (async input => {
     return json({ series: { columns: ['secid', 'start_date', 'expiration_date'], data: url.searchParams.get('start') === '0' ? [[prefix+'Z6', '2000-01-01', '2100-01-01']] : [] } });
   }
   const security = url.pathname.match(/securities\/([^/.]+)/)?.[1];
-  if (!['IMOEXF','USDRUBF','IMOEX','SBER','GDZ6','NGZ6'].includes(security ?? '') || security === process.env.FAIL_OLD) return new Response('', { status: 503 });
+  if (!['IMOEXF','USDRUBF','IMOEX','SBER','GDZ6','NGZ6'].includes(security ?? '') || security === process.env.FAIL_OLD) return new Response('', { status: 503, headers: { 'Retry-After': '60' } });
   if (url.pathname.endsWith('/trades.json')) return json({ trades: { columns: [], data: [] } });
   if (!url.pathname.endsWith('/candles.json')) return json({ marketdata: { columns: ['TRADINGSTATUS'], data: [['C']] } });
   if (process.env.REPEAT_SBER_H1 === '1' && security === 'SBER' && url.searchParams.get('interval') === '60') {
