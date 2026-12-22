@@ -4,11 +4,17 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pages.yml'
+      - 'scripts/pages-baseline.mjs'
+      - 'scripts/pages-baseline.test.mjs'
   schedule:
     - cron: "3-59/10 * * * *"
 
 concurrency:
-  group: github-pages
+  group: ${{ github.event_name == 'pull_request' && format('github-pages-pr-{0}', github.event.pull_request.number) || 'github-pages' }}
   cancel-in-progress: false
 
 jobs:
@@ -18,6 +24,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -25,8 +33,47 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
-      - run: bun test
-      - run: bun run build
+      - name: Восстановить проверенную сборку того же коммита
+        id: app-cache
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            dist
+            pages-baseline.json
+          key: pages-app-v1-${{ runner.os }}-${{ runner.arch }}-node24-bun1.4.5-${{ github.sha }}
+      - name: Проверить целостность сборки
+        id: baseline
+        env:
+          CACHE_HIT: ${{ steps.app-cache.outputs.cache-hit }}
+          CACHE_OUTCOME: ${{ steps.app-cache.outcome }}
+        run: |
+          if [[ "$CACHE_HIT" == "true" && "$CACHE_OUTCOME" == "success" ]] && node scripts/pages-baseline.mjs verify "$GITHUB_SHA"; then
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+          else
+            rm -rf dist pages-baseline.json
+            echo "reused=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Тестировать и собрать приложение
+        if: steps.baseline.outputs.reused != 'true'
+        run: |
+          bun test
+          bun run build
+          node scripts/pages-baseline.mjs record "$GITHUB_SHA"
+          node scripts/pages-baseline.mjs verify "$GITHUB_SHA"
+      - name: Сохранить сборку до загрузки котировок
+        if: steps.baseline.outputs.reused != 'true' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            dist
+            pages-baseline.json
+          key: pages-app-v1-${{ runner.os }}-${{ runner.arch }}-node24-bun1.4.5-${{ github.sha }}
+      - name: Начало сбора данных
+        id: market-start
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
       - name: Загрузить свечи MOEX
         run: bun scripts/fetch-moex.ts
         env:
@@ -54,7 +101,23 @@ jobs:
             reports/moex-native-10m-retry.csv
             reports/moex-minute-coverage.csv
           if-no-files-found: ignore
+      - name: Отчёт о запуске
+        if: always()
+        env:
+          REUSED: ${{ steps.baseline.outputs.reused }}
+          MARKET_START: ${{ steps.market-start.outputs.epoch }}
+        run: |
+          {
+            echo "### Обновление PriceSketch"
+            echo "- Событие: $GITHUB_EVENT_NAME"
+            echo "- SHA: $GITHUB_SHA"
+            echo "- Повторное использование проверенной сборки: ${REUSED:-не определено}"
+            if [[ "$MARKET_START" =~ ^[0-9]+$ ]]; then
+              echo "- Сбор и проверка данных: $(($(date +%s)-MARKET_START)) с"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main'
         with:
           path: dist
 
