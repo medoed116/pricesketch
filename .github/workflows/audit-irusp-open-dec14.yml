@@ -1,0 +1,33 @@
+name: Investigate IRUS.P December 14 open (read-only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/settlement-price-projection]
+    paths:
+      - 'scripts/audit-irusp-open-dec14.mjs'
+      - '.github/workflows/audit-irusp-open-dec14.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate diagnostic syntax
+        run: node --check scripts/audit-irusp-open-dec14.mjs
+      - name: Fetch raw minute candles
+        env:
+          NODE_EXTRA_CA_CERTS: scripts/certificates/russian-trusted-root.crt
+        run: node scripts/audit-irusp-open-dec14.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: irusp-dec14-minute-evidence
+          path: artifacts/irusp-dec14/
+          retention-days: 14
