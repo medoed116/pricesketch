@@ -1,3 +1,4 @@
+import re
 """Real DOM and IndexedDB checks in disposable browser contexts; no live account or market data."""
 import datetime
 import json
@@ -451,6 +452,29 @@ def chart_smoke(browser):
         assert read_aux() == []
         assert page.evaluate(READ) == snapshot
         print("PASS auxiliary path, brush, notes and cancellation", flush=True)
+        before_capture=page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))
+        def choose_capture(kind):
+            page.locator("#workspace-aux-drawing").click()
+            page.locator(f'#workspace-drawing-options button[data-capture="{kind}"]').click()
+        choose_capture("capture-three")
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Коснитесь центральной свечи")
+        tap_aux(.40,.45)
+        expect(b).to_have_attribute("data-capture-count","3")
+        expect(page.locator("#workspace-active-notice")).to_contain_text("OHLC · свечей: 3")
+        expect(canvas).to_have_class("workspace-pane-chart")
+        page.locator("#workspace-finish-edit").click()
+        expect(b).not_to_have_attribute("data-capture-count","3")
+        choose_capture("capture-range")
+        tap_aux(.44,.45)
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Коснитесь последней свечи")
+        tap_aux(.36,.45)
+        expect(page.locator("#workspace-active-notice")).to_contain_text("OHLC · свечей:")
+        assert 1 <= int(b.get_attribute("data-capture-count")) <= 20
+        page.locator("#workspace-primary-head button").click()
+        expect(b).not_to_have_attribute("data-capture-count",re.compile(r".+"))
+        assert page.evaluate(READ.replace("'GLDRUBF'", "'SBER'")) == before_capture
+        assert page.evaluate(READ) == snapshot
+        print("PASS auxiliary OHLC capture, range, pane isolation and no drawing writes", flush=True)
         box = canvas.bounding_box()
         assert box
         # Drag toward older candles until the left history threshold is reached.

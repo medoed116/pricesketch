@@ -12,6 +12,7 @@ import type { DrawingTarget } from './shapes';
 import { canEditAuxiliaryDrawing } from './auxiliary-commands';
 import type { AuxiliaryTool } from './auxiliary-commands';
 import { validAnchors } from './placement';
+import type { CandleCapture } from './candle-capture';
 import { isHidden, onLayerChange } from './visibility';
 import { onDisplayTimezoneChange } from '../chart/display-time';
 
@@ -28,6 +29,7 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
   let selected: string | undefined;
   let draft: Drawing | undefined;
   let stroke: Drawing | undefined;
+  let capture: CandleCapture | undefined;
   let disposed = false;
   let generation = 0;
   const visible = () => isHidden('drawings') ? [] : lines.filter(line =>
@@ -38,7 +40,7 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
     const source = visible();
     const preview = draft ? source.map(line => line.id === draft?.id ? draft : line) : source;
     return { lines: stroke && !isHidden('drawings') ? [...preview, stroke] : preview,
-      selected, anchors: isHidden('drawings') ? [] : anchors };
+      selected, anchors: isHidden('drawings') ? [] : anchors, capture: isHidden('drawings') ? undefined : capture };
   });
   series.attachPrimitive(drawing.primitive);
   function reload() {
@@ -59,6 +61,7 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
   return {
     setMarket(bars: readonly MoexCandle[], nextFrame: Timeframe, nextTicker?: Instrument['ticker']): void {
       if (disposed) return;
+      if (frame !== nextFrame || ticker !== nextTicker) capture = undefined;
       frame = nextFrame;
       projection.setData(bars, frame);
       if (ticker !== nextTicker) {
@@ -83,6 +86,11 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
     validPoints(tool: AuxiliaryTool, points: readonly DrawingPoint[]): boolean {
       const transform = projection.transform();
       return !disposed && !!transform && validAnchors(tool, points, transform);
+    },
+    setCapture(value?: CandleCapture) {
+      if (disposed) return;
+      capture = value && value.ticker === ticker && value.frame === frame ? value : undefined;
+      drawing.redraw();
     },
     strokePreview(points?: readonly DrawingPoint[]) {
       if (disposed) return;

@@ -5,6 +5,7 @@ import type { Drawing, DrawingPoint } from '../drawings/model';
 import type { DrawingTarget } from '../drawings/shapes';
 import type { AuxiliaryTool } from '../drawings/auxiliary-commands';
 import { maxAuxiliaryStrokePoints } from '../drawings/auxiliary-commands';
+import type { CandleCapture } from '../drawings/candle-capture';
 import type { Instrument, Timeframe } from '../data/instruments';
 import type { ChartMode } from './workspace-model';
 import { displayFormatters, displayTimezone, onDisplayTimezoneChange } from './display-time';
@@ -87,6 +88,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   let nearStart: (() => void) | undefined;
   let drawingPoint: ((point: DrawingPoint) => void) | undefined;
   let placement = false;
+  let capturePicking = false;
   let strokeFinish: ((points: readonly DrawingPoint[]) => void) | undefined;
   let editSelection: ((line?: Drawing) => void) | undefined;
   let editMove: ((expected: Drawing, moved: Drawing) => void) | undefined;
@@ -178,7 +180,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
       return;
     }
     if (!tap || !placement) return;
-    const point = drawings.pointAt(pixel(event));
+    const point = drawings.pointAt(pixel(event), !capturePicking);
     if (point) drawingPoint?.(point);
   }, inputOptions);
   for (const type of ['pointercancel', 'lostpointercapture'] as const) {
@@ -308,6 +310,8 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     onNearStart(load: () => void) { nearStart = load; },
     onDrawingPoint(listener?: (point: DrawingPoint) => void) { drawingPoint = listener; },
     setDrawingPlacement,
+    setCapturePicking(value: boolean) { clearGesture(); capturePicking = value; },
+    setCapture(value?: CandleCapture) { drawings.setCapture(value); },
     setDrawingStroke(finish?: (points: readonly DrawingPoint[]) => void) {
       clearGesture(); strokeFinish = finish; drawings.strokePreview();
     },
