@@ -5,7 +5,7 @@ import type { DrawingTool } from './model';
 
 type CatalogTool = DrawingTool | CaptureTool;
 const names = { ...drawingTools, ...captureTools };
-const groups: Record<string, CatalogTool[]> = {
+export const drawingCatalogGroups: Record<string, CatalogTool[]> = {
   'Избранное': [],
   'Инструменты': ['ruler', 'capture-three', 'capture-range'],
   'Линии тренда': ['trend-line', 'ray', 'info-line', 'extended-line', 'trend-angle', 'horizontal-line', 'horizontal-ray', 'vertical-line', 'cross-line', 'channel', 'flat-channel', 'disjoint-channel', 'pitchfork', 'modified-schiff'],
@@ -72,8 +72,8 @@ export function installCatalog(choose: (tool: CatalogTool) => void) {
     const query = search.value.trim().toLocaleLowerCase('ru');
     for (const tab of tabs.querySelectorAll('button')) tab.setAttribute('aria-pressed', String(!query && tab.textContent === group));
     document.getElementById('drawing-utilities')!.hidden = !!query || group !== 'Инструменты';
-    const tools = query ? Object.values(groups).flat().filter(t => names[t].toLocaleLowerCase('ru').includes(query))
-      : group === 'Избранное' ? Object.values(groups).flat().filter(t => favorites.has(t)) : groups[group];
+    const tools = query ? Object.values(drawingCatalogGroups).flat().filter(t => names[t].toLocaleLowerCase('ru').includes(query))
+      : group === 'Избранное' ? Object.values(drawingCatalogGroups).flat().filter(t => favorites.has(t)) : drawingCatalogGroups[group];
     list.replaceChildren();
     for (const tool of tools) {
       const button = document.createElement('button');
@@ -100,7 +100,7 @@ export function installCatalog(choose: (tool: CatalogTool) => void) {
     }
     if (!tools.length) list.textContent = query ? 'Инструменты не найдены' : 'Удерживайте инструмент, чтобы добавить его в избранное.';
   }
-  for (const name of Object.keys(groups)) {
+  for (const name of Object.keys(drawingCatalogGroups)) {
     const tab = document.createElement('button');
     tab.textContent = name;
     tab.onclick = () => { group = name; search.value = ''; render(); };
