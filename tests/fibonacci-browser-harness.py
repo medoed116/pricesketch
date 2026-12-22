@@ -751,6 +751,33 @@ def chart_smoke(browser):
         manager.locator(".debug-close").click()
         assert page.evaluate(READ)==snapshot
         print("PASS auxiliary data line promotion, cancel, original coordinates and single portfolio record",flush=True)
+        expect(manager).not_to_be_visible()
+        def drag_financial(ax,ay,bx,by):
+            page.locator("#workspace-aux-drawing").click()
+            page.locator('#workspace-drawing-options button[data-action="edit"]').click()
+            bounds=canvas.bounding_box()
+            assert bounds
+            page.mouse.move(bounds["x"]+bounds["width"]*ax,bounds["y"]+bounds["height"]*ay)
+            page.mouse.down()
+            page.mouse.move(bounds["x"]+bounds["width"]*bx,bounds["y"]+bounds["height"]*by,steps=8)
+            page.mouse.up()
+            expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено",timeout=15000)
+        journal_before=records(journal_key)
+        drag_financial(.22,.32,.28,.38)
+        first=next(l for l in read_aux() if l["id"]==original["id"])
+        assert first["points"][0]!=promoted["points"][0] and first["points"][1]==promoted["points"][1]
+        changed=next(p for p in records(positions_key) if p["id"]==record["id"])
+        assert changed["avgEntryPrice"]==first["points"][0]["price"] and changed["openedAtTime"]==first["points"][0]["time"]
+        assert changed["openLots"]==record["openLots"] and records(journal_key)==journal_before
+        drag_financial(.52,.50,.60,.58)
+        second=next(l for l in read_aux() if l["id"]==original["id"])
+        assert second["points"][0]==first["points"][0] and second["points"][1]!=first["points"][1]
+        assert second["positionLink"]["autoFollow"] is False
+        after=next(p for p in records(positions_key) if p["id"]==record["id"])
+        assert after["avgEntryPrice"]==changed["avgEntryPrice"] and after["openedAtTime"]==changed["openedAtTime"]
+        assert after["openLots"]==changed["openLots"] and records(journal_key)==journal_before
+        assert len(records(positions_key))==2 and page.evaluate(READ)==snapshot
+        print("PASS linked financial entry and visual endpoint drag without duplicate trades",flush=True)
     finally:
         context.close()
 

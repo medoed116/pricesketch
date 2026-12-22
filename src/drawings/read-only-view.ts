@@ -12,7 +12,7 @@ import type { Pixel } from './geometry';
 import { pickShape, translateDrawing } from './shapes';
 import type { DrawingTarget } from './shapes';
 import { canSelectAuxiliaryDrawing, canEditAuxiliaryDrawing } from './auxiliary-commands';
-import { isPortfolioLine } from './financial-selection';
+import { isPortfolioLine,isEditablePortfolioLine } from './financial-selection';
 import type { AuxiliaryTool } from './auxiliary-commands';
 import { validAnchors } from './placement';
 import type { CandleCapture } from './candle-capture';
@@ -123,9 +123,16 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
       const transform = projection.transform();
       if (disposed || !transform) return undefined;
       const line=target.shape.drawing;
-      if(!visible().some(value=>value.id===line.id)||!canEditAuxiliaryDrawing(line))return undefined;
+      const current=visible().find(value=>value.id===line.id);
+      if(!current||JSON.stringify(current)!==JSON.stringify(line))return undefined;
+      if(!canEditAuxiliaryDrawing(line)&&!(isEditablePortfolioLine(line)&&(target.handle===0||target.handle===1)))return undefined;
       const moved = translateDrawing(target, transform, dx, dy, readMagnetMode());
       return validAnchors(moved.type, moved.points, transform) ? moved : undefined;
+    },
+    sourceForMove(line:Drawing):Drawing|undefined {
+      const current=visible().find(value=>value.id===line.id);
+      if(!current||JSON.stringify(current)!==JSON.stringify(line))return undefined;
+      return lines.find(value=>value.id===line.id);
     },
     select(id?: string) { selected = id; drawing.redraw(); },
     preview(value?: Drawing) { draft = value; drawing.redraw(); },

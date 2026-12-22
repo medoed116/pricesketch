@@ -154,6 +154,8 @@ export function mountChart(container: HTMLElement) {
     endPrimaryDrawing: drawings.endPrimaryDrawing,
     createAuxiliaryDrawing: drawings.createAuxiliaryDrawing,
     canPromoteAuxiliaryLine:drawings.canPromoteAuxiliaryLine,
+    canMoveAuxiliaryPosition:drawings.canMoveAuxiliaryPosition,
+    moveAuxiliaryPositionEnd:drawings.moveAuxiliaryPositionEnd,
     editAuxiliaryDrawing: drawings.editAuxiliaryDrawing,
     alertSnapshot: drawings.alertSnapshot,
     checkAlerts: drawings.checkAlerts,

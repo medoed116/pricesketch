@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {resolveFinancialSelection,isPromotableLine,matchesPromotableLine} from '../src/drawings/financial-selection';
+import {resolveFinancialSelection,isPromotableLine,matchesPromotableLine,isEditablePortfolioLine,matchesEditablePortfolioLine,financialEndEdit} from '../src/drawings/financial-selection';
 import {createDrawing} from '../src/drawings/model';
 import type {InfoLineDrawing} from '../src/drawings/model';
 import type {PositionRecord} from '../src/position-engine/index';
@@ -33,4 +33,22 @@ test('promotion requires the exact current unlocked unlinked data line',()=>{
   expect(matchesPromotableLine({...ordinary,positionLink:line.positionLink},ordinary)).toBe(false);
   expect(isPromotableLine(line)).toBe(false);
   expect(isPromotableLine(createDrawing('trend-line',points))).toBe(false);
+});
+
+test('active financial handle editing preserves identity and protects slices and locked lines',()=>{
+  expect(isEditablePortfolioLine(line)).toBe(true);
+  expect(isEditablePortfolioLine(closed)).toBe(false);
+  expect(isEditablePortfolioLine({...line,locked:true})).toBe(false);
+  expect(matchesEditablePortfolioLine({...line},line)).toBe(true);
+  expect(matchesEditablePortfolioLine({...line,points:[points[0],{time:300,price:30}]},line)).toBe(false);
+  const following={...line,positionLink:{...line.positionLink!,autoFollow:true}};
+  const end={time:400,price:27};
+  const edited=financialEndEdit(following,end)!;
+  expect(edited).toEqual({...following,points:[points[0],end],positionLink:{...following.positionLink,autoFollow:false}});
+  expect(following.points).toEqual(points);
+  expect(following.positionLink.autoFollow).toBe(true);
+  expect(financialEndEdit(closed,end)).toBeUndefined();
+  expect(financialEndEdit({...line,locked:true},end)).toBeUndefined();
+  expect(financialEndEdit(line,{time:NaN,price:27})).toBeUndefined();
+  expect(financialEndEdit(line,points[0])).toBeUndefined();
 });
