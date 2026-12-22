@@ -4,7 +4,7 @@ const root='artifacts/irusp-dec14';await mkdir(root,{recursive:true});
 const report={period:'2026-12-12..2026-12-14',reference:{priceSketchOpen:2222,tradingViewOpen:2219},instruments:[]};
 for(const symbol of ['MMZ6','MMH7','MMM7','IMOEXF']){
  const url=new URL('https://iss.moex.com/iss/engines/futures/markets/forts/boards/RFUD/securities/'+symbol+'/candles.json');
- for(const [k,v] of Object.entries({from:'2026-12-12',till:'2026-12-14',interval:'1','iss.meta':'off'}))url.searchParams.set(k,v);
+ for(const [k,v] of Object.entries({from:'2026-12-12',till:'2026-12-16',interval:'1','iss.meta':'off'}))url.searchParams.set(k,v);
  const item={symbol,count:0,first:[],matches2219:[],matches2222:[],error:null};
  try{
   const all=[],seen=new Set();
@@ -75,6 +75,27 @@ if(official && minute && Number.isFinite(official.open) && Number.isFinite(minut
  report.officialDailyOpenCheck={status:official.open===minute.open?'confirmed':'mismatch',date:'2026-12-14',
   officialOpen:official.open,firstMinuteOpen:minute.open,firstMinuteAt:minute.begin,
   tradingViewReference:2219,source:'MOEX ISS RFUD native daily and native minute'};
+}
+// Cross-check OHLCV across multiple dates. Minute calendar-day grouping is a
+// diagnostic candidate, not an assertion of MOEX's trading-date assignment.
+report.dailyOhlcvComparison=[];
+const minuteRows=report.instruments.find(x=>x.symbol==='IMOEXF');
+if(minuteRows?.count && !minuteRows.error){
+ const raw=JSON.parse(await (await import('node:fs/promises')).readFile(root+'/IMOEXF.json','utf8'));
+ for(const daily of report.nativeDaily.rows){
+  const date=daily.begin.slice(0,10);
+  const rows=raw.filter(x=>x.begin.startsWith(date+' '));
+  if(!rows.length)continue;
+  const derived={open:rows[0].open,high:Math.max(...rows.map(x=>x.high)),
+   low:Math.min(...rows.map(x=>x.low)),close:rows.at(-1).close,
+   volume:rows.reduce((sum,x)=>sum+x.volume,0)};
+  const fields=Object.fromEntries(['open','high','low','close','volume'].map(k=>[k,{
+   official:daily[k],calendarMinute:derived[k],match:daily[k]===derived[k]}]));
+  report.dailyOhlcvComparison.push({date,observations:rows.length,
+   firstMinute:rows[0].begin,lastMinute:rows.at(-1).begin,
+   fields,allMatch:Object.values(fields).every(x=>x.match),
+   interpretation:'Calendar-date minute aggregation only; gaps and assigned trading dates not verified'});
+ }
 }
 await writeFile(root+'/report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify(report,null,2));
