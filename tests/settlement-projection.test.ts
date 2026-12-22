@@ -29,11 +29,24 @@ test('four-day fixture leaves 21 December open and volume unchanged, not falsely
  assert.equal(p.status,'ready'); if(p.status!=='ready') throw Error(p.reason);
  assert.equal(p.candles[3].open,2278.65); assert.equal(p.candles[3].volume,3017);
 });
-test('weekly/monthly use settlement of last date, preserve observed extrema and summed volume',()=>{
- const a=archive(), w=projectSettlementHistory(raw,a,'MMM7','W',now), m=projectSettlementHistory(raw,a,'MMM7','M',now);
- if(w.status!=='ready'||m.status!=='ready') throw Error('projection unavailable');
- assert.equal(w.candles[0].close,2362.85); assert.equal(m.candles[0].close,2238.8);
- assert.equal(m.candles[0].high,2412.7); assert.equal(m.candles[0].low,2232); assert.equal(m.candles[0].volume,4790);
+test('W/M fail closed without independently verified full-period trading calendar',()=>{
+ const a=archive();
+ for (const frame of ['W','M'] as const) {
+  assert.equal(projectSettlementHistory(raw,a,'MMM7',frame,now).status,'unavailable');
+  assert.equal(projectSettlementHistory(raw,a,'MMM7',frame,now,{source:'test',periodStart:'2026-12-01',periodEnd:'2026-12-31',expectedTradingDates:days}).status,'unavailable');
+ }
+});
+test('synthetic complete calendar permits W/M aggregation, missing sessions block it',()=>{
+ const wDates=['2026-12-21','2026-12-22'];
+ const wRaw=wDates.map((d,i)=>({...raw[i],time:moscowTimeToUnixSeconds(d+' 00:00:00')}));
+ const wNow=Date.parse('2026-12-23T17:00:00Z');
+ const wArchive=decodeSettlementArchive({history:{columns:cols,data:wDates.map((d,i)=>[d,'MMM7','RFUD',raw[i].close,prices[i]])}},'MMM7','2026-12-21','2026-12-23',wNow);
+ const coverage={source:'synthetic-fixture',periodStart:'2026-12-21',periodEnd:'2026-12-27',expectedTradingDates:wDates};
+ const ok=projectSettlementHistory(wRaw,wArchive,'MMM7','W',wNow,coverage);
+ assert.equal(ok.status,'ready');
+ if(ok.status==='ready') assert.equal(ok.candles[0].close,prices[1]);
+ assert.equal(projectSettlementHistory(wRaw.slice(1),wArchive,'MMM7','W',wNow,coverage).status,'unavailable');
+ assert.equal(projectSettlementHistory(wRaw,wArchive,'MMM7','W',wNow,{...coverage,expectedTradingDates:[...wDates,'2026-12-23']}).status,'unavailable');
 });
 test('current day raw close retained with explicit provisional status; settlement not used yet',()=>{
  const current={...raw[3],time:moscowTimeToUnixSeconds('2026-12-22 00:00:00')};
