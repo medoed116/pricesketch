@@ -4,6 +4,8 @@ import { isWave, paintWaveLabels } from './elliott';
 import type { Drawing, DrawingPoint } from './model';
 import { paintOverlay } from './measurements';
 import { notePadding, projectShape, shapeHandles } from './shapes';
+import { paintCandleCapture } from './candle-capture';
+import type { CandleCapture } from './candle-capture';
 import type { AverageEntrySummary } from './position-links';
 
 function handle(context: CanvasRenderingContext2D, point: Pixel, color: string): void {
@@ -22,6 +24,7 @@ interface DrawingScene {
   anchors: readonly DrawingPoint[];
   alertStatus?: (line: Drawing) => string;
   averageEntries?: readonly AverageEntrySummary[];
+  capture?: CandleCapture;
 }
 
 export function createDrawingPrimitive(projection: ReturnType<typeof createProjection>, scene: () => DrawingScene) {
@@ -31,7 +34,7 @@ export function createDrawingPrimitive(projection: ReturnType<typeof createProje
     draw(target) {
       const transform = projection.transform();
       if (!transform) return;
-      const { lines, selected, anchors, alertStatus, averageEntries = [] } = scene();
+      const { lines, selected, anchors, alertStatus, averageEntries = [], capture } = scene();
       const selectedLine = lines.find(line => line.id === selected);
       target.useMediaCoordinateSpace(({ context }) => {
         context.lineCap = 'round';
@@ -157,6 +160,7 @@ export function createDrawingPrimitive(projection: ReturnType<typeof createProje
           context.fillText(text, x + 5, labelY, Math.max(1, width - 10));
           context.restore();
         }
+        if (capture) paintCandleCapture(context, capture, transform);
       });
     },
   };

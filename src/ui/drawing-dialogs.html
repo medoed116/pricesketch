@@ -90,6 +90,11 @@
           <p id="drawing-levels-error" role="status"></p>
           <button class="drawing-dialog-button" id="drawing-levels-save" type="button">Сохранить уровни</button>
           <button class="drawing-dialog-button" id="drawing-levels-default" type="button">Вернуть стандартные</button>
+          <details id="fib-advanced"><summary>Стиль уровней и построение</summary>
+            <div id="fib-options"></div>
+            <div id="fib-level-styles"></div>
+            <button class="drawing-dialog-button" id="fib-options-save" type="button">Применить оформление</button>
+          </details>
         </div>
         <button class="drawing-dialog-button" id="drawing-edit-note" type="button" hidden>Изменить текст</button>
         <p id="drawing-settings-status" role="status" aria-live="polite"></p>
@@ -106,8 +111,6 @@
         <label><input type="radio" name="magnet" value="weak"> Слабый</label>
         <label><input type="radio" name="magnet" value="strong"> Сильный</label>
       </fieldset>
-      <label class="drawing-average-toggle"><input id="drawing-average-entry-line" type="checkbox"> Средняя цена открытых позиций</label>
-
       <details id="drawing-visibility"><summary>Видимость объектов</summary></details>
       </section>
       </div>

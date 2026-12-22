@@ -8,6 +8,10 @@ import { degrees } from './degree';
 import { isWave } from './elliott';
 import { isAnnotation } from './model';
 import { fibonacciLevels, isFibonacci, parseLevels } from './fibonacci';
+import type { FibonacciOptions } from './fibonacci';
+import { installFibonacciEditor } from './fibonacci-editor';
+import { captureTools, isCaptureTool } from './candle-capture';
+import type { CaptureTool } from './candle-capture';
 import { drawingTools, parseMagnetMode } from './model';
 import type { BadgeAnchor, Drawing, DrawingTool, LineStyle, MagnetMode } from './model';
 import type { PositionLineActionResult } from './position-line-actions';
@@ -28,16 +32,16 @@ interface Actions {
   duplicate(): void;
   lock(): void;
   style(value: Partial<LineStyle>): void;
-  choose(tool: DrawingTool): void;
+  choose(tool: DrawingTool | CaptureTool): void;
   editNote(): void;
   label(text: string): void;
   levels(values: number[]): void;
+  fibonacci(value: FibonacciOptions): void;
   badgeAnchor(value: BadgeAnchor): void;
   badgeVertical(value: 'above' | 'on' | 'below'): void;
   badgeHorizontal(value: BadgeAnchor): void;
   positionLink(value?: { direction: 'long' | 'short'; lots: number; entryFeeAllocated: number; pointValue: number; brokerPct: number; exchangeRubPerUnit: number; autoFollow: boolean; followOffsetBars: number }): Promise<PositionLineActionResult>;
   partialClose(closeLots: number, exitPrice: number): Promise<PositionLineActionResult>;
-  showAverageEntryLine(value: boolean): void;
 }
 
 interface ToolState {
@@ -50,9 +54,8 @@ interface ToolState {
   undo: boolean;
   redo: boolean;
   selected?: Drawing;
-  tool: DrawingTool;
+  tool: DrawingTool | CaptureTool;
   hint: string;
-  showAverageEntryLine: boolean;
 }
 
 function activate(button: HTMLButtonElement, action: () => void): void {
@@ -60,7 +63,13 @@ function activate(button: HTMLButtonElement, action: () => void): void {
   let handledAt = -Infinity;
   let suppressClick = false;
   button.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'touch') return;
+    if (event.pointerType !== 'touch') {
+      // Новое физическое нажатие мышью/пером — отдельный жест, даже сразу после касания.
+      touch = undefined;
+      handledAt = -Infinity;
+      suppressClick = false;
+      return;
+    }
     touch = event;
     suppressClick = false;
   });
@@ -116,6 +125,7 @@ export function installDrawingTools(actions: Actions) {
   const levelsError = get<HTMLElement>('drawing-levels-error');
   const levelsSave = get('drawing-levels-save');
   const levelsDefault = get('drawing-levels-default');
+  const renderFibonacci = installFibonacciEditor(actions.fibonacci);
   const dataLineOptions = get<HTMLElement>('data-line-options');
   const badgeAnchor = get<HTMLSelectElement>('data-line-badge-anchor');
   const badgeVertical = get<HTMLSelectElement>('data-line-badge-vertical');
@@ -130,7 +140,6 @@ export function installDrawingTools(actions: Actions) {
   const positionOffset = get<HTMLInputElement>('drawing-position-follow-offset');
   const positionCloseLots = get<HTMLInputElement>('drawing-position-close-lots');
   const positionExitPrice = get<HTMLInputElement>('drawing-position-exit-price');
-  const averageEntryLine = get<HTMLInputElement>('drawing-average-entry-line');
   const lineActionMessage = (result: PositionLineActionResult, saved: string): string => result === 'saved' ? saved
     : result === 'saved_pending_projection' ? 'Финансовая запись сохранена; визуальная линия ожидает синхронизации.'
       : result === 'fee_mismatch' ? 'Комиссия остатка не совпадает с расчётом; проверьте объём и настройки комиссии.'
@@ -226,7 +235,6 @@ export function installDrawingTools(actions: Actions) {
     positionDraftFor = undefined;
     if (selectedDrawing) renderPositionFields(selectedDrawing);
   });
-  averageEntryLine.addEventListener('change', () => actions.showAverageEntryLine(averageEntryLine.checked));
   for (const id of ['edit-coordinates', 'place-coordinates']) {
     activate(get(id), () => actions.coordinates(coordinates));
   }
@@ -255,6 +263,8 @@ export function installDrawingTools(actions: Actions) {
 
   activate(get('drawing-done'), actions.done);
   activate(get('drawing-edit-mode'), () => {
+    const event = new CustomEvent('drawing-edit-request', { bubbles: true, cancelable: true });
+    if (!get('drawing-edit-mode').dispatchEvent(event)) return;
     picker.close();
     actions.edit();
   });
@@ -343,14 +353,13 @@ export function installDrawingTools(actions: Actions) {
     render(state: ToolState): void {
       toolButton.disabled = !state.available;
       toolButton.toggleAttribute('data-active', state.enabled);
-      toolButton.title = state.enabled ? drawingTools[state.tool] : 'Инструменты рисования';
+      toolButton.title = state.enabled ? ({ ...drawingTools, ...captureTools })[state.tool] : 'Инструменты рисования';
       for (const option of magnetOptions) option.checked = option.value === state.magnet;
-      averageEntryLine.checked = state.showAverageEntryLine;
       hud.hidden = !state.enabled;
       hint.textContent = state.hint;
       markTool(state.tool);
-      if (!note.open) get('drawing-note-title').textContent = drawingTools[state.selected?.type ?? state.tool];
-      get('place-coordinates').hidden = !state.placing || ['path', 'brush'].includes(state.tool) || isAnnotation(state.tool);
+      if (!note.open) get('drawing-note-title').textContent = ({ ...drawingTools, ...captureTools })[state.selected?.type ?? state.tool];
+      get('place-coordinates').hidden = !state.placing || ['path', 'brush'].includes(state.tool) || isCaptureTool(state.tool) || isAnnotation(state.tool);
       get('finish-path').hidden = !state.placing || state.tool !== 'path' || state.anchorCount < 2;
       undo.disabled = !state.undo;
       redo.disabled = !state.redo;
@@ -358,10 +367,11 @@ export function installDrawingTools(actions: Actions) {
       updateQuickStyle(line);
       menu.disabled = !line;
       lineActions.hidden = !state.enabled || !line;
-      if (!state.available && picker.open) picker.close();
+      if (!state.available && picker.open && (!picker.dataset.pane || picker.dataset.pane === 'a')) picker.close();
       if (!state.enabled || !line) {
         if (dialog.open && !positionDraftDirty) dialog.close();
         if (!positionDraftDirty) selectedDrawing = undefined;
+        renderFibonacci(undefined);
         return;
       }
       if (selectedDrawing?.id !== line.id || selectedDrawing.label !== line.label) {
@@ -371,6 +381,7 @@ export function installDrawingTools(actions: Actions) {
         levels.value = isFibonacci(line) ? fibonacciLevels(line).join('\n') : '';
         levelsError.textContent = '';
       }
+      renderFibonacci(line);
       selectedDrawing = line;
       showAppearance(line);
       if (state.saveFailed) settingsStatus.textContent = 'Изменения применены, но не сохранены в браузере';

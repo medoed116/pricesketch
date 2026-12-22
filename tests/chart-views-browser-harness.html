@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Independent chart views</title>
+<style>
+body{margin:0;background:#101721;color:#fff}
+main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,220px);gap:4px}
+main>div{min-width:0;min-height:0;position:relative}
+.candle-countdown{position:absolute;right:0;pointer-events:none}
+</style>
+<main><div id="a"></div><div id="b"></div><div id="c"></div></main>
+<output id="harness-result">running</output>
+<script type="module">
+import { mountPriceView } from '../src/chart/price-view.ts';
+import { setDisplayTimezone } from '../src/chart/display-time.ts';
+import { saveDrawings, readDrawings, saveShowAverageEntryLine } from '../src/storage/drawings.ts';
+import { createDrawing } from '../src/drawings/model.ts';
+const assert=(condition,message)=>{if(!condition)throw Error(message)};
+const result=document.querySelector('#harness-result');
+const hosts=['a','b','c'].map(id=>document.getElementById(id));
+const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+const data=(ticker,timeframe,step,base,count)=>({ticker,timeframe,dataVersion:7,candles:
+  Array.from({length:count},(_,i)=>({time:1700000000+i*step,open:base+i,high:base+i+2,low:base+i-1,close:base+i+1,volume:10}))});
+const mount=(i,mode)=>mountPriceView(hosts[i],mode);
+async function run(){
+  assert(innerWidth===390,'mobile viewport');
+  const a=mount(0,'candles'),b=mount(1,'line'),c=mount(2,'bars');
+  const one=data('IRUS.P','1h',3600,100,64),two=data('SBER','5m',300,200,80),three=data('GD1','D',86400,300,40);
+  assert(a.setSnapshot(one)&&b.setSnapshot(two)&&c.setSnapshot(three),'set snapshots');
+  await frame();
+  assert(hosts.every(host=>host.querySelectorAll('canvas').length>0),'three real chart canvases');
+  assert(a.state().renderedBars===64&&b.state().renderedBars===80&&c.state().renderedBars===40,'independent rendered data');
+  assert(a.state().mode==='candles'&&b.state().mode==='line'&&c.state().mode==='bars','independent types');
+  assert(a.state().timeVisible&&!c.state().timeVisible,'daily versus intraday axis');
+  // The captured touch on a price axis enables vertical drag only on its owner.
+  const chartElement=hosts[1].firstElementChild;
+  const rect=chartElement.getBoundingClientRect();
+  function touchEvent(type,target,touches) {
+    const event=new Event(type,{bubbles:false,cancelable:true});
+    Object.defineProperty(event,'touches',{value:touches});
+    target.dispatchEvent(event);
+  }
+  assert(!a.state().verticalTouchDrag&&!b.state().verticalTouchDrag&&!c.state().verticalTouchDrag,'autoscale default');
+  touchEvent('touchstart',chartElement,[{identifier:12,clientX:rect.right-5,clientY:rect.top+30}]);
+  assert(b.state().verticalTouchDrag&&!a.state().verticalTouchDrag&&!c.state().verticalTouchDrag,'price axis touch routed only to B');
+  touchEvent('touchend',window,[]);
+  assert(!b.state().verticalTouchDrag,'axis touch ends without locking drag');
+  const bBefore=JSON.stringify(b.state()),cBefore=JSON.stringify(c.state());
+  const original=a.state().range;
+  assert(a.setMode('line')&&a.setMode('bars')&&a.setMode('candles'),'cycle modes');
+  assert(a.state().renderedBars===64,'mode preserves data');
+  assert(Math.abs(a.state().range.from-original.from)<0.001&&Math.abs(a.state().range.to-original.to)<0.001,'mode preserves viewport');
+  assert(!a.setMode('footprint'),'unsupported type stays gated');
+  assert(JSON.stringify(b.state())===bBefore&&JSON.stringify(c.state())===cBefore,'mode changes isolated');
+  assert(a.setSnapshot(data('EDM7','15m',900,1000,20)),'change only one market');
+  assert(a.state().ticker==='EDM7'&&a.state().renderedBars===20&&b.state().ticker==='SBER','market changes isolated');
+  assert(a.setSnapshot({...one,candles:[]}),'empty snapshot');
+  assert(a.state().renderedBars===0&&b.state().renderedBars===80,'empty does not leak prior market');
+  // Deterministic MOEX open session; no dependency on CI wall clock.
+  const clock = Date.now;
+  try {
+    Date.now = () => Date.parse('2026-12-03T15:21:00Z');
+    const begin = Date.parse('2026-12-03T15:20:00Z') / 1000;
+    const live = { ...two, updatedAt:'2026-12-03T15:21:00Z', lastMinute:begin+60,
+      candles:two.candles.map((bar,i)=>({...bar,time:begin-(two.candles.length-1-i)*300})) };
+    const badge=()=>hosts[1].querySelector('.candle-countdown');
+    const timer=()=>badge().querySelector('[role=timer]').textContent;
+    assert(b.setSnapshot(live),'open candle snapshot');
+    await frame();
+    assert(!badge().hidden&&timer()==='00:04:00','line countdown follows own candle');
+    assert(hosts[0].querySelector('.candle-countdown').hidden&&hosts[2].querySelector('.candle-countdown').hidden,'other timers unaffected');
+    for(const mode of ['bars','candles','line']){
+      assert(b.setMode(mode),'change timer renderer');
+      await frame();
+      assert(hosts[1].querySelectorAll('.candle-countdown').length===1,'one badge after mode change');
+      assert(!badge().hidden&&timer()==='00:04:00','countdown retained on '+mode);
+    }
+    Date.now = () => Date.parse('2026-12-03T15:25:00Z');
+    document.dispatchEvent(new Event('visibilitychange'));
+    assert(badge().hidden,'countdown stops at candle boundary');
+    Date.now = () => Date.parse('2026-12-03T15:21:00Z');
+    assert(b.setSnapshot({...live,closed:true})&&badge().hidden,'closed session hides countdown');
+    assert(b.setSnapshot(live),'resume open session');
+    await frame();
+    assert(!badge().hidden,'open session countdown resumes');
+    assert(b.setSnapshot({...live,candles:[]})&&badge().hidden,'empty data clears countdown');
+  } finally { Date.now=clock; }
+  // Real IndexedDB round trip and projections of the same document on two timeframes.
+  const points=[{time:two.candles[60].time,price:260},{time:two.candles[72].time,price:273}];
+  const trend=createDrawing('trend-line',points);
+  const scoped={...createDrawing('horizontal-line',points.slice(0,1)),appearance:{frames:['1h']}};
+  const saved={lines:[trend,scoped],undo:[],redo:[]};
+  assert(await saveDrawings('SBER',saved),'seed stored drawings');
+  const waitCount=async(view,count)=>{
+    for(let i=0;i<100;i++){if(view.state()?.drawingCount===count)return;await frame()}
+    throw Error('drawing count '+view.state()?.drawingCount+' expected '+count);
+  };
+  assert(b.setSnapshot(two),'B selects saved instrument');
+  assert(c.setSnapshot({...two,timeframe:'1h'}),'C same instrument different frame');
+  await waitCount(b,1);await waitCount(c,2);
+  assert(a.state().drawingCount===0,'other instrument unaffected');
+  const extra=createDrawing('trend-line',points);
+  assert(await saveDrawings('SBER',{...saved,lines:[...saved.lines,extra]}),'committed change');
+  await waitCount(b,2);await waitCount(c,3);
+  assert(b.setMode('bars'),'drawing projection survives mode switch');
+  await waitCount(b,2);
+  assert(b.setMode('line'),'restore line mode');
+  await waitCount(b,2);
+  assert(b.setSnapshot({...one}),'change instrument');
+  await waitCount(b,0);
+  assert(c.state().drawingCount===3,'market switch isolated');
+  assert((await readDrawings('SBER')).lines.length===3,'projection does not write or duplicate document');
+  assert(b.setSnapshot(two),'restore instrument');
+  await waitCount(b,2);
+  // Synthetic, local-only finance fixtures; no actual portfolio or account.
+  const position={...createDrawing('info-line',points),positionLink:{
+    positionId:'synthetic-position',role:'active',direction:'long',lots:2,entryPrice:points[0].price,
+    entryFeeAllocated:1,pointValue:1,autoFollow:true,followOffsetBars:2}};
+  const slice={...createDrawing('info-line',points),locked:true,positionLink:{
+    ...position.positionLink,role:'closed_slice',lots:1,exitPrice:points[1].price,exitFee:0,grossPnL:13,netPnL:12}};
+  const risk=createDrawing('long-position',[points[0],points[1],{time:points[1].time,price:250}]);
+  const financeDoc={...saved,lines:[...saved.lines,extra,position,slice,risk]};
+  assert(await saveDrawings('SBER',financeDoc),'committed finance fixture');
+  await waitCount(b,5);await waitCount(c,6);
+  assert(b.state().financialDrawingCount===3&&c.state().financialDrawingCount===3,'financial projections from same ticker');
+  assert(a.state().financialDrawingCount===0,'no financial leak across tickers');
+  saveShowAverageEntryLine(true);await frame();
+  assert(b.state().averageEntryCount===1&&c.state().averageEntryCount===1,'shared average entry visibility');
+  assert(a.state().averageEntryCount===0,'no average on another ticker');
+  const storedFinance=JSON.stringify(await readDrawings('SBER'));
+  assert(b.setMode('candles'),'financial projection survives renderer change');
+  await waitCount(b,5);
+  assert(b.state().averageEntryCount===1,'average entry survives renderer change');
+  assert(b.setSnapshot({...two,candles:two.candles.slice(0,-1)}),'financial projection refresh');
+  await frame();
+  assert(b.state().financialDrawingCount===3&&JSON.stringify(await readDrawings('SBER'))===storedFinance,'no write from valuation or renderer');
+  saveShowAverageEntryLine(false);await frame();
+  assert(b.state().averageEntryCount===0&&c.state().averageEntryCount===0,'shared average entry disabled');
+  assert(await saveDrawings('SBER',{...saved,lines:[...saved.lines,extra]}),'remove finance fixture');
+  await waitCount(b,2);await waitCount(c,3);
+  assert(b.state().financialDrawingCount===0&&c.state().financialDrawingCount===0,'committed removal reflected');
+  assert(b.setSnapshot(two)&&b.setMode('line'),'restore original renderer and data');
+  await waitCount(b,2);
+  let rejected=false;try{mount(1,'line')}catch{rejected=true}
+  assert(rejected,'double mount rejected');
+  b.dispose();b.dispose();
+  assert(!hosts[1].querySelector('canvas')&&!hosts[1].querySelector('.candle-countdown')&&!b.state(),'dispose removes real chart and countdown');
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert(!b.setSnapshot(two)&&!b.setMode('bars'),'late updates ignored after disposal');
+  setDisplayTimezone('fixed:4');await frame();
+  assert(a.state()&&c.state(),'remaining charts survive timezone change');
+  for(let i=0;i<5;i++){
+    const replacement=mount(1,'line');
+    replacement.setSnapshot(two);
+    await frame();
+    assert(replacement.state().renderedBars===80,'remount data');
+    replacement.dispose();
+    assert(!hosts[1].querySelector('canvas'),'remount cleanup');
+  }
+  a.dispose();c.dispose();
+  setDisplayTimezone('fixed:3');
+  await frame();
+  assert(hosts.every(host=>!host.querySelector('canvas')),'all resources removed from DOM');
+  result.textContent='PASS three independent views, mode and viewport, market and axis, double-mount guard, disposal and remount';
+  document.body.dataset.test='pass';
+}
+run().catch(error=>{result.textContent='FAIL '+String(error);document.body.dataset.test='fail'});
+</script>
+</html>

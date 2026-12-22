@@ -37,13 +37,13 @@ export function installElderPanel(chart: ReturnType<typeof mountChart>, select: 
   dialog.className = 'drawing-style elder-sheet';
   dialog.setAttribute('aria-labelledby', 'elder-title');
   dialog.innerHTML = `
-    <header class="debug-heading"><div class="elder-heading-main"><h2 id="elder-title">Три экрана Элдера</h2>
-      <div class="elder-modes" role="group" aria-label="Стиль торговли">
+    <div class="elder-modes" role="group" aria-label="Стиль торговли">
         <button type="button" data-style="intraday" aria-pressed="true">Внутри дня</button>
         <button type="button" data-style="swing" aria-pressed="false">Неделя (свинг)</button>
-      </div></div>
-      <div><button type="button" data-action="collapse" aria-label="Свернуть панель">−</button>
-      <button type="button" data-action="close" aria-label="Закрыть">×</button></div>
+      </div>
+    <header class="debug-heading"><h2 id="elder-title">Три экрана Элдера</h2>
+      <div class="elder-head-actions"><button type="button" data-action="collapse" aria-label="Свернуть панель">−</button>
+      <button type="button" class="debug-close" data-action="close" aria-label="Закрыть">×</button></div>
     </header>
     <nav class="elder-tabs" role="tablist" aria-label="Режим панели">
       <button type="button" role="tab" aria-selected="true" data-tab="scanner">Сканер</button>

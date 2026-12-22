@@ -7,12 +7,13 @@ import type { InstrumentSpec, PositionRecord } from '../position-engine/index';
 import { findInstrument } from '../data/instruments';
 import type { Instrument } from '../data/instruments';
 import type { mountChart } from '../chart/candlesticks';
-import type { BadgeAnchor, Drawing } from '../drawings/model';
+import type { BadgeAnchor, Drawing, DrawingPoint } from '../drawings/model';
+import { resolveFinancialSelection,isPromotableLine,isEditablePortfolioLine,validFinancialAnchor } from '../drawings/financial-selection';
 import { loadPositionPortfolio, savePositionPortfolio } from '../storage/position-portfolio';
 import type { PositionPortfolioState, StorageLike, TradeJournalEntry } from '../storage/position-portfolio';
-import { reconcilePositionJournal } from '../storage/position-transactions';
+import { reconcilePositionJournal, validateCloseTimestamp, retimeJournalEntry } from '../storage/position-transactions';
 import type { PositionLineAction, PositionLineActionResult } from '../drawings/position-line-actions';
-import { displayDateTimeLocal, displayDateTimeToUnix, displayTimezoneTag, onDisplayTimezoneChange } from '../chart/display-time';
+import { displayDateTimeLocal, displayDateTimeToUnix, displayTimezone, displayTimezoneTag, onDisplayTimezoneChange } from '../chart/display-time';
 import { exportPositionBackup, restoreRawPositionBackup } from '../storage/position-portfolio';
 import { exportDrawings, saveDrawings } from '../storage/drawings';
 import { emptyDocument } from '../drawings/model';
@@ -22,29 +23,24 @@ import type { LocalPortfolioImportPlan } from '../storage/local-portfolio-import
 
 const modalMarkup = `
 <dialog id="position-manager" class="position-manager" aria-labelledby="position-manager-title">
-  <header class="debug-heading"><h2 id="position-manager-title">Позиции и журнал</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
-  <nav class="position-tabs" aria-label="Разделы торговли">
-    <button type="button" data-position-tab="entry" aria-pressed="true">Открыть</button>
-    <button type="button" data-position-tab="open" aria-pressed="false">Позиции</button>
-    <button type="button" data-position-tab="journal" aria-pressed="false">Журнал</button>
-  </nav>
+
   <p class="position-status" id="position-status" role="status" aria-live="polite"></p>
   <p class="position-status" id="position-market-status" role="status" aria-live="polite"></p>
   <div class="position-panels">
     <section data-position-panel="entry">
       <form id="position-entry-form" class="position-form">
         <div class="position-grid">
-          <label>Тикер <output id="position-ticker">—</output></label>
-          <label>Направление<select id="position-direction"><option value="long">Long</option><option value="short">Short</option></select></label>
-          <label>Цена входа<input id="position-entry-price" type="number" min="0" step="any" inputmode="decimal" required></label>
-          <label>Дата и время входа <small id="position-timezone"></small><input id="position-opened-at" type="datetime-local" step="1" required></label>
-          <label>Количество контрактов / лотов<input id="position-qty" type="number" min="1" step="1" inputmode="numeric" required></label>
-          <label>Шаг цены<input id="position-tick-size" type="number" min="0" step="any" inputmode="decimal" required></label>
-          <label>Стоимость шага, ₽<input id="position-tick-value" type="number" min="0" step="any" inputmode="decimal" required></label>
-          <label>Размер лота (справочно)<input id="position-lot-size" type="number" min="0" step="any" inputmode="decimal" required></label>
-          <label>ГО на контракт / лот, ₽<input id="position-go" type="number" min="0" step="any" inputmode="decimal" placeholder="Не задано"></label>
-          <label>Комиссия брокера, % за сторону<input id="position-broker-pct" type="number" min="0" max="99.999" step="any" inputmode="decimal" value="0"></label>
-          <label>Комиссия биржи, ₽ за сторону<input id="position-exchange-fee" type="number" min="0" step="any" inputmode="decimal" value="0"></label>
+          <label class="position-ticker-row"><span class="position-field-caption">Тикер</span><output id="position-ticker">—</output></label>
+          <label><span class="position-field-caption">Цена входа</span><input id="position-entry-price" type="number" min="0" step="any" inputmode="decimal" required></label>
+          <label><span class="position-field-caption">Направление</span><select id="position-direction"><option value="long">Long</option><option value="short">Short</option></select></label>
+          <label><span class="position-field-caption">Количество контрактов / лотов</span><input id="position-qty" type="number" min="1" step="1" inputmode="numeric" required></label>
+          <label><span class="position-field-caption">Дата и время входа <small id="position-timezone"></small></span><input id="position-opened-at" type="datetime-local" step="1" required></label>
+          <label><span class="position-field-caption">Стоимость шага, ₽</span><input id="position-tick-value" type="number" min="0" step="any" inputmode="decimal" required></label>
+          <label><span class="position-field-caption">Шаг цены</span><input id="position-tick-size" type="number" min="0" step="any" inputmode="decimal" required></label>
+          <label><span class="position-field-caption">ГО на контракт / лот, ₽</span><input id="position-go" type="number" min="0" step="any" inputmode="decimal" placeholder="Не задано"></label>
+          <label><span class="position-field-caption">Размер лота (справочно)</span><input id="position-lot-size" type="number" min="0" step="any" inputmode="decimal" required></label>
+          <label><span class="position-field-caption">Комиссия биржи, ₽ за сторону</span><input id="position-exchange-fee" type="number" min="0" step="any" inputmode="decimal" value="0"></label>
+          <label><span class="position-field-caption">Комиссия брокера, % за сторону</span><input id="position-broker-pct" type="number" min="0" max="99.999" step="any" inputmode="decimal" value="0"></label>
         </div>
         <fieldset class="position-link-options"><legend>Линия данных на графике</legend>
           <label class="position-check"><input id="position-link-line" type="checkbox" checked> Создать связанную линию данных</label>
@@ -55,25 +51,31 @@ const modalMarkup = `
       </form>
     </section>
     <section data-position-panel="open" hidden>
-      <div class="position-deposit"><label>Начальный депозит, ₽<input id="position-initial-deposit" type="number" min="0" step="any" inputmode="decimal" value="0"></label></div>
+      <div class="position-open-account-internal" hidden><label>Начальный депозит, ₽<input id="position-initial-deposit" type="number" min="0" step="any" inputmode="decimal" value="0"></label></div>
       <button id="position-import-open" class="position-secondary" type="button">Импорт позиций</button>
       <input id="position-import-file" type="file" accept="application/json,.json" hidden>
       <section id="position-import-preview" class="position-card" hidden aria-live="polite"></section>
-      <div id="position-account" class="position-account"></div>
+      <div id="position-account" class="position-account" hidden></div>
       <label class="position-check position-average"><input id="position-average-line" type="checkbox"> Линия средней цены на графике</label>
       <div id="open-position-list" class="position-list"></div>
     </section>
     <section data-position-panel="journal" hidden>
-      <div class="position-deposit"><label>Начальный депозит, ₽<input id="journal-initial-deposit" type="number" min="0" step="any" inputmode="decimal" value="0"></label></div>
-      <div id="journal-account" class="position-account"></div>
+      <details class="position-journal-summary"><summary>Финансовая сводка</summary><div class="position-deposit"><label>Начальный депозит, ₽<input id="journal-initial-deposit" type="number" min="0" step="any" inputmode="decimal" value="0"></label></div>
+      <div id="journal-account" class="position-account"></div></details>
       <div id="trade-journal-list" class="position-list"></div>
     </section>
   </div>
+  <nav class="position-tabs" aria-label="Разделы торговли">
+    <button type="button" data-position-tab="entry" aria-pressed="true">Открыть</button>
+    <button type="button" data-position-tab="open" aria-pressed="false">Позиции</button>
+    <button type="button" data-position-tab="journal" aria-pressed="false">Журнал</button>
+  </nav>
+  <footer class="debug-heading position-footer"><h2 id="position-manager-title">Позиции и журнал</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></footer>
 </dialog>`;
 
 type ChartBridge = Pick<ReturnType<typeof mountChart>,
   'setShowAverageEntryLine' | 'subscribePositionDrawings' | 'syncPositionProjection'
-  | 'subscribePositionLineActions'>;
+  | 'subscribePositionLineActions' | 'canPromoteAuxiliaryLine' | 'canMoveAuxiliaryPosition' | 'moveAuxiliaryPositionEnd'>;
 
 type Quote = { price: number; time: number };
 const memoryStorage = new Map<string, string>();
@@ -108,6 +110,10 @@ function specFromPosition(position: PositionRecord): InstrumentSpec | undefined 
 }
 export function installPositionManager(chart: ChartBridge): {
   setMarket(instrument: Instrument, quote: Quote): void;
+  openForMarket(instrument: Instrument, quote: Quote): boolean;
+  openForDrawing(instrument:Instrument,quote:Quote,line:Drawing):boolean;
+  openForDataLine(instrument:Instrument,quote:Quote,line:Drawing):boolean;
+  moveFinancialAnchor(ticker:string,expected:Drawing,handle:0|1,point:DrawingPoint):Promise<boolean>;
   setPortfolioMarket(instrument: Instrument, quote: Quote, lastMinute?: number, marketClosed?: boolean, snapshotTime?: number): void;
   setPortfolioMarketError(message?: string): void;
   clearPortfolioMarket(ticker: string): void;
@@ -129,6 +135,9 @@ export function installPositionManager(chart: ChartBridge): {
   const quoteFreshness = new Map<string, 'fresh' | 'stale'>();
   let currentInstrument: Instrument | undefined;
   let currentQuote: Quote | undefined;
+  let primaryMarket: {instrument:Instrument;quote:Quote}|undefined;
+  let auxiliaryMarket: {instrument:Instrument;quote:Quote}|undefined;
+  let promotionDraft:{ticker:string;line:Drawing}|undefined;
   let entryPriceEdited = false;
   let editingPositionId: string | undefined;
   let activeTab: 'entry' | 'open' | 'journal' = 'entry';
@@ -252,10 +261,11 @@ export function installPositionManager(chart: ChartBridge): {
       button.setAttribute('aria-pressed', String(button.dataset.positionTab === tab));
     }
     for (const key of ['entry', 'open', 'journal']) panel(key).hidden = key !== tab;
-    if (tab !== 'entry') editingPositionId = undefined;
+    if (tab !== 'entry' && (editingPositionId||promotionDraft)) resetEntryForm();
     render();
   }
   function open(tab: 'entry' | 'open' | 'journal'): void {
+    if(entrySubmitting)return;
     setTab(tab);
     if (!dialog.open) dialog.showModal();
   }
@@ -271,6 +281,8 @@ export function installPositionManager(chart: ChartBridge): {
     try {
       if (file.size > 5_000_000) throw new Error('Файл превышает допустимый размер 5 МБ.');
       const raw: unknown = JSON.parse(await file.text());
+      if (raw && typeof raw === 'object' && 'drawings' in raw && 'settings' in raw && !('trades' in raw))
+        throw new Error('Это резервная копия PriceSketch. Откройте «О приложении» → «Импортировать из JSON». Восстановление заменяет сохранённые данные; сначала экспортируйте текущее состояние.');
       const plan = planLocalPortfolioImport(raw);
       const ids = new Set([...state.positions.map(position => position.id), ...state.journal.map(slice => slice.positionId), ...(state.settings.importedTradeIds ?? [])]);
       importExistingIds = ids;
@@ -378,7 +390,11 @@ export function installPositionManager(chart: ChartBridge): {
 
   function resetEntryForm(): void {
     editingPositionId = undefined;
+    promotionDraft=undefined;
     entryPriceEdited = false;
+    const origin=auxiliaryMarket??primaryMarket;
+    currentInstrument=origin?.instrument;
+    currentQuote=origin?.quote;
     byId<HTMLFormElement>('position-entry-form').reset();
     byId<HTMLInputElement>('position-auto-follow').checked = state.settings.autoFollow;
     byId<HTMLInputElement>('position-follow-offset').value = String(state.settings.followOffsetBars);
@@ -386,16 +402,25 @@ export function installPositionManager(chart: ChartBridge): {
     byId<HTMLButtonElement>('position-submit').textContent = 'Открыть позицию';
     byId<HTMLButtonElement>('position-cancel-edit').hidden = true;
     byId<HTMLInputElement>('position-link-line').disabled = false;
+    byId<HTMLInputElement>('position-entry-price').readOnly=false;
+    openedAtInput.readOnly=false;
     if (currentInstrument) {
       fillSpec(currentInstrument);
       byId<HTMLSelectElement>('position-direction').value = 'long';
       byId<HTMLInputElement>('position-entry-price').value = currentQuote ? String(currentQuote.price) : '';
     }
+    else byId<HTMLOutputElement>('position-ticker').textContent='—';
     openedAtInput.value = localDateTimeValue(Date.now() / 1000);
     showPlan();
   }
   byId<HTMLButtonElement>('position-cancel-edit').onclick = resetEntryForm;
   let entrySubmitting = false;
+  function releaseAuxiliaryMarket(){
+    if(!auxiliaryMarket||dialog.open||entrySubmitting)return;
+    auxiliaryMarket=undefined;
+    resetEntryForm();
+  }
+  dialog.addEventListener('close',releaseAuxiliaryMarket);
   byId<HTMLFormElement>('position-entry-form').addEventListener('submit', async event => {
     event.preventDefault();
     if (entrySubmitting) return;
@@ -406,7 +431,7 @@ export function installPositionManager(chart: ChartBridge): {
       const qty = numberValue('position-qty');
       if (!qty || !Number.isSafeInteger(qty)) throw new RangeError('Количество должно быть целым положительным числом');
       const { spec, entryPrice, plan } = calculateManualPlan(qty);
-      const openedAtTime = displayDateTimeToUnix(openedAtInput.value);
+      const openedAtTime = promotionDraft?.line.points[0].time??displayDateTimeToUnix(openedAtInput.value);
       if (!Number.isFinite(openedAtTime) || openedAtTime < 0) throw new RangeError('Укажите дату и время входа');
       const direction = byId<HTMLSelectElement>('position-direction').value as 'long' | 'short';
       const followOffsetBars = numberValue('position-follow-offset') ?? 0;
@@ -418,6 +443,7 @@ export function installPositionManager(chart: ChartBridge): {
       const existing = isEditing ? state.positions.find(position => position.id === editingPositionId) : undefined;
       if (isEditing && !existing) throw new Error('Редактируемая позиция больше не найдена');
       if (existing) {
+        if(existing.ticker!==spec.ticker)throw Error('Тикер редактируемой позиции изменился. Откройте форму заново.');
         const slices = state.journal.filter(slice => slice.positionId === existing.id);
         const aggregate = aggregateClosedSlices(slices);
         if (aggregate.closeLots > qty) throw new RangeError('Объём не может быть меньше уже закрытого количества');
@@ -466,6 +492,25 @@ export function installPositionManager(chart: ChartBridge): {
         announce(syncFailed ? 'Финансовые изменения сохранены; проекция ожидает синхронизации.' : 'Позиция и связанные закрытия пересчитаны.', syncFailed); return;
       }
       if (!currentInstrument) throw new Error('Тикер графика не выбран');
+      const promotion=promotionDraft;
+      if(promotion){
+        const line=promotion.line;
+        if(!isPromotableLine(line)||spec.ticker!==promotion.ticker||entryPrice!==line.points[0].price||
+          openedAtTime!==line.points[0].time||openedAtTime>Date.now()/1000||
+          !chart.canPromoteAuxiliaryLine(promotion.ticker,line)||
+          state.positions.some(p=>p.ticker===promotion.ticker&&p.drawingId===line.id)){
+          throw Error('Линия изменилась, недоступна или уже связана. Закройте форму и выберите её заново.');
+        }
+        const result=await handlePositionLineAction({kind:'save',ticker:promotion.ticker,drawingId:line.id,
+          positionId:crypto.randomUUID(),direction,lots:qty,entryPrice,openedAtTime,entryFeeAllocated:plan.entryFee,
+          autoFollow,followOffsetBars,badgeAnchor:line.badgeAnchor??settings.badgeAnchor,spec,
+          brokerEntryFee:plan.brokerEntryFee,exchangeEntryFee:plan.exchangeEntryFee,entryFeeSources:plan.entryFeeSources});
+        if(result==='saved'||result==='saved_pending_projection'){
+          resetEntryForm();setTab('open');
+          announce(result==='saved'?'Позиция сохранена и связана с исходной линией':'Позиция сохранена финансово; линия ожидает синхронизации.',result!=='saved');
+        }
+        return;
+      }
       const record = openPositionRecord({ id: crypto.randomUUID(), ticker: spec.ticker, direction, lots: qty, entryPrice,
         entryFee: plan.entryFee, openedAtTime, spec, autoFollow, followOffsetBars,
         brokerEntryFee: plan.brokerEntryFee, exchangeEntryFee: plan.exchangeEntryFee, entryFeeSources: plan.entryFeeSources });
@@ -491,7 +536,7 @@ export function installPositionManager(chart: ChartBridge): {
       const failed = wantsLine && state.positions.find(item => item.id === opened.id)?.drawingSyncStatus === 'error';
       resetEntryForm(); setTab('open'); announce(failed ? 'Позиция сохранена; линия ожидает синхронизации.' : 'Независимая позиция сохранена.', failed);
     } catch (error) { announce(error instanceof Error ? error.message : 'Проверьте поля сделки.', true); }
-    finally { entrySubmitting = false; submitButton.disabled = false; }
+    finally { entrySubmitting = false; submitButton.disabled = false; releaseAuxiliaryMarket(); }
   });
 
   async function syncDrawingSnapshot(snapshot: { ticker: string; lines: Drawing[] }): Promise<void> {
@@ -520,16 +565,7 @@ export function installPositionManager(chart: ChartBridge): {
       if (action.kind === 'hide') {
         const current = state.positions.find(position => position.id === action.positionId && position.ticker === action.ticker);
         if (!current) throw new Error('Связанная финансовая позиция не найдена');
-        if (!persist({ ...state, positions: state.positions.map(position => position.id === current.id
-          ? { ...position, drawingVisibility: 'hidden' as const, drawingSyncStatus: 'pending' as const } : position) })) return 'not_saved';
-        const synced = await syncProjection(current.ticker);
-        const statusSaved = persist({ ...state, positions: state.positions.map(position => position.id === current.id
-          ? { ...position, drawingSyncStatus: synced ? 'synced' as const : 'error' as const } : position) });
-        if (!synced || !statusSaved) {
-          announce('Настройка позиции сохранена; визуальная линия ожидает синхронизации.', true);
-          return 'saved_pending_projection';
-        }
-        return 'saved';
+        return setPositionVisibility(current, 'hidden');
       }
       if (action.kind === 'close') {
         const position = state.positions.find(item => item.id === action.positionId && item.ticker === action.ticker);
@@ -644,6 +680,32 @@ export function installPositionManager(chart: ChartBridge): {
   chart.subscribePositionDrawings(syncDrawingSnapshot);
   chart.subscribePositionLineActions(handlePositionLineAction);
 
+  // Меняем только визуальные метаданные существующей позиции, не создаём финансовую запись.
+  async function setPositionVisibility(position: PositionRecord, visibility: 'visible' | 'hidden'): Promise<PositionLineActionResult> {
+    const current = state.positions.find(item => item.id === position.id && item.ticker === position.ticker);
+    if (!current) return 'not_saved';
+    if (!persist({ ...state, positions: state.positions.map(item => item.id === current.id
+      ? { ...item, drawingVisibility: visibility, drawingSyncStatus: 'pending' as const } : item) })) return 'not_saved';
+    const synced = await syncProjection(current.ticker);
+    const statusSaved = persist({ ...state, positions: state.positions.map(item => item.id === current.id
+      ? { ...item, ...(synced && visibility === 'visible' ? { drawingId: item.drawingId ?? `financial-position:${item.id}` } : {}),
+        drawingSyncStatus: synced ? 'synced' as const : 'error' as const } : item) });
+    const pending = !synced || !statusSaved;
+    announce(pending ? 'Настройка сохранена; линия ожидает синхронизации. Повторите восстановление.'
+      : visibility === 'visible' ? 'Линия позиции восстановлена.' : 'Линия скрыта. Позиция и журнал сохранены.', pending);
+    render();
+    return pending ? 'saved_pending_projection' : 'saved';
+  }
+  async function togglePositionVisibility(position: PositionRecord, visibility: 'visible' | 'hidden'): Promise<void> {
+    try {
+      await withOperationLock(`position:${position.id}`, async () => {
+        const current = state.positions.find(item => item.id === position.id);
+        if (!current) return 'not_saved';
+        return setPositionVisibility(current, visibility);
+      });
+    } catch (error) { announce(error instanceof Error ? error.message : 'Не удалось изменить отображение позиции.', true); }
+  }
+
   async function togglePositionSettings(position: PositionRecord, element: HTMLInputElement | HTMLSelectElement): Promise<void> {
     const existing = state.positions.find(item => item.id === position.id);
     if (!existing) return;
@@ -666,7 +728,9 @@ export function installPositionManager(chart: ChartBridge): {
       position = latest;
       const slices = state.journal.filter(slice => slice.positionId === position.id);
       let rollback = false;
-      if (slices.length) rollback = window.confirm(`У позиции ${position.ticker} есть ${slices.length} записей закрытия.\n\nОК — удалить их из журнала и отменить их влияние на депозит.\nОтмена — удалить позицию, оставить закрытия как историю.`);
+      if (slices.length && !window.confirm(`Действительно удалить позицию ${position.ticker} · ${position.direction === 'long' ? 'Long' : 'Short'} · ${position.openLots} из ${position.initialLots} лот?\nОтмена — ничего не изменять.`)) return 'not_saved';
+      if (slices.length) rollback = window.confirm(`У позиции ${position.ticker} есть ${slices.length} записей закрытия.\n\nОК — включить их удаление из журнала и отмену их влияния на депозит.\nОтмена — оставить записи как историю.\nНичего не удаляется до следующего подтверждения.`);
+      if (!window.confirm(`Действительно удалить позицию ${position.ticker} · ${position.direction === 'long' ? 'Long' : 'Short'} · ${position.openLots} из ${position.initialLots} лот?\n\n${rollback ? 'Записи закрытия также будут удалены, депозит пересчитан.' : 'Записи закрытия сохранятся в журнале.'}\nОтмена — ничего не изменять.`)) return 'not_saved';
       const importedTradeIds = state.settings.importedTradeIds ?? [];
       const next = { ...state, settings: { ...state.settings, importedTradeIds: importedTradeIds.includes(position.id) ? importedTradeIds : [...importedTradeIds, position.id] },
         positions: state.positions.filter(item => item.id !== position.id),
@@ -684,6 +748,7 @@ export function installPositionManager(chart: ChartBridge): {
   function startEdit(position: PositionRecord): void {
     const instrument = findInstrument(position.ticker);
     if (!instrument) { announce('Неизвестный тикер позиции.', true); return; }
+    if(promotionDraft)resetEntryForm();
     editingPositionId = position.id;
     currentInstrument = instrument;
     byId<HTMLOutputElement>('position-ticker').textContent = position.ticker;
@@ -707,6 +772,7 @@ export function installPositionManager(chart: ChartBridge): {
     const latestPosition = state.positions.find(item => item.id === position.id);
     if (!latestPosition || latestPosition.status === 'closed' || latestPosition.openLots <= 0) throw new Error('Позиция уже закрыта или удалена');
     position = latestPosition;
+    validateCloseTimestamp(exitTime, position.openedAtTime, Date.now() / 1000);
     if (position.drawingVisibility !== 'hidden'
       && (position.drawingSyncStatus === 'error' || position.drawingSyncStatus === 'pending')) {
       announce('Предыдущее финансовое действие сохранено, но линия ещё не синхронизирована. Повторное закрытие заблокировано.', true);
@@ -739,11 +805,24 @@ export function installPositionManager(chart: ChartBridge): {
     return pending ? 'saved_pending_projection' : 'saved';
   }
 
-  async function editJournalEntry(slice: TradeJournalEntry, closeLots: number, exitPrice: number): Promise<PositionLineActionResult> {
+  async function editJournalEntry(slice: TradeJournalEntry, closeLots: number, exitPrice: number, closedAtTime: number): Promise<PositionLineActionResult> {
     const latestSlice = state.journal.find(item => item.id === slice.id);
     if (!latestSlice) throw new Error('Запись закрытия уже удалена');
     slice = latestSlice;
     const position = state.positions.find(item => item.id === slice.positionId);
+    const timedSlice = retimeJournalEntry(slice, closedAtTime, position?.openedAtTime, Date.now() / 1000);
+    // При правке времени не запускаем финансовый пересчёт: сохраняем точные суммы и снимки.
+    if (closeLots === slice.closeLots && exitPrice === slice.exitPrice) {
+      const journal = state.journal.map(item => item.id === slice.id ? timedSlice : item);
+      if (!persist({ ...state, journal })) return 'not_saved';
+      const synced = await syncProjection(slice.ticker);
+      const statusSaved = updateProjectionStatus(slice.ticker, synced);
+      editingJournalId = undefined;
+      const pending = !synced || !statusSaved;
+      announce(pending ? 'Время закрытия сохранено; линия ожидает синхронизации.'
+        : 'Время закрытия сохранено. Финансовый результат не изменился.', pending);
+      return pending ? 'saved_pending_projection' : 'saved';
+    }
     const entryPrice = position?.avgEntryPrice ?? slice.entryPrice;
     const direction = position?.direction ?? slice.direction;
     const initialLots = position?.initialLots ?? slice.positionInitialLots ?? slice.closeLots;
@@ -764,7 +843,7 @@ export function installPositionManager(chart: ChartBridge): {
     const recalculated = recalculateClosedSlice(slice, { closeLots, exitPrice, position: { avgEntryPrice: entryPrice, direction },
       entryFeeSlice, brokerEntryFeeSlice: allocateEntryFee(brokerEntryTotal, closeLots, initialLots),
       exchangeEntryFeeSlice: allocateEntryFee(exchangeEntryTotal, closeLots, initialLots), spec });
-    const updatedSlice: TradeJournalEntry = { ...slice, closeLots, exitPrice, entryPrice, direction,
+    const updatedSlice: TradeJournalEntry = { ...timedSlice, closeLots, exitPrice, entryPrice, direction,
       instrumentSnapshot: recalculated.instrumentSnapshot, closingInstrumentSnapshot: recalculated.closingInstrumentSnapshot,
       positionInitialLots: initialLots, positionInitialEntryFee: totalEntryFee,
       positionInitialBrokerEntryFee: brokerEntryTotal, positionInitialExchangeEntryFee: exchangeEntryTotal,
@@ -882,6 +961,27 @@ export function installPositionManager(chart: ChartBridge): {
       }
     }
   }
+  // Пустое время при новом закрытии означает момент подтверждения, а не момент открытия формы.
+  // Часовой пояс фиксируется для конкретного поля; неизменённый текст сохраняет точный UTC
+  // даже на повторяющемся локальном часу при переходе с летнего времени.
+  function closeTimeField(initial?: number) {
+    const zone = displayTimezone();
+    const label = document.createElement('label'); label.className = 'position-close-time';
+    label.textContent = 'Дата и время закрытия (' + displayTimezoneTag() + ')' + (initial === undefined ? ' · пусто — сейчас' : '');
+    const input = document.createElement('input'); input.type = 'datetime-local'; input.step = '1';
+    input.setAttribute('aria-label', 'Дата и время закрытия');
+    input.required = initial !== undefined;
+    label.dataset.zone = displayTimezoneTag();
+    const original = initial === undefined ? '' : displayDateTimeLocal(initial, true, zone);
+    input.value = original;
+    // HTML нормализует строку datetime-local, в частности убирает нулевые секунды.
+    const normalized = input.value;
+    label.append(input);
+    return { label, read: () => initial !== undefined && input.value === normalized ? initial
+      : !input.value && initial === undefined ? Date.now() / 1000 : displayDateTimeToUnix(input.value, zone),
+      format: (time: number) => displayDateTimeLocal(time, true, zone).replace('T', ' ') + ' (' + label.dataset.zone + ')' };
+  }
+
   function renderOpenPositions(): void {
     const host = byId<HTMLElement>('open-position-list'); host.replaceChildren();
     byId<HTMLInputElement>('position-initial-deposit').value = String(state.settings.initialDeposit || '');
@@ -930,16 +1030,36 @@ export function installPositionManager(chart: ChartBridge): {
       });
       const edit = button('Редактировать', () => startEdit(position));
       const remove = button('Удалить позицию', () => removePosition(position), 'position-danger');
-      controls.append(toggleLink, edit, remove); item.append(controls);
+      const visibilityPending = position.drawingSyncStatus === 'error' || position.drawingSyncStatus === 'pending';
+      const hidden = position.drawingVisibility === 'hidden';
+      const visibilityLabel = visibilityPending ? (hidden ? 'Повторить скрытие' : 'Восстановить линию')
+        : hidden ? 'Показать на графике' : 'Скрыть на графике';
+      const targetVisibility = visibilityPending ? (hidden ? 'hidden' : 'visible') : hidden ? 'visible' : 'hidden';
+      const visibility = button(visibilityLabel, () => void togglePositionVisibility(position, targetVisibility));
+      visibility.dataset.positionVisibility = position.drawingVisibility ?? 'visible';
+      controls.append(toggleLink, visibility, edit, remove); item.append(controls);
       if (position.status !== 'closed' && position.openLots > 0) {
       const closeForm = document.createElement('form'); closeForm.className = 'position-close-form';
       const closeQty = document.createElement('input'); closeQty.type = 'number'; closeQty.min = '1'; closeQty.step = '1'; closeQty.max = String(position.openLots); closeQty.value = String(position.openLots); closeQty.required = true; closeQty.setAttribute('aria-label', 'Количество лотов для закрытия');
       const closePrice = document.createElement('input'); closePrice.type = 'number'; closePrice.min = '0'; closePrice.step = 'any'; closePrice.required = true; closePrice.value = currentPrice ? String(currentPrice) : ''; closePrice.setAttribute('aria-label', 'Цена закрытия');
       const closeButton = document.createElement('button'); closeButton.type = 'submit'; closeButton.className = 'position-primary'; closeButton.textContent = 'Закрыть объём';
-      closeForm.append(closeQty, closePrice, closeButton);
+      const closeTime = closeTimeField();
+      closeForm.append(closeQty, closePrice, closeButton, closeTime.label);
       closeForm.onsubmit = async event => {
         event.preventDefault(); closeButton.disabled = true;
-        try { await withOperationLock(`position:${position.id}`, async () => performClose(position, closeQty.valueAsNumber, closePrice.valueAsNumber)); render(); }
+        try {
+          const lots = closeQty.valueAsNumber, price = closePrice.valueAsNumber;
+          const result = await withOperationLock(`position:${position.id}`, async () => {
+            const latest = state.positions.find(item => item.id === position.id);
+            if (!latest || latest.status === 'closed' || !Number.isSafeInteger(lots) || lots <= 0 || lots > latest.openLots || !Number.isFinite(price) || price <= 0) {
+              announce('Проверьте объём и цену закрытия.', true); return 'not_saved';
+            }
+            const exitTime = validateCloseTimestamp(closeTime.read(), latest.openedAtTime, Date.now() / 1000);
+            if (!window.confirm(`Действительно закрыть ${lots} из ${latest.openLots} лот позиции ${latest.ticker} · ${latest.direction === 'long' ? 'Long' : 'Short'} по цене ${price}, время ${closeTime.format(exitTime)}?\n\nЗакрытие будет записано в журнал и изменит расчёт баланса.\nОтмена — ничего не изменять.`)) return 'not_saved';
+            return performClose(latest, lots, price, exitTime);
+          });
+          if (result !== 'not_saved') render();
+        }
         catch (error) { announce(error instanceof Error ? error.message : 'Не удалось закрыть позицию.', true); }
         finally { closeButton.disabled = false; }
       };
@@ -954,10 +1074,10 @@ export function installPositionManager(chart: ChartBridge): {
     const entries = [...state.journal].sort((a, b) => b.closedAtTime - a.closedAtTime);
     if (!entries.length) { const empty = document.createElement('p'); empty.className = 'position-hint'; empty.textContent = 'Закрытых сделок пока нет.'; host.append(empty); return; }
     for (const entry of entries) {
-      const card = document.createElement('article'); card.className = 'position-card journal-entry';
+      const card = document.createElement('article'); card.className = 'position-card journal-entry';card.dataset.journalId=entry.id;
       const head = document.createElement('header'); const title = document.createElement('strong');
       title.textContent = `${entry.ticker} · ${entry.direction === 'long' ? 'Long' : 'Short'} · закрыто ${entry.closeLots} лот`;
-      const stamp = document.createElement('small'); stamp.textContent = new Date(entry.closedAtTime * 1000).toLocaleString('ru-RU'); head.append(title, stamp); card.append(head);
+      const stamp = document.createElement('small'); stamp.textContent = localDateTimeValue(entry.closedAtTime).replace('T', ' ') + ' (' + displayTimezoneTag() + ')'; head.append(title, stamp); card.append(head);
       const linkedPosition = state.positions.find(position => position.id === entry.positionId);
       const entryPrice = linkedPosition?.avgEntryPrice ?? entry.entryPrice;
       const entrySnapshot = entry.instrumentSnapshot ?? linkedPosition?.instrumentSnapshot;
@@ -982,9 +1102,10 @@ export function installPositionManager(chart: ChartBridge): {
         const lots = document.createElement('input'); lots.type = 'number'; lots.min = '1'; lots.step = '1'; lots.value = String(entry.closeLots); lots.required = true; lots.setAttribute('aria-label', 'Количество закрытых лотов');
         const exit = document.createElement('input'); exit.type = 'number'; exit.min = '0'; exit.step = 'any'; exit.value = String(entry.exitPrice); exit.required = true; exit.setAttribute('aria-label', 'Цена выхода');
         const save = document.createElement('button'); save.type = 'submit'; save.className = 'position-primary'; save.textContent = 'Сохранить пересчёт';
-        form.append(lots, exit, save); form.onsubmit = async event => {
+        const closeTime = closeTimeField(entry.closedAtTime);
+        form.append(lots, exit, save, closeTime.label); form.onsubmit = async event => {
           event.preventDefault(); if (editingJournalId !== entry.id) return; save.disabled = true;
-          try { await withOperationLock(`journal:${entry.id}`, () => editJournalEntry(entry, lots.valueAsNumber, exit.valueAsNumber)); render(); }
+          try { await withOperationLock(`journal:${entry.id}`, () => editJournalEntry(entry, lots.valueAsNumber, exit.valueAsNumber, closeTime.read())); render(); }
           catch (error) { announce(error instanceof Error ? error.message : 'Не удалось пересчитать запись.', true); }
           finally { save.disabled = false; }
         };
@@ -1026,9 +1147,82 @@ export function installPositionManager(chart: ChartBridge): {
   chart.setShowAverageEntryLine(state.settings.showAverageEntryLine);
   render();
   return {
+    async moveFinancialAnchor(ticker,expected,handle,point){
+      if(dialog.open||entrySubmitting||!isEditablePortfolioLine(expected)||!validFinancialAnchor(point)||
+        (handle!==0&&handle!==1)||!chart.canMoveAuxiliaryPosition(ticker,expected))return false;
+      const target=resolveFinancialSelection(ticker,expected,state.positions,state.journal);
+      const position=target?.kind==='position'?state.positions.find(p=>p.id===target.id&&p.ticker===ticker):undefined;
+      if(!position||position.drawingSyncStatus==='pending'||position.drawingSyncStatus==='error'||
+        position.openLots!==expected.positionLink!.lots||position.avgEntryPrice!==expected.points[0].price||
+        position.openedAtTime!==expected.points[0].time)return false;
+      if(handle===1){
+        const result=await withOperationLock('position:'+position.id,async()=>{
+          if(!await chart.moveAuxiliaryPositionEnd(ticker,expected,point))return 'not_saved';
+          const latest=state.positions.find(p=>p.id===position.id&&p.ticker===ticker);
+          if(!latest||latest.autoFollow!==false)return 'not_saved';
+          const synced=await syncProjection(ticker);
+          const statusSaved=updateProjectionStatus(ticker,synced);
+          return synced&&statusSaved?'saved':'saved_pending_projection';
+        });
+        return result==='saved';
+      }
+      const spec=specFromPosition(position);
+      if(!spec||point.time>Date.now()/1000||
+        (point.time===expected.points[0].time&&point.price===expected.points[0].price)||
+        state.journal.some(slice=>slice.positionId===position.id&&point.time>slice.closedAtTime))return false;
+      return await handlePositionLineAction({kind:'save',ticker,drawingId:expected.id,positionId:position.id,
+        direction:position.direction,lots:position.initialLots,entryPrice:point.price,openedAtTime:point.time,
+        entryFeeAllocated:position.remainingEntryFee,autoFollow:position.autoFollow??false,
+        followOffsetBars:position.followOffsetBars??0,badgeAnchor:position.badgeAnchor??expected.badgeAnchor??'right',
+        spec,coordinateEdit:true,updateDefaultFeeConfig:false})==='saved';
+    },
+    openForDataLine(instrument,quote,line){
+      if(dialog.open||entrySubmitting||!Number.isFinite(quote.price)||quote.price<=0||!Number.isFinite(quote.time)||
+        !isPromotableLine(line)||line.points[0].time>Date.now()/1000||
+        !chart.canPromoteAuxiliaryLine(instrument.ticker,line)||
+        state.positions.some(p=>p.ticker===instrument.ticker&&p.drawingId===line.id))return false;
+      auxiliaryMarket={instrument,quote:{...quote}};
+      resetEntryForm();
+      promotionDraft={ticker:instrument.ticker,line};
+      const entry=byId<HTMLInputElement>('position-entry-price');
+      entry.value=String(line.points[0].price);entry.readOnly=true;
+      openedAtInput.value=localDateTimeValue(line.points[0].time);openedAtInput.readOnly=true;
+      const link=byId<HTMLInputElement>('position-link-line');link.checked=true;link.disabled=true;
+      byId<HTMLButtonElement>('position-submit').textContent='Связать с линией';
+      byId<HTMLButtonElement>('position-cancel-edit').hidden=false;
+      open('entry');
+      announce('Вход взят из первой точки линии '+instrument.ticker+'. Проверьте объём, направление и комиссии.');
+      return true;
+    },
+    openForDrawing(instrument,quote,line){
+      if(dialog.open||entrySubmitting||!Number.isFinite(quote.price)||quote.price<=0||!Number.isFinite(quote.time))return false;
+      const target=resolveFinancialSelection(instrument.ticker,line,state.positions,state.journal);
+      if(!target)return false;
+      auxiliaryMarket={instrument,quote:{...quote}};
+      resetEntryForm();editingJournalId=undefined;
+      open(target.kind==='position'?'open':'journal');
+      const selector=target.kind==='position'?'data-position-id':'data-journal-id';
+      const card=dialog.querySelector<HTMLElement>('['+selector+'="'+CSS.escape(target.id)+'"]');
+      if(card){
+        card.classList.add('position-selected-from-chart');
+        card.scrollIntoView({block:'nearest'});
+      }
+      announce(target.kind==='position'?'Выбрана позиция '+instrument.ticker:'Выбрано закрытие '+instrument.ticker);
+      return true;
+    },
+    openForMarket(instrument,quote){
+      if(dialog.open||entrySubmitting||!Number.isFinite(quote.price)||quote.price<=0||!Number.isFinite(quote.time))return false;
+      auxiliaryMarket={instrument,quote:{...quote}};
+      resetEntryForm();
+      announce('График '+instrument.ticker+' · цена из выбранного окна. Позиции и журнал общие.');
+      open('entry');
+      return true;
+    },
     setMarket(instrument, quote) {
-      const tickerChanged = currentInstrument?.ticker !== instrument.ticker;
       if (!Number.isFinite(quote.price) || quote.price <= 0 || !Number.isFinite(quote.time)) return;
+      primaryMarket={instrument,quote:{...quote}};
+      if(auxiliaryMarket||editingPositionId){refreshLiveValues();return;}
+      const tickerChanged = currentInstrument?.ticker !== instrument.ticker;
       currentInstrument = instrument; currentQuote = quote;
       if (!editingPositionId && tickerChanged) entryPriceEdited = false;
       if (!editingPositionId && tickerChanged) {

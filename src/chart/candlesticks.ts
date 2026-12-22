@@ -6,7 +6,7 @@ import { mountProfitunity } from './profitunity-integration';
 import type { GerchikSetup } from './gerchik-scanner';
 import type { Level } from './level-engine';
 import { harmonicOverlay } from './harmonic-overlay';
-import { CandlestickSeries, BaselineSeries, LineSeries, ColorType, CrosshairMode, HistogramSeries, TrackingModeExitMode, createChart } from 'lightweight-charts';
+import { CandlestickSeries, BaselineSeries, LineSeries, HistogramSeries } from 'lightweight-charts';
 import type { ISeriesApi, Logical, MouseEventParams, UTCTimestamp } from 'lightweight-charts';
 import { createSeriesMarkers } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
@@ -19,7 +19,7 @@ import { indicatorLabel } from './indicator-label';
 import { installChartTypes } from './chart-types';
 import { installCandleCountdown } from './candle-countdown';
 import { mountIndicators } from './indicators';
-import { displayFormatters, displayTimezone } from './display-time';
+import { createPriceChart } from './price-chart';
 import { installDisplayTimezone } from './display-time-selector';
 import { installPriceScaleControls } from './price-scale';
 import { priceStep } from '../drawings/price-labels';
@@ -47,33 +47,7 @@ function volumeBar(candle: MoexCandle) {
 }
 
 export function mountChart(container: HTMLElement) {
-  const timeFormat = displayFormatters(displayTimezone());
-  const chart = createChart(container, {
-    autoSize: true,
-    layout: {
-      background: { type: ColorType.Solid, color: '#101721' },
-      textColor: '#9caac0',
-      attributionLogo: false,
-      panes: { separatorColor: '#253143', enableResize: false },
-    },
-    grid: {
-      vertLines: { color: '#1d2837' },
-      horzLines: { color: '#1d2837' },
-    },
-    localization: { locale: 'ru-RU', timeFormatter: timeFormat.crosshair },
-    crosshair: { mode: CrosshairMode.Normal },
-    trackingMode: { exitMode: TrackingModeExitMode.OnTouchEnd },
-    rightPriceScale: { borderColor: '#2a3647', scaleMargins: { top: 0.08, bottom: 0.1 } },
-    timeScale: {
-      borderColor: '#2a3647',
-      rightOffset: 3,
-      timeVisible: true,
-      secondsVisible: false,
-      tickMarkFormatter: timeFormat.tick,
-    },
-    handleScale: { pinch: true },
-    handleScroll: { horzTouchDrag: true, vertTouchDrag: false },
-  });
+  const chart = createPriceChart(container);
 
   installDisplayTimezone(chart);
   const candles = chart.addSeries(CandlestickSeries, {
@@ -177,6 +151,12 @@ export function mountChart(container: HTMLElement) {
     },
     harmonic: harmonicOverlay(chart,candles),
     setCountdown,
+    endPrimaryDrawing: drawings.endPrimaryDrawing,
+    createAuxiliaryDrawing: drawings.createAuxiliaryDrawing,
+    canPromoteAuxiliaryLine:drawings.canPromoteAuxiliaryLine,
+    canMoveAuxiliaryPosition:drawings.canMoveAuxiliaryPosition,
+    moveAuxiliaryPositionEnd:drawings.moveAuxiliaryPositionEnd,
+    editAuxiliaryDrawing: drawings.editAuxiliaryDrawing,
     alertSnapshot: drawings.alertSnapshot,
     checkAlerts: drawings.checkAlerts,
     setTapeMarket: types.setMarket,

@@ -1,76 +1,134 @@
 export interface WheelItem { value: string; label: string }
 
+// Координата колеса принадлежит приложению, а не нативному scrollTop WebKit.
 export function installWheelPicker(opener: HTMLElement, items: () => WheelItem[], current: () => string, choose: (value: string) => void) {
   const dialog = document.createElement('dialog');
   dialog.className = 'wheel-picker';
-  dialog.addEventListener('selectstart', event => event.preventDefault());
-  dialog.addEventListener('contextmenu', event => event.preventDefault());
   dialog.setAttribute('aria-label', opener.getAttribute('aria-label') || 'Выбор');
   const list = document.createElement('div');
   list.className = 'wheel-list';
   const close = document.createElement('button');
-  close.className = 'wheel-close'; close.textContent = '×'; close.setAttribute('aria-label', 'Закрыть');
-  close.onclick = () => dialog.close();
+  close.type = 'button'; close.className = 'wheel-close'; close.textContent = '×'; close.setAttribute('aria-label', 'Закрыть');
   dialog.append(list, close); document.body.append(dialog);
-  let values: WheelItem[] = [], index = 0, opening = false, suppress = false;
-  let hold: number | undefined, settle: number | undefined;
-  let startY = 0, origin = 0, pointer: number | undefined, moved = false;
-  const height = 42;
-  function highlight() {
-    index = Math.round(list.scrollTop / height);
-    for (const [i, row] of [...list.children].entries()) {
-      const distance = Math.abs(i - index);
-      (row as HTMLElement).style.opacity = String(Math.max(0.15, 1 - distance * 0.24));
-      row.setAttribute('aria-selected', String(i === index));
-    }
-  }
-  function commit() {
-    const value = values[index % values.length];
-    if (!dialog.open || !value) return;
-    dialog.close(); choose(value.value);
-  }
-  function open() {
-    values = items(); if (!values.length) return;
-    opening = true; suppress = true; moved = false;
-    list.replaceChildren();
-    for (let i = 0; i < values.length * 9; i++) {
-      const button = document.createElement('button');
-      button.type = 'button'; button.textContent = values[i % values.length].label;
-      button.onclick = () => { index = i; commit(); };
-      list.append(button);
-    }
-    dialog.showModal();
-    index = values.length * 4 + Math.max(0, values.findIndex(v => v.value === current()));
-    list.scrollTop = origin = index * height; highlight();
-    requestAnimationFrame(() => { opening = false; });
-  }
-  opener.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0) return;
-    startY = event.clientY; pointer = event.pointerId;
-    opener.setPointerCapture(event.pointerId);
-    hold = window.setTimeout(open, 400);
+  const rowHeight = 42, slop = 8;
+  let values: WheelItem[] = [], position = 0, suppressClick = false;
+  let frame: number | undefined, hold: number | undefined;
+  type Gesture = { source: 'opener' | 'list'; input: 'touch' | 'pointer'; id: number; y: number; origin: number; moved: boolean; aborted: boolean; row?: number };
+  let gesture: Gesture | undefined;
+  const rows = Array.from({ length: 9 }, (_, i) => {
+    const button = document.createElement('button'); button.type = 'button'; button.dataset.offset = String(i - 4);
+    button.addEventListener('click', () => { if (!gesture && !suppressClick) commit(Math.round(position) + i - 4); });
+    list.append(button); return button;
   });
-  opener.addEventListener('pointermove', event => {
-    if (event.pointerId !== pointer) return;
-    if (!dialog.open) { if (Math.abs(event.clientY - startY) > 8) clearTimeout(hold); return; }
-    moved ||= Math.abs(event.clientY - startY) > 8;
-    list.scrollTop = origin + startY - event.clientY; highlight();
-  });
-  function end(event: PointerEvent) {
-    if (event.pointerId !== pointer) return;
-    clearTimeout(hold); pointer = undefined;
-    if (dialog.open && moved) commit();
+  const wrap = (n: number) => ((n % values.length) + values.length) % values.length;
+  function paint() {
+    frame = undefined;
+    if (!values.length || !dialog.open) return;
+    const center = Math.round(position);
+    list.dataset.position = String(position);
+    rows.forEach((row, i) => {
+      const offset = i - 4, distance = center + offset - position;
+      row.textContent = values[wrap(center + offset)].label;
+      row.style.transform = `translateY(${105 + distance * rowHeight}px)`;
+      row.style.opacity = String(Math.max(.15, 1 - Math.abs(distance) * .24));
+      row.setAttribute('aria-selected', String(offset === 0));
+    });
   }
-  opener.addEventListener('pointerup', end);
-  opener.addEventListener('pointercancel', event => { clearTimeout(hold); pointer = undefined; if (dialog.open) dialog.close(); });
-  opener.addEventListener('contextmenu', event => event.preventDefault());
-  opener.addEventListener('click', event => {
-    if (suppress) { event.preventDefault(); event.stopImmediatePropagation(); suppress = false; }
+  function redraw() { if (frame === undefined) frame = requestAnimationFrame(paint); }
+  function flush() { if (frame !== undefined) cancelAnimationFrame(frame); paint(); }
+  function stop() { clearTimeout(hold); hold = undefined; if (frame !== undefined) cancelAnimationFrame(frame); frame = undefined; gesture = undefined; }
+  function hide() { stop(); if (dialog.open) dialog.close(); delete dialog.dataset.touchHold; }
+  function commit(index = Math.round(position)) {
+    if (!dialog.open || !values.length) return;
+    const value = values[wrap(index)].value;
+    hide(); if (value !== current()) choose(value);
+  }
+  function open(g: Gesture) {
+    if (gesture !== g || g.aborted) return;
+    values = items(); if (!values.length) { g.aborted = true; return; }
+    position = Math.max(0, values.findIndex(v => v.value === current())); g.origin = position;
+    suppressClick = true;
+    // Не меняем фокус и не включаем modal top layer во время контакта.
+    dialog.dataset.touchHold = 'true'; dialog.setAttribute('open', ''); flush();
+  }
+  function modal() {
+    if (!dialog.open || dialog.dataset.touchHold !== 'true') return;
+    dialog.removeAttribute('open'); delete dialog.dataset.touchHold; dialog.showModal(); flush();
+  }
+  function begin(source: Gesture['source'], input: Gesture['input'], id: number, y: number, row?: number) {
+    if (gesture || (source === 'opener' ? dialog.open : !dialog.open)) return false;
+    suppressClick = false;
+    const g: Gesture = { source, input, id, y, origin: position, moved: false, aborted: false, row };
+    gesture = g;
+    if (source === 'opener') hold = window.setTimeout(() => open(g), 400);
+    return true;
+  }
+  function move(y: number) {
+    const g = gesture; if (!g) return;
+    const delta = g.y - y;
+    if (!dialog.open) { if (Math.abs(delta) > slop) { clearTimeout(hold); g.aborted = true; suppressClick = true; } return; }
+    g.moved ||= Math.abs(delta) > slop;
+    position = g.origin + delta / rowHeight; redraw();
+  }
+  function finish(cancelled: boolean, y?: number) {
+    const g = gesture; if (!g) return;
+    if (!cancelled && y !== undefined) move(y);
+    const opened = dialog.open;
+    stop();
+    if (cancelled) {
+      suppressClick = true;
+      if (opened) { position = g.origin; flush(); modal(); }
+      return;
+    }
+    if (!opened) {
+      if (g.input === 'touch' && !g.aborted) { suppressClick = false; opener.click(); }
+      return;
+    }
+    suppressClick = true;
+    if (g.moved) { flush(); commit(); }
+    else if (g.source === 'list' && g.row !== undefined) commit(Math.round(g.origin) + g.row);
+    else { position = g.origin; flush(); modal(); }
+  }
+  const rowOffset = (target: EventTarget | null) => {
+    const row = target instanceof Element ? target.closest<HTMLButtonElement>('[data-offset]') : null;
+    return row && list.contains(row) ? Number(row.dataset.offset) : undefined;
+  };
+  function wire(target: HTMLElement, source: Gesture['source']) {
+    target.addEventListener('touchstart', event => {
+      if (gesture) { if (event.cancelable) event.preventDefault(); return; }
+      const t = event.changedTouches[0];
+      if (event.touches.length === 1 && t && begin(source, 'touch', t.identifier, t.clientY, rowOffset(event.target))) {
+        if (event.cancelable) event.preventDefault();
+      }
+    }, { passive: false });
+    target.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0) return;
+      if (begin(source, 'pointer', event.pointerId, event.clientY, rowOffset(event.target))) target.setPointerCapture(event.pointerId);
+    });
+    target.addEventListener('contextmenu', event => event.preventDefault());
+    target.addEventListener('selectstart', event => event.preventDefault());
+  }
+  wire(opener, 'opener'); wire(list, 'list');
+  const changed = (event: TouchEvent) => gesture?.input === 'touch' ? Array.from(event.changedTouches).find(t => t.identifier === gesture?.id) : undefined;
+  window.addEventListener('touchmove', event => { const t = changed(event); if (t) { if (event.cancelable) event.preventDefault(); move(t.clientY); } }, { capture: true, passive: false });
+  window.addEventListener('touchend', event => { const t = changed(event); if (t) { if (event.cancelable) event.preventDefault(); finish(false, t.clientY); } }, { capture: true, passive: false });
+  window.addEventListener('touchcancel', event => {
+    if (gesture?.input === 'touch' && (changed(event) || !Array.from(event.touches).some(t => t.identifier === gesture?.id))) finish(true);
   }, true);
-  list.addEventListener('scroll', () => {
-    highlight(); clearTimeout(settle);
-    if (opening || pointer !== undefined) return;
-    settle = window.setTimeout(commit, 220);
+  const activePointer = (event: PointerEvent) => gesture?.input === 'pointer' && gesture.id === event.pointerId;
+  window.addEventListener('pointermove', event => { if (activePointer(event)) move(event.clientY); }, true);
+  window.addEventListener('pointerup', event => { if (activePointer(event)) finish(false, event.clientY); }, true);
+  window.addEventListener('pointercancel', event => { if (activePointer(event)) finish(true); }, true);
+  opener.addEventListener('click', event => {
+    if (suppressClick) { event.preventDefault(); event.stopImmediatePropagation(); suppressClick = false; }
+  }, true);
+  list.addEventListener('wheel', event => { if (!gesture) { event.preventDefault(); position += event.deltaY / rowHeight; suppressClick = false; redraw(); } }, { passive: false });
+  dialog.addEventListener('keydown', event => {
+    if (gesture) return;
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); position = Math.round(position) + (event.key === 'ArrowDown' ? 1 : -1); flush(); }
+    else if (event.key === 'Enter' && event.target !== close) { event.preventDefault(); commit(); }
   });
-  dialog.addEventListener('close', () => { clearTimeout(settle); window.setTimeout(() => { suppress = false; }, 500); });
+  close.addEventListener('click', hide);
+  dialog.addEventListener('close', () => { if (!dialog.open) stop(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && gesture) hide(); });
 }

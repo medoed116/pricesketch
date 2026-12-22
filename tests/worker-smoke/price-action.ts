@@ -15,7 +15,7 @@ el.style.cssText = 'height:360px;width:100%';
 document.body.append(el);
 const chart = createChart(el, { autoSize: true }), series = chart.addSeries(CandlestickSeries), ui = mountPriceAction(chart, series);
 function bars(kind: PatternKind) {
-    const s = input(kind === 'false-breakout' ? falseBreak : manual.find(f => f.kind === kind)!.rows), last = s.bars.at(-1)!;
+    const s = input(kind === 'pinocchio' ? [[98,108,96,104],[102,112,100,104],[104,108,94,99]] : kind === 'false-breakout' ? falseBreak : manual.find(f => f.kind === kind)!.rows), last = s.bars.at(-1)!;
     return [...s.bars, { ...last, time: last.time + 60, closeTime: last.closeTime + 60, availableAt: last.availableAt + 60 }];
 }
 function use(kind: PatternKind, symbol = 'PA-' + kind) { const b = bars(kind); series.setData(b as any); ui.setData(b, symbol, '1', .1); chart.timeScale().fitContent(); }

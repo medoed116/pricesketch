@@ -1,7 +1,8 @@
+import { pinGeometryExample } from '../src/chart/pin-geometry-settings';
 import { test, expect } from 'bun:test';
 import { priceAction, priceActionParameters, patternKinds } from '../src/trading-intelligence/price-action/patterns';
 import { calculatePriceAction, preflightPriceAction, priceActionLimits } from '../src/trading-intelligence/price-action/transport';
-import { defaultPaConfig, restorePaConfig } from '../src/chart/price-action-settings';
+import { defaultPaConfig, restorePaConfig, pinPresets, pinFractionToPercent, pinPercentToFraction } from '../src/chart/price-action-settings';
 import { falseBreak, geometry, input, manual, mirror, options, pivot } from './fixtures/price-action/manual';
 import type { Ohlc } from './fixtures/price-action/manual';
 import type { SmcInput } from '../src/trading-intelligence/smc/contracts';
@@ -178,4 +179,42 @@ test('Budget failure is explicit and atomic, not silent truncation of dense sign
     expect(r.ok).toBe(false);
     expect(r).not.toHaveProperty('signals');
     expect(calculatePriceAction({ requestId: 43, input: input(manual[3].rows), jobs: [{ kind: 'railroad', options: geometry, direction: 'all' }] }).ok).toBe(true);
+});
+
+
+test('Pin Bar: пользовательские пресеты валидны, проценты не меняют контракт ядра', () => {
+    expect(pinPresets.balanced).toEqual({ left: 2, right: 2, minTailBody: 2.5, maxNoseFraction: .1, bodyZoneFraction: .3 });
+    for (const p of Object.values(pinPresets)) {
+        const pin = { minTailBody: p.minTailBody, maxNoseFraction: pinPercentToFraction(pinFractionToPercent(p.maxNoseFraction)), bodyZoneFraction: pinPercentToFraction(pinFractionToPercent(p.bodyZoneFraction)) };
+        expect(pin.maxNoseFraction).toBe(p.maxNoseFraction);
+        expect(pin.bodyZoneFraction).toBe(p.bodyZoneFraction);
+        const options = { patterns: ['pin'] as const, pin, pivot: { ...pivot, left: p.left, right: p.right } };
+        expect(() => priceActionParameters(options)).not.toThrow();
+        expect(priceAction(input(manual[0].rows), options)).toEqual(priceAction(input(manual[0].rows), { ...options, pin: { minTailBody: p.minTailBody, maxNoseFraction: p.maxNoseFraction, bodyZoneFraction: p.bodyZoneFraction } }));
+    }
+    for (const f of [0, .05, .1, .123456, .29, .3, .499999, 1e-8]) expect(pinPercentToFraction(pinFractionToPercent(f))).toBe(f);
+    expect(pinPercentToFraction(30)).toBe(.3);
+    expect(pinFractionToPercent(.29)).toBe(29);
+    for (const v of [-1, 50, 100, Infinity, NaN]) {
+        expect(() => priceActionParameters({ patterns: ['pin'], pin: { minTailBody: 2.5, maxNoseFraction: pinPercentToFraction(v), bodyZoneFraction: .3 } })).toThrow();
+    }
+    const saved = { ...defaultPaConfig(), options: { pin: { minTailBody: 2.7, maxNoseFraction: .123456, bodyZoneFraction: .29 } } };
+    expect(restorePaConfig(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+});
+
+test('Визуальная модель Pin Bar удовлетворяет заданным ограничениям и ядру', () => {
+    for (const nose of [100, 200, 250, 450, 600, 1000]) for (const tail of [0, 5, 10, 40, 49.9]) for (const zone of [1, 25, 30, 49.9]) {
+        const example = pinGeometryExample(nose, tail, zone)!;
+        expect(example).not.toBeNull();
+        expect(example.body).toBeGreaterThan(0);
+        expect(example.long + example.body + example.short).toBeCloseTo(100, 10);
+        expect(example.long + 1e-10).toBeGreaterThanOrEqual(nose / 100 * example.body);
+        expect(example.short).toBeLessThanOrEqual(tail);
+        expect(example.short + example.body).toBeLessThanOrEqual(zone + 1e-10);
+        const source = input([[example.long, 100, 0, example.long + example.body]]);
+        const p = { patterns: ['pin'] as const, pin: { minTailBody: nose / 100, maxNoseFraction: tail / 100, bodyZoneFraction: zone / 100 } };
+        expect(priceAction(source, p).signals.map(s => s.direction)).toEqual(['bullish']);
+        expect(priceAction(mirror(source), p).signals.map(s => s.direction)).toEqual(['bearish']);
+    }
+    for (const values of [[99, 5, 25], [250, -1, 30], [250, 50, 30], [250, 5, 0], [250, 5, 50], [NaN, 5, 25]]) expect(pinGeometryExample(values[0], values[1], values[2])).toBeNull();
 });

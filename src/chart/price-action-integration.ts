@@ -122,7 +122,7 @@ export function mountPriceAction(chart: IChartApi, series: ISeriesApi<'Candlesti
                                 g.closePath();
                                 g.fill();
                                 if (config.labels && offset < 3) {
-                                    const short = { pin: 'Pin', inside: 'IB', outside: 'Out', railroad: 'Рельсы', reversal: 'Rev', engulfing: 'Eng', 'false-breakout': 'FB' }[signal.kind];
+                                    const short = { pin: 'Pin', pinocchio: signal.quality === 'ideal' ? 'ПБ' : 'ПБ ср.', inside: 'IB', outside: 'Out', railroad: 'Рельсы', reversal: 'Rev', engulfing: 'Eng', 'false-breakout': 'FB' }[signal.kind];
                                     const trend = signal.context.trend === 'bullish' ? '↑' : signal.context.trend === 'bearish' ? '↓' : '?';
                                     g.font = '10px system-ui';
                                     const label = anchoredLabel(x,yy,size.width,size.height,6,3);

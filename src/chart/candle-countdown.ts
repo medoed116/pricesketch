@@ -4,7 +4,9 @@ import type { CandleSession } from '../data/candle-close';
 import type { Timeframe } from '../data/instruments';
 import type { MoexCandle } from '../data/moex';
 
-export function installCandleCountdown(container: HTMLElement, chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
+type CountdownSeries = ISeriesApi<'Candlestick'> | ISeriesApi<'Bar'> | ISeriesApi<'Line'>;
+
+export function installCandleCountdown(container: HTMLElement, chart: IChartApi, series: CountdownSeries) {
   const badge = document.createElement('div');
   badge.className = 'candle-countdown';
   badge.hidden = true;
@@ -19,10 +21,11 @@ export function installCandleCountdown(container: HTMLElement, chart: IChartApi,
   const scale = chart.priceScale('right');
   let active: { candle: MoexCandle; close: number; session: CandleSession } | undefined;
   let counting = false;
+  let disposed = false;
   let timer: number | undefined;
 
   function position(): void {
-    if (!counting || !active) {
+    if (disposed || !counting || !active) {
       badge.hidden = true;
       return;
     }
@@ -38,10 +41,13 @@ export function installCandleCountdown(container: HTMLElement, chart: IChartApi,
   // Во время прокрутки, масштабирования и смены ориентации метка следует за ценой на шкале.
   const renderer = { draw: position };
   const views: IPrimitivePaneView[] = [{ zOrder: () => 'top', renderer: () => renderer }];
-  series.attachPrimitive({ paneViews: () => views });
+  const primitive = { paneViews: () => views };
+  series.attachPrimitive(primitive);
 
   function tick(): void {
+    if (disposed) return;
     window.clearTimeout(timer);
+    timer = undefined;
     const now = Date.now();
     const seconds = !document.hidden && active
       ? remainingCandleSeconds(active.candle.time, active.close, active.session, now) : 0;
@@ -58,10 +64,29 @@ export function installCandleCountdown(container: HTMLElement, chart: IChartApi,
 
   document.addEventListener('visibilitychange', tick);
 
-  return (candle: MoexCandle, frame: Timeframe, session: CandleSession): void => {
+  function update(candle: MoexCandle, frame: Timeframe, session: CandleSession): void {
+    if (disposed) return;
     active = { candle, close: candleCloseTime(candle.time, frame), session };
     price.textContent = series.priceFormatter().format(candle.close);
     badge.dataset.direction = candle.close >= candle.open ? 'up' : 'down';
     tick();
-  };
+  }
+  // Preserve the original callable API for the primary chart.
+  return Object.assign(update, {
+    clear(): void {
+      if (disposed) return;
+      active = undefined;
+      tick();
+    },
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      active = undefined;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', tick);
+      series.detachPrimitive(primitive);
+      if (counting) series.applyOptions({ lastValueVisible: true });
+      badge.remove();
+    },
+  });
 }

@@ -1,0 +1,155 @@
+/* The original single chart remains a direct flex participant (display: contents). */
+#chart-workspace { display: contents; }
+#chart-workspace:not([data-layout="single"]) {
+  display: grid; flex: 1 1 0; min-width: 0; min-height: 0; height: 0; gap: 2px;
+  background: #454549; overflow: hidden;
+}
+#chart-workspace:not([data-layout="single"]) > #chart-area {
+  min-width: 0; min-height: 0; height: auto; width: auto; overflow: hidden;
+  align-self: stretch; justify-self: stretch; contain: size layout paint;
+}
+/* Remove the previous full-size canvas from grid intrinsic sizing. The
+   existing ResizeObserver now measures only the assigned primary grid cell. */
+#chart-workspace:not([data-layout="single"]) > #chart-area > #chart {
+  position: absolute; inset: 36px 0 0; width: 100%; height: calc(100% - 36px); min-width: 0; min-height: 0;
+}
+#chart-workspace:not([data-layout="single"]) > * {
+  min-width: 0; min-height: 0; align-self: stretch; justify-self: stretch;
+  position: relative; isolation: isolate; overflow: hidden;
+}
+#chart-workspace > #chart-area { grid-area: a; }
+.workspace-pane[data-pane="b"] { grid-area: b; }
+.workspace-pane[data-pane="c"] { grid-area: c; }
+:is(#chart-workspace, .workspace-layout-preview)[data-layout="single"] {
+  grid-template-areas: "a";
+  grid-template-rows: repeat(1, minmax(0, 1fr));
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+:is(#chart-workspace, .workspace-layout-preview)[data-layout="two-rows"] {
+  grid-template-areas: "a" "b";
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+:is(#chart-workspace, .workspace-layout-preview)[data-layout="two-columns"] {
+  grid-template-areas: "a b";
+  grid-template-rows: repeat(1, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:is(#chart-workspace, .workspace-layout-preview)[data-layout="three-rows"] {
+  grid-template-areas: "a" "b" "c";
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+:is(#chart-workspace, .workspace-layout-preview)[data-layout="three-columns"] {
+  grid-template-areas: "a b c";
+  grid-template-rows: repeat(1, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+:is(#chart-workspace, .workspace-layout-preview)[data-layout="three-top"] {
+  grid-template-areas: "a a" "b c";
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:is(#chart-workspace, .workspace-layout-preview)[data-layout="three-left"] {
+  grid-template-areas: "a b" "a c";
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.market-heading:has(#workspace-layout-button) { grid-template-columns: minmax(0,1fr) 36px; gap: 4px; }
+#workspace-layout-button {
+  grid-column: 2; grid-row: 1; display: grid; place-items: center; padding: 0;
+  min-width: 36px; min-height: 32px; border: 1px solid #48484c; border-radius: 7px;
+  background: #343437; color: #e6edf9; cursor: pointer; touch-action: manipulation;
+}
+#workspace-layout-button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+#workspace-layout-button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.workspace-pane { display: flex; flex-direction: column; background: var(--surface); overflow: hidden; }
+.workspace-pane-head { flex: none; display: flex; align-items: stretch; gap: 2px; min-width: 0; background: #29292c; }
+.workspace-pane-head button {
+  min-height: 36px; min-width: 0; padding: 2px 5px; border: 0; color: #edf2fa;
+  background: transparent; cursor: pointer; touch-action: manipulation;
+}
+.workspace-pane-settings { flex: 1 1 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-size: 12px; }
+.workspace-pane-refresh { flex: 0 0 32px; font-size: 18px; }
+.workspace-pane-refresh:disabled { opacity: .45; }
+.workspace-pane-body { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+.workspace-pane-chart { position: absolute; inset: 0; min-width: 0; min-height: 0; }
+.workspace-pane-status {
+  position: absolute; z-index: 2; inset: 3px 3px auto; margin: 0; padding: 3px 4px;
+  background: #151e2be8; color: #d1d9e7; font-size: 10px; overflow-wrap: anywhere; pointer-events: none;
+}
+.workspace-pane-status[data-error="true"] { color: #ff9ba8; }
+.workspace-pane-status[hidden] { display: none; }
+.workspace-dialog-body { display: grid; gap: 12px; padding: 12px; min-width: 0; min-height: 0; overflow-y: auto; align-content: start; }
+.workspace-dialog-body p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.workspace-dialog-body label { display: grid; gap: 4px; min-width: 0; font-size: 13px; }
+.workspace-dialog-body select { width: 100%; min-width: 0; min-height: 44px; background: #303033; color: #eee; border: 1px solid #555; border-radius: 8px; padding: 5px; font-size: 16px; }
+.workspace-layout-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.workspace-layout-options button { display: grid; gap: 6px; min-width: 0; min-height: 76px; padding: 7px; border: 1px solid #48484c; border-radius: 8px; background: #29292c; color: #eee; font-size: 11px; text-align: center; cursor: pointer; touch-action: manipulation; }
+.workspace-layout-options button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.workspace-layout-preview { display: grid; width: 100%; aspect-ratio: 4/3; gap: 2px; }
+.workspace-layout-preview span { min-width: 0; min-height: 0; display: grid; place-items: center; border: 1px solid #62768e; border-radius: 2px; background: #172332; font-size: 11px; overflow: hidden; }
+.workspace-layout-preview [data-pane="a"] { grid-area: a; }
+.workspace-layout-preview [data-pane="b"] { grid-area: b; }
+.workspace-layout-preview [data-pane="c"] { grid-area: c; }
+@media(max-width:900px),(max-height:500px) {
+  :is(#workspace-layout-dialog,#workspace-pane-dialog)[open] > .workspace-dialog-body { flex: 0 1 auto; margin-top: auto; }
+  :is(#workspace-layout-dialog,#workspace-pane-dialog)[open] > .debug-heading { margin-top: 0 !important; }
+}
+
+/* Local labels and active-pane routing; original A controls stay in the bottom toolbar. */
+#workspace-primary-head[hidden],
+#workspace-primary-controls[hidden],
+#workspace-aux-controls[hidden],
+.chart-toolbar button[hidden],
+#workspace-active-notice[hidden] { display: none !important; }
+#workspace-primary-head:not([hidden]) { height: 36px; width: 100%; align-items: stretch; overflow: hidden; }
+#chart-workspace:not([data-layout="single"]) #market-status { top: 39px; }
+#chart-workspace:not([data-layout="single"]) > [data-active="true"] > .workspace-pane-head {
+  box-shadow: inset 0 -2px var(--accent);
+}
+#workspace-active-timeframe { border-inline-start: 1px solid #55555b; color: var(--accent); }
+#workspace-active-ticker { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#workspace-active-notice { margin: 0; padding: 3px 6px; background: #29292c; color: var(--muted); font-size: 11px; }
+.board[data-workspace-active="b"] :is(#drawing-hud,.hunter-card),
+.board[data-workspace-active="c"] :is(#drawing-hud,.hunter-card) { display: none !important; }
+
+/* While placing an anchor, one pointer belongs to the drawing editor. */
+.workspace-pane-chart.workspace-drawing-placement { touch-action: none; }
+
+#workspace-notice-row:not([hidden]) { display:flex; align-items:center; min-width:0; background:#29292c; min-height:25px; }
+#workspace-notice-row[hidden], #workspace-edit-strip[hidden] { display:none!important; }
+#workspace-active-notice { flex:1 1 0; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#workspace-edit-strip { flex:none; display:flex; align-items:center; gap:3px; padding:0 3px; }
+#workspace-edit-strip button { min-height:25px; padding:2px 5px; font-size:11px; color:inherit; background:#353539; border:1px solid #555; border-radius:4px; }
+#workspace-edit-strip button:disabled { opacity:.45; }
+
+#workspace-edit-strip button[hidden] { display:none!important; }
+
+#workspace-style-form input, #workspace-coordinate-fields input { box-sizing:border-box; min-width:0; width:100%; min-height:40px; background:#303033;color:#eee;border:1px solid #545459;border-radius:8px;padding:0 5px;font-size:16px; }
+#workspace-style-form [hidden] { display:none!important; }
+#workspace-coordinate-fields fieldset {display:grid;grid-template-columns:minmax(0,1.7fr) minmax(65px,1fr);gap:8px;padding:9px 0;margin:0;border:0;border-top:1px solid #464649;min-width:0;}
+#workspace-coordinate-fields legend,#workspace-coordinate-fields label {font-size:12px;color:#bcbcc3;}
+#workspace-coordinate-status {color:#ff9b9b;}
+@media(max-width:900px),(max-height:500px) {
+  :is(#workspace-style-dialog,#workspace-coordinates-dialog)[open] > .workspace-dialog-body {flex:0 1 auto;margin-top:auto;}
+  :is(#workspace-style-dialog,#workspace-coordinates-dialog)[open] > .debug-heading {margin-top:0!important;}
+}
+
+#workspace-advanced-settings {display:grid;gap:6px;min-width:0;}
+#workspace-advanced-settings details {border:1px solid #48484c;border-radius:8px;padding:8px;min-width:0;}
+#workspace-advanced-settings summary {cursor:pointer;padding:5px 0;font-size:13px;}
+#workspace-advanced-settings details[open] > :not(summary) {margin-top:6px;}
+#workspace-advanced-settings label:has(input[type=checkbox]) {display:flex;flex-direction:row;align-items:center;gap:6px;}
+#workspace-advanced-settings input[type=checkbox] {width:18px;min-height:18px;flex:none;padding:0;}
+#workspace-appearance-frames {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border:1px solid #48484c;min-width:0;}
+#workspace-fib-levels {width:100%;box-sizing:border-box;background:#303033;color:#eee;font-size:16px;}
+#workspace-fib-level-styles .fib-level-row {display:grid;grid-template-columns:minmax(0,1fr) 22px 22px minmax(32px,1fr) minmax(40px,1fr);gap:3px;align-items:center;}
+#workspace-fib-level-styles .fib-level-row input {min-width:0;padding:0 2px;}
+#workspace-advanced-status {color:#ff9b9b;}
+
+#workspace-positions-open { flex:none; width:auto; min-width:58px; padding-inline:5px; }
+#workspace-positions-open:disabled {opacity:.45;}
+
+#drawing-picker[open] .workspace-history-action:not([hidden]) { position:absolute; left:5px; top:50%; transform:translateY(-50%); width:34px; height:34px; border:1px solid #48484c; border-radius:50%; color:#e7e7eb; background:#202022; font-size:20px; }
+#drawing-picker[open] #workspace-redo:not([hidden]) { left:43px; }

@@ -3,13 +3,24 @@ import type { DrawingDocument, MagnetMode } from '../drawings/model';
 
 const magnetKey = 'replicatw.drawings.magnet';
 const averageEntryLineKey = 'replicatw.drawings.average-entry-line';
+const averageEntryListeners=new Set<(visible:boolean)=>void>();
+let averageEntryOverride:boolean|undefined;
+export function onAverageEntryLineChange(listener:(visible:boolean)=>void):()=>void {
+  averageEntryListeners.add(listener);
+  return ()=>{averageEntryListeners.delete(listener);};
+}
 
 export function readShowAverageEntryLine(): boolean {
+  if(averageEntryOverride!==undefined)return averageEntryOverride;
   try { return localStorage.getItem(averageEntryLineKey) === 'true'; } catch { return false; }
 }
 
 export function saveShowAverageEntryLine(visible: boolean): void {
+  averageEntryOverride=visible;
   try { localStorage.setItem(averageEntryLineKey, String(visible)); } catch { /* Настройка останется в памяти до закрытия страницы. */ }
+  for(const listener of averageEntryListeners){
+    try{listener(visible);}catch(error){console.error('Average entry observer failed',error);}
+  }
 }
 
 export function readMagnetMode(): MagnetMode {
@@ -29,6 +40,18 @@ export function saveMagnetMode(mode: MagnetMode): void {
 }
 
 const store = 'by-ticker';
+const changeListeners = new Set<(ticker?: string) => void>();
+
+/** Notify read-only projections only after a committed storage transaction. */
+export function onDrawingsChange(listener: (ticker?: string) => void): () => void {
+  changeListeners.add(listener);
+  return () => { changeListeners.delete(listener); };
+}
+function notifyDrawingsChange(ticker?: string): void {
+  for (const listener of changeListeners) {
+    try { listener(ticker); } catch (error) { console.error('Drawing observer failed', error); }
+  }
+}
 let database: Promise<IDBDatabase | undefined> | undefined;
 
 function open(): Promise<IDBDatabase | undefined> {
@@ -61,7 +84,7 @@ export async function saveDrawings(ticker: string, document: DrawingDocument): P
   return new Promise<boolean>(resolve => {
     const write = connection.transaction(store, 'readwrite');
     write.objectStore(store).put(normaliseDrawingDocument(document), ticker);
-    write.oncomplete = () => resolve(true);
+    write.oncomplete = () => { resolve(true); notifyDrawingsChange(ticker); };
     write.onabort = write.onerror = () => resolve(false);
   }).catch(() => false);
 }
@@ -90,7 +113,7 @@ export async function replaceDrawings(documents: Record<string, DrawingDocument>
     const target = transaction.objectStore(store);
     target.clear();
     for (const [ticker, document] of Object.entries(documents)) target.put(normaliseDrawingDocument(document), ticker);
-    transaction.oncomplete = () => resolve();
+    transaction.oncomplete = () => { resolve(); notifyDrawingsChange(); };
     transaction.onabort = transaction.onerror = () => reject(new Error('Не удалось сохранить рисунки'));
   });
 }

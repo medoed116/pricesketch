@@ -25,12 +25,16 @@
               <strong id="market-price">—</strong>
               <span id="market-change">—</span>
             </div>
+            <button id="workspace-layout-button" type="button" aria-label="Расположение графиков" title="Расположение графиков" aria-haspopup="dialog" aria-controls="workspace-layout-dialog" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M12 12h9"/></svg>
+            </button>
           </div>
           <div class="chart-footprint">
             <span id="footprint-info" role="status" hidden></span>
             <button class="market-refresh" id="footprint-latest" type="button" hidden>К сделкам</button>
           </div>
         </header>
+        <div id="chart-workspace" data-layout="single">
         <div class="chart drawing-area" id="chart-area">
           <p class="market-status" id="market-status" role="status" hidden></p>
           <div id="alert-notice" role="alert" hidden>
@@ -40,6 +44,7 @@
           <output id="bounce-chart" hidden></output>
           <output id="gerchik-metrics" hidden></output>
           <div id="chart" role="region" aria-label="Свечной график"></div>
+        </div>
         </div>
         <div class="drawing-hud" id="drawing-hud" role="group" aria-label="Инструменты рисования" hidden>
           <div id="drawing-quick" hidden aria-label="Быстрый стиль">
@@ -69,7 +74,7 @@
         </div>
         <div class="chart-bottom">
           <nav class="chart-toolbar" aria-label="Управление графиком">
-            <div class="toolbar-market">
+            <div class="toolbar-market" id="workspace-primary-controls" aria-label="Основной график">
               <button id="ticker-button" type="button" aria-label="Выбрать тикер" aria-describedby="current-ticker"
                 aria-haspopup="dialog" aria-controls="ticker-search">
                 <span id="current-ticker">IRUS.P</span>
@@ -101,6 +106,89 @@
         </div>
       </main>
     </div>
+    <dialog class="drawing-style" id="workspace-layout-dialog" aria-labelledby="workspace-layout-title">
+      <header class="debug-heading"><h2 id="workspace-layout-title">Расположение графиков</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
+      <div class="workspace-dialog-body">
+        <p>График A — основной. На B и C доступны котировки, выбор инструмента, таймфрейма и типа графика. Базовые рисунки доступны на B и C. Индикаторы и позиции пока относятся только к A.</p>
+        <div id="workspace-layout-options" class="workspace-layout-options"></div>
+      </div>
+    </dialog>
+    <dialog class="drawing-style" id="workspace-pane-dialog" aria-labelledby="workspace-pane-title">
+      <header class="debug-heading"><h2 id="workspace-pane-title">Настройки графика</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
+      <form id="workspace-pane-form" class="workspace-dialog-body">
+        <label>Инструмент<select id="workspace-pane-ticker" required></select></label>
+        <label>Таймфрейм<select id="workspace-pane-timeframe" required></select></label>
+        <label>Тип графика<select id="workspace-pane-mode" required><option value="candles">Свечи</option><option value="bars">Бары</option><option value="line">Линия</option></select></label>
+        <button class="drawing-dialog-button" type="submit">Применить</button>
+        <p>Данные из опубликованных снимков MOEX. Ранняя история загружается при прокрутке.</p>
+      </form>
+    </dialog>
+    <dialog class="drawing-style" id="workspace-note-dialog" aria-labelledby="workspace-note-title">
+      <header class="debug-heading"><h2 id="workspace-note-title">Текст</h2></header>
+      <form class="drawing-note-form" id="workspace-note-form">
+        <label for="workspace-note-text">Текст</label>
+        <textarea id="workspace-note-text" rows="4" maxlength="160" required autofocus></textarea>
+        <div class="drawing-note-actions">
+          <button class="drawing-dialog-button" type="button" id="workspace-note-cancel">Отмена</button>
+          <button class="drawing-dialog-button" type="submit" id="workspace-note-save">Сохранить</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="drawing-style" id="workspace-style-dialog" aria-labelledby="workspace-style-title">
+      <header class="debug-heading"><h2 id="workspace-style-title">Настройки рисунка</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
+      <form id="workspace-style-form" class="workspace-dialog-body">
+        <label>Цвет<input id="workspace-style-color" type="color" value="#f8bc62"></label>
+        <label>Толщина<select id="workspace-style-width"><option value="1">1 px</option><option value="2">2 px</option><option value="3">3 px</option><option value="4">4 px</option><option value="5">5 px</option></select></label>
+        <label>Начертание<select id="workspace-style-dash"><option value="solid">Сплошная</option><option value="dashed">Штрихи</option><option value="dotted">Точки</option></select></label>
+        <label>Подпись<input id="workspace-style-label" type="text" maxlength="160"></label>
+        <button id="workspace-style-coordinates" class="drawing-dialog-button" type="button">Координаты</button>
+        <button class="sheet-primary" type="submit">Применить стиль</button>
+        <button class="drawing-dialog-button" type="button" id="workspace-lock">Заблокировать</button>
+        <section id="workspace-advanced-settings">
+          <details id="workspace-template-settings"><summary>Шаблон стиля</summary>
+            <p>Сохраняются цвет, толщина и начертание выбранного рисунка. Шаблон общий для всех графиков.</p>
+            <button type="button" class="drawing-dialog-button" id="workspace-template-save">Сохранить текущий стиль</button>
+            <button type="button" class="drawing-dialog-button" id="workspace-template-load">Применить сохранённый</button>
+            <p role="status" id="workspace-template-status"></p>
+          </details>
+          <details id="workspace-appearance-settings"><summary>Текст и отображение</summary>
+            <label>Размер подписи<select id="workspace-appearance-font"><option>10</option><option>12</option><option>14</option><option>16</option><option>20</option><option>24</option></select></label>
+            <label>Положение<select id="workspace-appearance-align"><option value="start">Начало</option><option value="center">Середина</option><option value="end">Конец</option></select></label>
+            <label><input type="checkbox" id="workspace-appearance-prices">Цены опорных точек</label>
+            <fieldset id="workspace-appearance-frames"><legend>Видимость на интервалах</legend></fieldset>
+            <button type="button" class="drawing-dialog-button" id="workspace-appearance-save">Применить отображение</button>
+          </details>
+          <details id="workspace-extensions-settings" hidden><summary>Продление линии</summary>
+            <label><input type="checkbox" id="workspace-extend-start">За начало</label>
+            <label><input type="checkbox" id="workspace-extend-end">За конец</label>
+            <button type="button" class="drawing-dialog-button" id="workspace-extensions-save">Применить</button>
+          </details>
+          <details id="workspace-wave-settings" hidden><summary>Волны Эллиотта</summary>
+            <label>Степень<select id="workspace-wave-degree"><option value="">Исходная разметка</option></select></label>
+            <label><input type="checkbox" id="workspace-wave-lines">Соединительные линии</label>
+            <button type="button" class="drawing-dialog-button" id="workspace-wave-save">Применить</button>
+          </details>
+          <details id="workspace-fib-settings" hidden><summary>Фибоначчи</summary>
+            <label>Уровни, по одному в строке<textarea id="workspace-fib-levels" rows="6" spellcheck="false"></textarea></label>
+            <button type="button" class="drawing-dialog-button" id="workspace-fib-levels-save">Сохранить уровни</button>
+            <button type="button" class="drawing-dialog-button" id="workspace-fib-levels-default">Вернуть стандартные</button>
+            <details id="workspace-fib-advanced"><summary>Стиль уровней и построение</summary>
+              <div id="workspace-fib-options"></div><div id="workspace-fib-level-styles"></div>
+              <button type="button" class="drawing-dialog-button" id="workspace-fib-options-save">Применить оформление</button>
+            </details>
+          </details>
+          <p id="workspace-advanced-status" role="status"></p>
+        </section>
+      </form>
+    </dialog>
+    <dialog class="drawing-style" id="workspace-coordinates-dialog" aria-labelledby="workspace-coordinates-title">
+      <header class="debug-heading"><h2 id="workspace-coordinates-title">Координаты</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
+      <form id="workspace-coordinates-form" class="workspace-dialog-body">
+        <section id="workspace-coordinate-fields"></section>
+        <p id="workspace-coordinate-status" role="status"></p>
+        <button class="sheet-primary" type="submit">Применить</button>
+      </form>
+    </dialog>
     <template id="drawing-dialogs"></template>
     <dialog class="drawing-style menu-sheet" id="indicators" aria-labelledby="indicators-title">
       <header class="debug-heading"><h2 id="indicators-title">Индикаторы</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
@@ -119,16 +207,25 @@
       <div class="strategy-list"><section class="indicator-group" id="strategy-group-profitunity" aria-label="Profitunity"><h3>Profitunity / Bill Williams</h3><p class="settings-note">Экспериментальные профили TC2004 / NTD1998 / Profitunity2021. Правила разделены; полная сверка книг не завершена.</p></section>
 <section class="indicator-group" aria-label="Harmonic Hunter"><h3>Harmonic Hunter</h3><div class="indicator-row"><label class="indicator-choice"><input type="checkbox" id="hunter-enabled"><span>Паттерны на графике</span></label><button type="button" class="indicator-gear" data-settings-open="settings-hunter" aria-label="Параметры: Harmonic Hunter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.6 2.4-2 .9L4.2 5.6 2 9.4l1.8 1.7v1.8L2 14.6l2.2 3.8 2.2-.7 2 .9L9 21h6l.6-2.4 2-.9 2.2.7 2.2-3.8-1.8-1.7v-1.8L22 9.4l-2.2-3.8-2.2.7-2-.9L15 3Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><button type="button" class="method-open" id="hunter-open">Открыть сканер <span aria-hidden="true">›</span></button><dialog class="drawing-style indicator-options menu-sheet" id="settings-hunter" aria-labelledby="settings-hunter-title"><header class="debug-heading"><h2 id="settings-hunter-title">Harmonic Hunter</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть параметры">×</button></form></header><div class="settings-fields"><div id="hunter-card"></div></div></dialog></section><section class="indicator-group" aria-label="Элдер"><h3>Элдер</h3><button type="button" class="method-open" id="elder-open"><span>Три экрана Элдера</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.6 2.4-2 .9L4.2 5.6 2 9.4l1.8 1.7v1.8L2 14.6l2.2 3.8 2.2-.7 2 .9L9 21h6l.6-2.4 2-.9 2.2.7 2.2-3.8-1.8-1.7v-1.8L22 9.4l-2.2-3.8-2.2.7-2-.9L15 3Z"/><circle cx="12" cy="12" r="3"/></svg></button></section><section class="indicator-group" aria-label="Герчик"><h3>Герчик</h3><div class="indicator-row"><label class="indicator-choice"><input type="checkbox" id="gerchik-levels"><span>Уровни D1 и ATR</span></label><button type="button" class="indicator-gear" data-settings-open="settings-gerchik" aria-label="Параметры: Уровни D1 и ATR"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.6 2.4-2 .9L4.2 5.6 2 9.4l1.8 1.7v1.8L2 14.6l2.2 3.8 2.2-.7 2 .9L9 21h6l.6-2.4 2-.9 2.2.7 2.2-3.8-1.8-1.7v-1.8L22 9.4l-2.2-3.8-2.2.7-2-.9L15 3Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="indicator-row"><label class="indicator-choice"><input type="checkbox" id="bounce-toggle"><span>Отбой от уровня</span></label><button type="button" class="indicator-gear" data-settings-open="settings-gerchik" aria-label="Параметры: Отбой от уровня"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.6 2.4-2 .9L4.2 5.6 2 9.4l1.8 1.7v1.8L2 14.6l2.2 3.8 2.2-.7 2 .9L9 21h6l.6-2.4 2-.9 2.2.7 2.2-3.8-1.8-1.7v-1.8L22 9.4l-2.2-3.8-2.2.7-2-.9L15 3Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="indicator-row"><label class="indicator-choice"><input type="checkbox" id="breakout-toggle"><span>Пробой уровня</span></label><button type="button" class="indicator-gear" data-settings-open="settings-gerchik" aria-label="Параметры: Пробой уровня"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.6 2.4-2 .9L4.2 5.6 2 9.4l1.8 1.7v1.8L2 14.6l2.2 3.8 2.2-.7 2 .9L9 21h6l.6-2.4 2-.9 2.2.7 2.2-3.8-1.8-1.7v-1.8L22 9.4l-2.2-3.8-2.2.7-2-.9L15 3Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="indicator-row"><label class="indicator-choice"><input type="checkbox" id="false-breakout-toggle"><span>Ложный пробой · эксперимент</span></label><button type="button" class="indicator-gear" data-settings-open="settings-gerchik" aria-label="Параметры: ложный пробой"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.6 2.4-2 .9L4.2 5.6 2 9.4l1.8 1.7v1.8L2 14.6l2.2 3.8 2.2-.7 2 .9L9 21h6l.6-2.4 2-.9 2.2.7 2.2-3.8-1.8-1.7v-1.8L22 9.4l-2.2-3.8-2.2.7-2-.9L15 3Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><output id="bounce-status" aria-live="polite"></output><dialog class="drawing-style indicator-options menu-sheet" id="settings-gerchik" aria-labelledby="settings-gerchik-title"><header class="debug-heading"><h2 id="settings-gerchik-title">Герчик</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть параметры">×</button></form></header><div class="settings-fields"><p>Уровни строятся по дневным свечам. Отбой и пробой доступны на H1 и M15.</p><p>Экспериментальные проектные эвристики по мотивам Герчика, не авторская сертификация. «Сила» — счёт наблюдений, не вероятность. Диапазон5/14 — фильтрованное среднее High–Low, не Wilder ATR.</p><div id="gerchik-author-options"></div></div></dialog></section></div></dialog>
     <dialog class="drawing-style" id="about-dialog" aria-labelledby="about-title">
-      <header class="debug-heading"><h2 id="about-title">О приложении</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
+      
       <div class="drawing-style-fields">
-      <button class="drawing-dialog-button" id="clear-candle-cache" type="button">Очистить кэш свечей</button>
-      <p id="clear-candle-cache-status" role="status"></p>
-      <button class="drawing-dialog-button" id="backup-export" type="button">Экспортировать разметку и настройки</button>
-      <button class="drawing-dialog-button" id="backup-import" type="button">Импортировать из JSON</button>
-      <input id="backup-file" type="file" accept="application/json,.json" hidden><p id="backup-status" role="status"></p>
-      <button class="moex-check-button" type="button" aria-controls="moex-check" id="moex-check-button">Проверить данные</button>
-      <button class="drawing-dialog-button" type="button" aria-label="Открыть отладку" aria-haspopup="dialog"
-        aria-controls="debug-panel" id="debug-toggle">🐞 Отладка</button>
+      <details id="about-service-tools" class="about-information about-information-collapsible">
+        <summary>Служебные инструменты</summary>
+        <div class="about-information-content about-service-grid">
+          <button class="drawing-dialog-button" id="clear-candle-cache" type="button">Очистить кэш свечей</button>
+          <p id="clear-candle-cache-status" role="status"></p>
+          <button class="drawing-dialog-button" id="backup-export" type="button">Экспортировать разметку и настройки</button>
+          <button class="drawing-dialog-button" id="backup-import" type="button">Импортировать из JSON</button>
+          <input id="backup-file" type="file" accept="application/json,.json" hidden><p id="backup-status" role="status"></p>
+          <button class="moex-check-button" type="button" aria-controls="moex-check" id="moex-check-button">Проверить данные</button>
+          <button class="drawing-dialog-button" type="button" aria-label="Открыть отладку" aria-haspopup="dialog"
+            aria-controls="debug-panel" id="debug-toggle">🐞 Отладка</button>
+          <section class="moex-check" id="moex-check" aria-label="Проверка MOEX" hidden>
+            <p class="moex-check-status" id="moex-check-status" role="status"></p>
+            <ul class="moex-check-candles" id="moex-check-candles"></ul>
+          </section>
+        </div>
+      </details>
       <section class="about-market-details" aria-label="Сведения о данных">
         <div class="market-times" aria-label="Время по Москве">
           <span>Начало свечи <time id="market-candle-time" title="Время начала выбранной свечи">—</time></span>
@@ -145,17 +242,14 @@
         <small class="build">Версия <span id="version"></span> <span aria-hidden="true">·</span>
           <time id="build-time" aria-label="Время сборки"></time></small>
       </section>
-      <details class="about-information about-information-collapsible">
-        <summary>Информация об источнике данных</summary>
+      <details id="about-source-license" class="about-information about-information-collapsible">
+        <summary>Источник данных и лицензия TradingView</summary>
         <div class="about-information-content">
           <p>Данные MOEX ISS публикуются снимками через GitHub. Возраст последней минуты на экране отражает доступные опубликованные данные и зависит от времени публикации снимка, а не от заявленной задержки биржи.</p>
-          <p>Графики построены с использованием <a href="https://www.tradingview.com/">TradingView Lightweight Charts™</a>. Copyright (с) 2025 TradingView, Inc.</p>
+          <p>TradingView Lightweight Charts™<br>Copyright (с) 2025 TradingView, Inc. <a href="https://www.tradingview.com/">www.tradingview.com</a></p>
+          <p><a href="./licenses/lightweight-charts-LICENSE.txt">Apache License 2.0</a> · <a href="./licenses/lightweight-charts-NOTICE.txt">NOTICE</a></p>
         </div>
       </details>
-      <section class="moex-check" id="moex-check" aria-label="Проверка MOEX" hidden>
-        <p class="moex-check-status" id="moex-check-status" role="status"></p>
-        <ul class="moex-check-candles" id="moex-check-candles"></ul>
-      </section>
       <section class="market-collection" aria-labelledby="market-collection-title">
         <h3 id="market-collection-title">Сбор данных</h3>
         <p id="data-report-status" role="status">Последняя сборка: загрузка отчёта…</p>
@@ -171,11 +265,10 @@
         </div>
         <p id="market-collection-status" role="status"></p>
       </section></div>
+      <footer class="debug-heading dialog-bottom-heading"><h2 id="about-title">О приложении</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></footer>
     </dialog>
     <dialog class="ticker-search" id="chart-types" aria-labelledby="chart-types-title">
-      <header class="debug-heading"><h2 id="chart-types-title">Тип графика</h2>
-        <form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form>
-      </header>
+      
       <div class="timeframes chart-types-list">
         <button type="button" data-type="bars">Бары</button>
         <button type="button" data-type="candles">Свечи</button>
@@ -183,6 +276,7 @@
         <button type="button" data-type="footprint">Кластерный объём</button>
       </div>
       <p class="footprint-help">Кластеры показывают сделки из доступной части ленты MOEX. Слева продажи, справа покупки, серым — сделки без указанной стороны. Рамкой отмечен уровень с наибольшим объёмом в баре. Разведите пальцы для детализации.</p>
+      <footer class="debug-heading dialog-bottom-heading"><h2 id="chart-types-title">Тип графика</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></footer>
     </dialog>
     <dialog class="ticker-search" id="timeframe-picker" aria-labelledby="timeframe-picker-title">
       <header class="debug-heading">
@@ -198,10 +292,10 @@
           <button class="debug-close" type="submit" aria-label="Закрыть поиск">×</button>
         </form>
       </header>
+      <ul class="ticker-results" id="ticker-results" aria-label="Инструменты"></ul>
       <input type="search" id="ticker-query" placeholder="Тикер или название" aria-label="Тикер или название"
         autocomplete="off" autocapitalize="none" spellcheck="false" />
       <button class="favorite-filter" type="button" id="favorite-filter" aria-pressed="true">Избранное</button>
-      <ul class="ticker-results" id="ticker-results" aria-label="Инструменты"></ul>
     </dialog>
     <dialog class="debug-panel" id="debug-panel" aria-labelledby="debug-title">
       <header class="debug-heading">

@@ -63,8 +63,6 @@
 #position-link-fields input:not([type=checkbox]), #position-link-fields select { width: 100%; min-width: 0; box-sizing: border-box; }
 #position-link-fields > label:has(input[type=checkbox]) { flex-direction: row; align-items: center; min-height: 44px; }
 #position-link-fields button { width: 100%; }
-.drawing-average-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; color: #dddde0; font-size: 13px; }
-#drawing-average-entry-line { width: 18px; height: 18px; }
 @media (min-width: 480px) {
   #position-link-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #position-link-fields legend, #position-link-fields button { grid-column: 1 / -1; }
@@ -120,7 +118,7 @@ button.alert-row { cursor: pointer; }
 #timeframes [aria-pressed=true], #ticker-results li:has([aria-current=true]) { background: #414145; color: white; border-radius: 15px; }
 #ticker-results .ticker-choice[aria-current=true] { color: white; }
 #timeframe-picker .debug-heading, #ticker-search .debug-heading { padding: 5px 8px; border: 0; }
-#ticker-search input, #ticker-search .favorite-filter { margin: 4px 8px; min-height: 34px; background: #343437; border-color: #444448; }
+#ticker-search input, #ticker-search .favorite-filter { background: #343437; border-color: #444448; }
 @media (max-height: 500px) {
   #drawing-picker { height: 90dvh; }
   #degree-dialog .debug-heading { position: sticky; top: 0; z-index: 1; background: #232325; }
@@ -158,3 +156,23 @@ button.alert-row { cursor: pointer; }
 #drawing-appearance input { min-height: 0; }
 #drawing-frames { border: 1px solid #454549; border-radius: 10px; }
 #drawing-frames label { min-height: 30px; }
+
+/* Bottom title strips share the same compact geometry. */
+#chart-types > .dialog-bottom-heading, #about-dialog > .dialog-bottom-heading {
+  display: flex; align-items: center; justify-content: center;
+  position: relative; flex: none; margin-top: auto;
+  box-sizing: border-box; min-height: 44px; padding: 4px 44px;
+  border-top: 1px solid var(--border); border-bottom: 0;
+}
+#chart-types > .dialog-bottom-heading h2, #about-dialog > .dialog-bottom-heading h2 { margin: 0; font-size: 16px; text-align: center; }
+#chart-types > .dialog-bottom-heading form, #about-dialog > .dialog-bottom-heading form { position: absolute; right: 5px; top: 5px; }
+#chart-types > .dialog-bottom-heading .debug-close, #about-dialog > .dialog-bottom-heading .debug-close {
+  position: static; width: 34px; height: 34px; min-width: 34px; min-height: 34px;
+  border-radius: 50%; font-size: 20px;
+}
+#about-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+#about-dialog > .drawing-style-fields { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+#chart-types[open] { display: flex; flex-direction: column; }
+#chart-types > .footprint-help { min-height: 0; overflow-y: auto; }
+#chart-types > .display-timezone { order: 0; }
+#chart-types > .dialog-bottom-heading { order: 1; }

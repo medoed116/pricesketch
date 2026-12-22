@@ -19,6 +19,7 @@ import './ui/landscape.css';
 import './ui/candle-countdown.css';
 import './ui/drawing-sheets.css';
 import './ui/position-manager.css';
+import './ui/chart-workspace.css';
 import drawingDialogs from './ui/drawing-dialogs.html?raw';
 
 document.getElementById('drawing-dialogs')!.insertAdjacentHTML('afterend', drawingDialogs);
@@ -72,6 +73,18 @@ window.setInterval(() => {
 }, 30_000);
 
 fitStandaloneViewport();
+// Общий размер видимой области для полноэкранных диалогов.
+const syncDialogViewport = () => {
+  const viewport = window.visualViewport;
+  if (viewport && viewport.scale !== 1) return;
+  document.documentElement.style.setProperty('--dialog-visual-height', `${viewport?.height ?? window.innerHeight}px`);
+  document.documentElement.style.setProperty('--dialog-visual-top', `${viewport?.offsetTop ?? 0}px`);
+};
+window.addEventListener('resize', syncDialogViewport);
+window.addEventListener('pageshow', syncDialogViewport);
+window.visualViewport?.addEventListener('resize', syncDialogViewport);
+window.visualViewport?.addEventListener('scroll', syncDialogViewport);
+syncDialogViewport();
 installBackup();
 installDebugPanel();
 installMoexCheck();
@@ -86,10 +99,13 @@ buildTime.textContent = new Intl.DateTimeFormat('ru-RU', {
 }).format(new Date(__BUILD_TIME__)) + ' МСК';
 
 void import('./chart/candlesticks').then(({ mountChart }) => {
-  installMarketScreen(mountChart(document.querySelector<HTMLElement>('#chart')!));
+  const chart = mountChart(document.querySelector<HTMLElement>('#chart')!);
+  const positionManager=installMarketScreen(chart);
   installIndicatorMenu();
+  void import('./ui/chart-workspace').then(({ installChartWorkspace }) => installChartWorkspace(chart,positionManager));
 });
 
 import './ui/theme.css';
 
 import './ui/indicator-menu.css';
+import './ui/dialog-chrome.css';

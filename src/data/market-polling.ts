@@ -5,9 +5,25 @@ const requestTimeout = 10_000;
 
 type Poll = (signal: AbortSignal) => Promise<void>;
 
+// Publication collection is application-wide, not a selection or pane setting.
+let marketRapid = false;
+const rapidListeners = new Set<(value: boolean) => void>();
+export function setMarketRapid(value: boolean): void {
+  if (marketRapid === value) return;
+  marketRapid = value;
+  for (const listener of rapidListeners) listener(value);
+}
+export function subscribeMarketRapid(listener: (value: boolean) => void): () => void {
+  rapidListeners.add(listener);
+  listener(marketRapid);
+  return () => { rapidListeners.delete(listener); };
+}
+
 export function createMarketPoller(onError: (error: unknown) => void) {
   let task: Poll | undefined;
   let rapid = false;
+  let suspended = false;
+  let disposed = false;
   let timer: number | undefined;
   let running: AbortController | undefined;
   let delay = interval;
@@ -23,9 +39,9 @@ export function createMarketPoller(onError: (error: unknown) => void) {
   }
 
   function schedule(wait: number): void {
-    if (!task || document.hidden) return;
+    if (!task || document.hidden || suspended || disposed) return;
     timer = window.setTimeout(() => {
-      if (task && !document.hidden) void run(task);
+      if (task && !document.hidden && !suspended && !disposed) void run(task);
     }, wait);
   }
 
@@ -33,7 +49,11 @@ export function createMarketPoller(onError: (error: unknown) => void) {
     const started = Date.now();
     const controller = new AbortController();
     running = controller;
-    const timeout = window.setTimeout(() => controller.abort(), requestTimeout);
+    let timedOut = false;
+    const timeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort(new DOMException('Истекло время ожидания.', 'TimeoutError'));
+    }, requestTimeout);
     try {
       await poll(controller.signal);
       if (running !== controller) return;
@@ -45,7 +65,7 @@ export function createMarketPoller(onError: (error: unknown) => void) {
         delay = Math.min(delay * 2, maxDelay);
         retryAt = Date.now() + delay;
       }
-      onError(error);
+      onError(timedOut ? new Error('Истекло время ожидания.') : error);
     } finally {
       window.clearTimeout(timeout);
       if (running === controller) {
@@ -57,18 +77,21 @@ export function createMarketPoller(onError: (error: unknown) => void) {
     }
   }
 
-  document.addEventListener('visibilitychange', () => {
+  function onVisibility(): void {
     cancel();
     if (!document.hidden) schedule(Math.max(0, retryAt - Date.now()));
-  });
+  }
+  document.addEventListener('visibilitychange', onVisibility);
 
   return {
     checkNow(): void {
+      if (disposed || suspended) return;
       if (running) { rerunImmediately = true; return; }
       window.clearTimeout(timer);
       schedule(0);
     },
     setTask(next?: Poll, immediate = false): void {
+      if (disposed) return;
       cancel();
       delay = interval;
       retryAt = 0;
@@ -76,11 +99,28 @@ export function createMarketPoller(onError: (error: unknown) => void) {
       schedule(immediate ? 0 : rapid ? rapidInterval : interval);
     },
     setRapid(value: boolean): void {
+      if (disposed) return;
       rapid = value;
       delay = interval;
       retryAt = 0;
       window.clearTimeout(timer);
       if (!running) schedule(rapid ? rapidInterval : interval);
+    },
+    suspend(): void {
+      suspended = true;
+      cancel();
+    },
+    resume(): void {
+      if (disposed || !suspended) return;
+      suspended = false;
+      schedule(0);
+    },
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      task = undefined;
+      cancel();
+      document.removeEventListener('visibilitychange', onVisibility);
     },
   };
 }

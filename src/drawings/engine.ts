@@ -1,4 +1,7 @@
 import { defaultCoordinates } from './coordinates';
+import { appendAuxiliaryDrawing, applyAuxiliaryEdit } from './auxiliary-commands';
+import { matchesPromotableLine,matchesEditablePortfolioLine,financialEndEdit } from './financial-selection';
+import type { AuxiliaryDrawingCommand, AuxiliaryEditCommand } from './auxiliary-commands';
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
 import { instruments } from '../data/instruments';
@@ -18,6 +21,9 @@ import { createPositionLineActionBus } from './position-line-actions';
 import type { PositionLineAction, PositionLineActionResult } from './position-line-actions';
 import type { CoordinateApplyResult } from './coordinates';
 import type { BadgeAnchor, Drawing, DrawingDocument, DrawingPoint, DrawingTool, PositionLink } from './model';
+import { captureCandles, captureIndex, captureThree, isCaptureTool } from './candle-capture';
+import type { CandleCapture, CaptureTool } from './candle-capture';
+import { onDisplayTimezoneChange } from '../chart/display-time';
 import { createDrawingPrimitive } from './primitive';
 import { editingActions } from './editing-actions';
 import { steps, validAnchors } from './placement';
@@ -54,6 +60,10 @@ export function mountDrawingEngine(
   let anchors: DrawingPoint[] = [];
   let draft: Drawing | undefined;
   let tool: DrawingTool = 'trend-line';
+  let captureMode: CaptureTool | undefined;
+  let captureFirst: number | undefined;
+  let capture: CandleCapture | undefined;
+  let captureError = '';
   let placing = false;
   let enabled = false;
   let editingOnly = false;
@@ -64,6 +74,7 @@ export function mountDrawingEngine(
     afterMinute: alerts.latestMinute(ticker) ?? null, frame: currentFrame });
   const alertEditor = installAlertEditor({
     select(id) {
+      clearCapture();
       input.cancel();
       selected = id; anchors = []; placing = false; editingOnly = true;
       setMode(true);
@@ -104,7 +115,7 @@ export function mountDrawingEngine(
     const transform = projection.transform();
     const averageEntries = showAverageEntryLine && !isHidden('positions') && transform
       ? averageEntrySummaries(source, transform.bars.at(-1)?.close ?? 0, transform.pointValue, transform.tickSize) : [];
-    if (!draft) return { lines, selected, anchors, alertStatus: alerts.status, averageEntries };
+    if (!draft) return { lines, selected, anchors, alertStatus: alerts.status, averageEntries, capture: isHidden('drawings') ? undefined : capture };
     return { lines: [...lines.filter(line => line.id !== draft?.id), draft], selected, anchors, alertStatus: alerts.status, averageEntries };
   });
   series.attachPrimitive(drawing.primitive);
@@ -112,6 +123,7 @@ export function mountDrawingEngine(
   const activeLine = () => workspace?.document.lines.find(line => line.id === selected);
   const tools = installDrawingTools({
     edit() {
+      clearCapture();
       input.cancel();
       anchors = [];
       selected = undefined;
@@ -129,7 +141,9 @@ export function mountDrawingEngine(
     redo() { history('redo'); },
     choose(value) {
       input.cancel();
-      tool = value;
+      clearCapture();
+      if (isCaptureTool(value)) captureMode = value;
+      else tool = value;
       anchors = [];
       selected = undefined;
       placing = true;
@@ -194,11 +208,6 @@ export function mountDrawingEngine(
         positionId: line.positionLink.positionId, expectedOpenLots: line.positionLink.lots,
         closeLots, exitPrice, exitTime: Math.floor(Date.now() / 1000) });
     },
-    showAverageEntryLine(value: boolean) {
-      showAverageEntryLine = value;
-      saveShowAverageEntryLine(value);
-      render();
-    },
     extension(extendStart, extendEnd) {
       const line = activeLine();
       if (line?.type === 'trend-line' && !line.locked) finish({ ...line, points: [...line.points], extendStart, extendEnd });
@@ -209,7 +218,7 @@ export function mountDrawingEngine(
     coordinates(open) {
       const line = activeLine(), origin = workspace, kind = line?.type ?? tool;
       const transform = projection.transform();
-      if (!origin?.ready || !transform || line?.locked || kind === 'brush') return;
+      if (captureMode || !origin?.ready || !transform || line?.locked || kind === 'brush') return;
       open(kind, line?.points ?? defaultCoordinates(kind, transform.bars).map((p, i) => anchors[i] ?? p), async points => {
         if (workspace !== origin || activeLine() !== line || !validAnchors(kind, points, transform)) return false;
         if (line?.type === 'info-line' && line.positionLink?.projectionOwner === 'portfolio'
@@ -225,9 +234,9 @@ export function mountDrawingEngine(
   });
   const input = installDrawingInput(element, chart, projection, {
     active: () => enabled,
-    magnet: () => magnet,
-    tool: () => editingOnly ? 'trend-line' : tool,
-    canSelect: () => !placing && !anchors.length,
+    magnet: () => captureMode ? 'off' : magnet,
+    tool: () => captureMode || editingOnly ? 'trend-line' : tool,
+    canSelect: () => !captureMode && !placing && !anchors.length,
     lines: visibleLines,
     selected: () => selected,
     select(id) {
@@ -236,7 +245,9 @@ export function mountDrawingEngine(
       render();
     },
     tap(point) {
-      if (!workspace?.ready || editingOnly || tool === 'brush') return;
+      if (!workspace?.ready || editingOnly) return;
+      if (captureMode) { captureTap(point); return; }
+      if (tool === 'brush') return;
       if (isAnnotation(tool)) {
         const kind = tool;
         if (kind === 'price-note') { add(createDrawing(kind, [point], '')); return; }
@@ -322,17 +333,42 @@ export function mountDrawingEngine(
     }
     return true;
   }
+  function clearCapture(): void {
+    captureMode = undefined; captureFirst = undefined; capture = undefined; captureError = '';
+  }
+  function captureTap(point: DrawingPoint): void {
+    const transform = projection.transform(), frame = currentFrame, ticker = workspace?.ticker;
+    if (!transform || !frame || !ticker || !captureMode) return;
+    const index = captureIndex(transform.bars, frame, point.time);
+    if (index === undefined) { captureError = 'Коснитесь существующей свечи'; render(); return; }
+    const time = transform.bars[index].time;
+    if (captureMode === 'capture-range' && captureFirst === undefined) {
+      capture = undefined; captureFirst = time; captureError = '';
+      anchors = [{ time, price: transform.bars[index].close }]; render(); return;
+    }
+    const first = captureFirst === undefined ? index : transform.bars.findIndex(bar => bar.time === captureFirst);
+    const next = captureMode === 'capture-three'
+      ? captureThree(transform.bars, ticker, frame, index)
+      : captureCandles(transform.bars, ticker, frame, first, index);
+    captureFirst = undefined; anchors = [];
+    if (!next) { capture = undefined; captureError = captureMode === 'capture-three' ? 'Нужны обе соседние свечи' : 'Выберите от 1 до 20 доступных свечей'; render(); return; }
+    capture = next; captureError = '';
+    // Выходим из режима рисования, чтобы можно было масштабировать и сделать снимок.
+    captureMode = undefined;
+    setMode(false);
+  }
   function render(): void {
     const line = activeLine();
     const transform = projection.transform();
     const displayedLine = line && transform && currentFrame ? followPositionLine(line, transform.bars, currentFrame) : line;
     let hint = editingOnly ? 'Коснитесь рисунка для редактирования' : steps[tool][tool === 'path' ? 0 : anchors.length];
+    if (captureMode) hint = captureError || (captureMode === 'capture-three' ? 'Коснитесь центральной свечи' : captureFirst === undefined ? 'Коснитесь первой свечи' : 'Коснитесь последней свечи');
     if (line) hint = line.locked ? 'Рисунок заблокирован' : 'Перетащите рисунок';
-    if (magnet !== 'off') hint += magnet === 'strong' ? ' · Сильный магнит' : ' · Слабый магнит';
+    if (!captureMode && magnet !== 'off') hint += magnet === 'strong' ? ' · Сильный магнит' : ' · Слабый магнит';
     if (workspace?.saveFailed) hint = 'Рисунок в памяти. Сохранение недоступно.';
     tools.render({
-      placing, anchorCount: anchors.length, available: !!workspace?.ready, saveFailed: workspace?.saveFailed, enabled, selected: displayedLine, hint, tool, magnet,
-      undo: !!workspace?.document.undo.length, redo: !!workspace?.document.redo.length, showAverageEntryLine,
+      placing, anchorCount: anchors.length, available: !!workspace?.ready, saveFailed: workspace?.saveFailed, enabled, selected: displayedLine, hint, tool: captureMode ?? tool, magnet: captureMode ? 'off' : magnet,
+      undo: !!workspace?.document.undo.length, redo: !!workspace?.document.redo.length,
     });
     alertEditor.render(!!workspace?.ready, workspace?.ticker, line);
     drawing.redraw();
@@ -342,6 +378,7 @@ export function mountDrawingEngine(
     enabled = value;
     if (!enabled) {
       input.cancel();
+      if (captureMode) clearCapture();
       tools.closeNote();
       anchors = [];
       selected = undefined;
@@ -418,6 +455,7 @@ export function mountDrawingEngine(
   }
   function history(direction: 'undo' | 'redo'): void {
     if (!workspace?.ready) return;
+    if (captureMode) { clearCapture(); setMode(false); return; }
     input.cancel();
     tools.closeNote();
     anchors = [];
@@ -449,12 +487,48 @@ export function mountDrawingEngine(
     });
     return state;
   }
-  onLayerChange(() => setMode(false));
+  onLayerChange(() => { clearCapture(); setMode(false); });
+  onDisplayTimezoneChange(() => drawing.redraw());
   for (const instrument of instruments) load(instrument.ticker);
   render();
   return {
     volumeGuide, alertSnapshot: alerts.snapshot, checkAlerts: alerts.checkNow,
+    endPrimaryDrawing(): void { if (enabled) setMode(false); },
+    canMoveAuxiliaryPosition(ticker:string,expected:Drawing):boolean{
+      const state=workspaces.get(ticker as Ticker);
+      return !!state?.ready&&!state.savePending&&!state.saveFailed&&
+        matchesEditablePortfolioLine(state.document.lines.find(line=>line.id===expected.id),expected);
+    },
+    moveAuxiliaryPositionEnd(ticker:string,expected:Drawing,point:DrawingPoint):Promise<boolean>{
+      const state=workspaces.get(ticker as Ticker);
+      if(!state?.ready||state.savePending||state.saveFailed)return Promise.resolve(false);
+      const current=state.document.lines.find(line=>line.id===expected.id);
+      if(!matchesEditablePortfolioLine(current,expected))return Promise.resolve(false);
+      const next=financialEndEdit(current,point);
+      // Follow the existing A preference synchronization path, without adding
+      // a financial change to the drawing Undo/Redo stack.
+      return next?save({...state.document,lines:state.document.lines.map(line=>line===current?next:line)},state):Promise.resolve(false);
+    },
+    canPromoteAuxiliaryLine(ticker: string, expected:Drawing):boolean {
+      const state=workspaces.get(ticker as Ticker);
+      return !!state?.ready&&!state.savePending&&!state.saveFailed&&
+        matchesPromotableLine(state.document.lines.find(line=>line.id===expected.id),expected);
+    },
+    createAuxiliaryDrawing(ticker: Ticker, command: AuxiliaryDrawingCommand): Promise<boolean> {
+      const state = workspaces.get(ticker);
+      if (!state?.ready) return Promise.resolve(false);
+      const next = appendAuxiliaryDrawing(state.document, command);
+      return next ? save(next, state) : Promise.resolve(false);
+    },
+    editAuxiliaryDrawing(ticker: Ticker, command: AuxiliaryEditCommand): Promise<boolean> {
+      const state = workspaces.get(ticker);
+      if (!state?.ready) return Promise.resolve(false);
+      const next = applyAuxiliaryEdit(state.document, command);
+      return next ? save(next, state) : Promise.resolve(false);
+    },
     setMarket(data: readonly MoexCandle[], frame?: Timeframe, ticker?: Ticker): void {
+      const cancelCaptureMode = !!captureMode && (ticker !== workspace?.ticker || frame !== currentFrame);
+      if (ticker !== workspace?.ticker || frame !== currentFrame) clearCapture();
       projection.setData(data, frame);
       if (ticker !== workspace?.ticker) {
         projection.setTicker(ticker);
@@ -462,6 +536,7 @@ export function mountDrawingEngine(
         if (workspace?.ready) publishPositionDrawings(workspace);
         setMode(false);
       } else if (frame !== currentFrame) {
+        if (cancelCaptureMode) setMode(false);
         input.cancel();
         tools.closeNote();
         anchors = [];

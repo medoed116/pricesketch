@@ -19,6 +19,21 @@ export function describeError(reason: unknown): string {
   }
 }
 
+// A timeout must remain visible even when a browser rejects fetch with AbortError.
+function errorName(value: unknown): string | undefined {
+  return typeof value === 'object' && value !== null && 'name' in value
+    ? String(value.name) : undefined;
+}
+
+export function fetchFailureMessage(error: unknown, signal?: AbortSignal | null): string | undefined {
+  if (signal?.aborted) {
+    const reason = signal.reason;
+    if (errorName(reason) === 'TimeoutError') return 'Истекло время ожидания.';
+    if (errorName(reason) === 'AbortError' && (error === reason || errorName(error) === 'AbortError')) return undefined;
+  }
+  return describeError(error);
+}
+
 export function installNetworkLog(report: Report): void {
   const fetch = window.fetch;
   window.fetch = async (input, init) => {
@@ -32,7 +47,8 @@ export function installNetworkLog(report: Report): void {
       report(`${label} · ${response.status || 'статус недоступен'}`);
       return response;
     } catch (error) {
-      report(`${label} · ${describeError(error)}`);
+      const message = fetchFailureMessage(error, init?.signal === undefined ? request?.signal : init.signal);
+      if (message !== undefined) report(`${label} · ${message}`);
       throw error;
     }
   };

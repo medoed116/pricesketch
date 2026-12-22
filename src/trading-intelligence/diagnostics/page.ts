@@ -33,7 +33,7 @@ start.addEventListener('click', async () => {
     extended.disabled = true;
     physicalPhone.disabled = true;
     status.textContent = 'Выполняется…';
-    const rows: unknown[] = [], header = { format: 'pricesketch-mobile-diagnostics', version: 1, time: new Date().toISOString(), userAgent: navigator.userAgent, viewport: { width: innerWidth, height: innerHeight }, physicalPhoneConfirmed: physicalPhone.checked, extendedConsent: extended.checked, hardwareConcurrency: navigator.hardwareConcurrency, scenario: scenario.value, transport: transport.value, note: 'No quotes, storage or account data; Worker RAM not measured' };
+    const rows: unknown[] = [], header = { format: 'pricesketch-mobile-diagnostics', version: 1, time: new Date().toISOString(), physicalPhoneConfirmed: physicalPhone.checked, extendedConsent: extended.checked, scenario: scenario.value, transport: transport.value, note: 'No quotes, storage or account data; Worker RAM not measured' };
     const render = () => { report.value = JSON.stringify({ ...header, results: rows }, null, 2); };
     render();
     try {

@@ -20,8 +20,9 @@ export function installTickerSearch(preferences: Preferences, select: (instrumen
   edit.type = reset.type = 'button';
   edit.textContent = 'Изменить порядок';
   reset.textContent = 'Стандартный порядок';
-  toolbar.append(edit, reset);
-  results.before(toolbar);
+  // Поиск и действия под прокручиваемым списком, перед нижней полосой.
+  toolbar.append(filter, edit, reset);
+  input.after(toolbar);
   const cancelDrag = installTickerOrder(results, preferences, save, render);
   edit.addEventListener('click', () => {
     cancelDrag();

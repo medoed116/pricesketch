@@ -131,3 +131,23 @@ test('Ручку можно взять первым касанием, при в�
   expect(pixel.x).toBeCloseTo(transform.size.width - 1);
   expect(pixel.y).toBeCloseTo(0);
 });
+
+test('long and short labels use unsigned distances and instrument price precision without moving anchors',()=>{
+ const projected=createProjection(chart,series);
+ projected.setData(bars,'1h');
+ projected.setTicker('USDRUB.P');
+ const tr=projected.transform()!;
+ for(const sign of [1,-1]){
+  const type=sign===1?'long-position':'short-position';
+  const anchors=[point(0,79.100001),point(1,79.100001+sign*2.09),point(2,79.100001-sign*1.31)];
+  const d=createDrawing(type,anchors);
+  const result=projectShape(d,tr)!;
+  expect(result.overlay!.labels.map(l=>l.text)).toEqual([
+   'Вход '+tr.formatPriceLabel(anchors[0].price)+' · П/Р 1,6',
+   'Цель '+tr.formatPriceLabel(anchors[1].price)+' · 2,64 %',
+   'Стоп '+tr.formatPriceLabel(anchors[2].price)+' · 1,66 %',
+  ]);
+  expect(result.anchors).toEqual(anchors.map(tr.point));
+  expect(d.points).toEqual(anchors);
+ }
+});

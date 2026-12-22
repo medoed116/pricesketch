@@ -3,7 +3,9 @@ import type { EventTime, Pivot, PivotOptions, SmcInput, StructureEvent, Structur
 import { pivots } from '../smc/pivots';
 import { createStructureCore } from '../smc/structure-core';
 import { pivotParameters } from '../smc/pivot-core';
-export const patternKinds = ['pin', 'inside', 'outside', 'railroad', 'reversal', 'engulfing', 'false-breakout'] as const;
+import { classifyPinocchio, defaultPinocchioOptions, pinocchioParameters } from './pinocchio';
+import type { PinocchioOptions, PinocchioQuality } from './pinocchio';
+export const patternKinds = ['pin', 'pinocchio', 'inside', 'outside', 'railroad', 'reversal', 'engulfing', 'false-breakout'] as const;
 export type PatternKind = typeof patternKinds[number];
 export type Direction = 'bullish' | 'bearish' | 'neutral';
 export interface PriceActionOptions {
@@ -14,6 +16,7 @@ export interface PriceActionOptions {
         maxNoseFraction: number;
         bodyZoneFraction: number;
     } | null;
+    pinocchio?: PinocchioOptions;
     railroad?: {
         minBodyFraction: number;
         endpointTicks: number;
@@ -55,7 +58,7 @@ export function priceActionParameters(options: PriceActionOptions = {}, tickSize
     }
     if (!['annotate', 'with', 'against'].includes(trend))
         throw new RangeError('Invalid trend filter');
-    return { patterns, pivot, pin, railroad, breakTicks, trend, proximityTicks };
+    return { patterns, pivot, pin, railroad, breakTicks, trend, proximityTicks, ...(patterns.includes('pinocchio') ? { pinocchio: pinocchioParameters(options.pinocchio ?? defaultPinocchioOptions()) } : {}) };
 }
 export interface PatternContext {
     trend: StructureState['trend'];
@@ -72,6 +75,8 @@ export interface PriceActionSignal extends EventTime {
     sourceIndices: number[];
     context: PatternContext;
     levelId?: string;
+    anchorIndex?: number;
+    quality?: PinocchioQuality;
 }
 export function priceAction(input: SmcInput, supplied: PriceActionOptions = {}) {
     validateInput(input);
@@ -82,6 +87,7 @@ export function priceAction(input: SmcInput, supplied: PriceActionOptions = {}) 
     const core = createStructureCore(input, parameters.pivot);
     let cursor = 0, support: Pivot | undefined, resistance: Pivot | undefined, trend: StructureState['trend'] = 'unknown', structureEvent: StructureEvent | undefined;
     const signals: PriceActionSignal[] = [];
+    let priorContext: PatternContext | undefined, leftContext: PatternContext | undefined;
     for (let i = 0; i < length; i++) {
         const b = input.bars[i], a = input.bars[i - 1], e = epsilon(input, b.open, b.high, b.low, b.close, a?.high ?? 0, a?.low ?? 0);
         const body = Math.abs(b.close - b.open), range = b.high - b.low, top = Math.max(b.open, b.close), bottom = Math.min(b.open, b.close), upper = b.high - top, lower = bottom - b.low;
@@ -136,6 +142,26 @@ export function priceAction(input: SmcInput, supplied: PriceActionOptions = {}) 
             if (resistance && a.close <= resistance.price + e && b.open <= resistance.price + e && b.high - resistance.price > e && b.high - resistance.price + e >= distance && b.close <= resistance.price + e)
                 emit('false-breakout', 'bearish', resistance);
         }
+        const p = parameters.pinocchio;
+        if (p && i >= 2 && leftContext) {
+            const left = input.bars[i - 2], middle = input.bars[i - 1];
+            const pe = epsilon(input, left.high, left.low, left.open, left.close, middle.high, middle.low, middle.open, middle.close, b.high, b.low, b.open, b.close);
+            const before = leftContext;
+            for (const direction of ['bullish', 'bearish'] as const) {
+                const quality = classifyPinocchio(left, middle, b, direction, p, pe);
+                if (!quality || !p[quality]) continue;
+                if (parameters.trend !== 'annotate' && (before.trend === 'unknown' || (parameters.trend === 'with' ? direction !== before.trend : direction === before.trend))) continue;
+                if (parameters.proximityTicks !== null) {
+                    const level = direction === 'bullish' ? before.support : before.resistance;
+                    const distance = parameters.proximityTicks * input.tickSize;
+                    if (!level || middle.low > level.price + distance + pe || middle.high < level.price - distance - pe) continue;
+                }
+                signals.push({ id: identity(input, config, `pa/pinocchio/${direction}/${middle.time}/`), kind: 'pinocchio', direction,
+                    index: i, anchorIndex: i - 1, time: middle.time, price: direction === 'bullish' ? middle.low : middle.high,
+                    confirmedAt: b.closeTime, availableAt: arrivals[i], sourceIndices: [i - 2, i - 1, i], context: before, quality });
+            }
+        }
+        leftContext = priorContext; priorContext = context;
         // Закрытие расходует прежний уровень; подтверждения текущего бара доступны лишь следующему паттерну.
         if (support && b.close < support.price - e)
             support = undefined;

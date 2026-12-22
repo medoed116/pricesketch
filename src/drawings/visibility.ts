@@ -2,7 +2,10 @@ type Layer = 'drawings' | 'indicators' | 'positions';
 const flags = new Set<Layer>();
 const listeners = new Set<() => void>();
 export const isHidden = (layer: Layer) => flags.has(layer);
-export const onLayerChange = (listener: () => void) => listeners.add(listener);
+export const onLayerChange = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
 export function installLayerMenu() {
   const names: Record<Layer, string> = { drawings: 'Скрыть объекты рисования', indicators: 'Скрыть индикаторы', positions: 'Скрыть позиции' };
   const box = document.getElementById('drawing-visibility')!;
