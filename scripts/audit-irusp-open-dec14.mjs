@@ -66,6 +66,16 @@ try{
  if(['begin','open','high','low','close','volume'].some(k=>ix[k]===undefined))throw Error('Missing daily OHLCV');
  report.nativeDaily.rows=table.data.map(row=>Object.fromEntries(['begin','open','high','low','close','volume'].map(k=>[k,row[ix[k]]])));
 }catch(e){report.nativeDaily.error=String(e);}
+// Fail closed if official daily Open and first source minute disagree.
+// A TradingView difference is informational, not a reason to rewrite MOEX OHLC.
+report.officialDailyOpenCheck={status:'unverified',date:'2026-12-14',officialOpen:null,firstMinuteOpen:null};
+const official=report.nativeDaily.rows.find(x=>x.begin==='2026-12-14 00:00:00');
+const minute=report.instruments.find(x=>x.symbol==='IMOEXF')?.sessionBoundaries?.['2026-12-14']?.first?.[0];
+if(official && minute && Number.isFinite(official.open) && Number.isFinite(minute.open)){
+ report.officialDailyOpenCheck={status:official.open===minute.open?'confirmed':'mismatch',date:'2026-12-14',
+  officialOpen:official.open,firstMinuteOpen:minute.open,firstMinuteAt:minute.begin,
+  tradingViewReference:2219,source:'MOEX ISS RFUD native daily and native minute'};
+}
 await writeFile(root+'/report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify(report,null,2));
-if(report.instruments.every(x=>!x.count))process.exitCode=1;
+if(report.instruments.every(x=>!x.count)||report.officialDailyOpenCheck.status!=='confirmed')process.exitCode=1;
