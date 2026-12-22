@@ -643,6 +643,57 @@ def chart_smoke(browser):
         expect(page.locator("#drawing-picker")).to_be_visible()
         page.locator("#drawing-picker .debug-close").click()
         print("PASS split-screen: seven layouts, independent controls, refresh, resize, cleanup, retained settings and original drawings", flush=True)
+        # Exercise the actual single portfolio from an auxiliary market, not a mock controller.
+        choose_layout("two-rows")
+        b=pane_ready("b","SBER","5m")
+        b.locator(".workspace-pane-chart").tap(position={"x":40,"y":40})
+        expect(page.locator("#chart-workspace")).to_have_attribute("data-active","b")
+        expect(page.locator("#workspace-positions-open")).to_be_enabled()
+        page.locator("#workspace-positions-open").click()
+        manager=page.locator("#position-manager")
+        expect(manager).to_be_visible()
+        expect(page.locator("#position-ticker")).to_have_text("SBER")
+        # A real primary refresh runs while the B form is open.
+        # Primary polling runs independently of the auxiliary rapid-mode broadcast.
+        with page.expect_response(lambda res: "/data/market/GLDRUBF/1h/tail.json" in res.url, timeout=45000):
+            pass
+        page.wait_for_timeout(250)
+        expect(page.locator("#position-ticker")).to_have_text("SBER")
+        page.locator("#position-entry-price").fill("1000")
+        page.locator("#position-qty").fill("2")
+        page.locator("#position-tick-size").fill("0.01")
+        page.locator("#position-tick-value").fill("0.01")
+        page.locator("#position-lot-size").fill("1")
+        page.locator("#position-broker-pct").fill("0")
+        page.locator("#position-exchange-fee").fill("0")
+        page.locator("#position-submit").click()
+        expect(page.locator("#position-status")).to_contain_text("Независимая позиция сохранена",timeout=15000)
+        positions_key="pricesketch.open-positions.v1"
+        journal_key="pricesketch.trade-journal.v1"
+        def records(key):
+            return page.evaluate("key=>JSON.parse(localStorage.getItem(key)).data",key)
+        opened=records(positions_key)
+        assert len(opened)==1 and opened[0]["ticker"]=="SBER" and opened[0]["openLots"]==2
+        assert len(page.evaluate(READ.replace("'GLDRUBF'","'SBER'"))["lines"])==1
+        page.locator("#open-position-list input[aria-label='Количество лотов для закрытия']").fill("1")
+        page.locator("#open-position-list input[aria-label='Цена закрытия']").fill("1005")
+        page.once("dialog",lambda d:d.accept())
+        page.locator("#open-position-list .position-close-form button[type=submit]").click()
+        page.wait_for_function("JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data[0].openLots===1")
+        page.wait_for_function("JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')).data[0].drawingSyncStatus==='synced'")
+        assert len(records(positions_key))==1 and len(records(journal_key))==1
+        assert records(journal_key)[0]["netPnL"]==5
+        linked=page.evaluate(READ.replace("'GLDRUBF'","'SBER'"))["lines"]
+        assert len(linked)==2 and sorted(l["positionLink"]["role"] for l in linked)==["active","closed_slice"]
+        manager.locator(".debug-close").click()
+        expect(manager).not_to_be_visible()
+        page.locator("#workspace-primary-head button").click()
+        page.locator("#positions-open").click()
+        page.locator('[data-position-tab="entry"]').click()
+        expect(page.locator("#position-ticker")).to_have_text("GLDRUBF")
+        manager.locator(".debug-close").click()
+        assert page.evaluate(READ)==snapshot
+        print("PASS auxiliary position manager: pinned ticker, one shared position, partial close and primary restoration",flush=True)
     finally:
         context.close()
 
