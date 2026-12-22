@@ -4,12 +4,19 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: 'Полностью пересобрать приложение (без кэша)'
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
     paths:
       - '.github/workflows/pages.yml'
       - 'scripts/pages-baseline.mjs'
       - 'scripts/pages-baseline.test.mjs'
+      - 'scripts/pages-schedule.mjs'
+      - 'scripts/pages-schedule.test.mjs'
   schedule:
     - cron: "3-59/10 * * * *"
 
@@ -22,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v5
         with:
@@ -29,13 +37,18 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+      - name: Контроль расписания и свежести предыдущего снимка
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/pages-schedule.mjs
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - name: Восстановить проверенную сборку того же коммита
         id: app-cache
-        if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.force_rebuild)) }}
         continue-on-error: true
         uses: actions/cache/restore@v4
         with:
@@ -71,6 +84,34 @@ jobs:
             dist
             pages-baseline.json
           key: pages-app-v1-${{ runner.os }}-${{ runner.arch }}-node24-bun1.4.5-${{ github.sha }}
+      - name: Пробное сохранение baseline в изолированный кэш PR
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            dist
+            pages-baseline.json
+          key: pages-app-probe-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Удалить локальную сборку перед пробным восстановлением
+        if: github.event_name == 'pull_request'
+        run: rm -rf dist pages-baseline.json
+      - name: Пробное восстановление baseline из кэша PR
+        id: probe-cache
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            dist
+            pages-baseline.json
+          key: pages-app-probe-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: Проверить фактическое попадание в кэш PR
+        if: github.event_name == 'pull_request'
+        env:
+          CACHE_HIT: ${{ steps.probe-cache.outputs.cache-hit }}
+        run: |
+          test "$CACHE_HIT" = true
+          node scripts/pages-baseline.mjs verify "$GITHUB_SHA"
       - name: Начало сбора данных
         id: market-start
         run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
@@ -101,6 +142,15 @@ jobs:
             reports/moex-native-10m-retry.csv
             reports/moex-minute-coverage.csv
           if-no-files-found: ignore
+      - name: Сохранить диагностику расписания
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-schedule-health
+          path: reports/pages-schedule-health.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Отчёт о запуске
         if: always()
         env:
