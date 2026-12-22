@@ -107,6 +107,8 @@ export function projectSettlementHistory(
         ? new Date(Date.parse(lastStart+'T00:00:00Z') + 7*86400000).toISOString().slice(0,10)
         : lastStart.slice(0,7) === '9999-12' ? '' : new Date(Date.UTC(Number(lastStart.slice(0,4)),Number(lastStart.slice(5,7)),1)).toISOString().slice(0,10);
       const end = new Date(Date.parse(endExclusive+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+      // Until partial-period semantics are verified, only closed calendar buckets are allowed.
+      if (end >= today) return unavailable('Период W/M ещё не завершён');
       if (coverage.periodStart !== start || coverage.periodEnd !== end) return unavailable('Календарь не покрывает полные границы W/M');
       const result = verifyDailyCoverage(daily.map(c=>dateAt(c.time*1000)),coverage.expectedTradingDates,start,end);
       if (!result.complete) return unavailable('Неполная история торговых сессий: '+result.reason);
