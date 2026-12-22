@@ -15,6 +15,14 @@ try {
  await writeFile('artifacts/moex-calendar-response.json',body);
  report.sourceStatus='fetched';
  report.sha256=createHash('sha256').update(body).digest('hex');
+ const contentType=response.headers.get('content-type')??'';
+ report.contentType=contentType;
+ report.responseKind=/^\\s*</.test(body)?'html':/^\\s*[\\[{]/.test(body)?'json-candidate':'unexpected';
+ if(report.responseKind==='html') {
+  report.sourceStatus='subscription-or-html-response';
+  throw Error('ISS calendar endpoint returned HTML instead of JSON; source unavailable for verification');
+ }
+ if(!/application\\/json|\\+json/i.test(contentType)) throw Error('unexpected calendar content type: '+contentType);
  const json=JSON.parse(body);
  report.tableColumns=json?.off_days?.columns??[];
  report.tableRows=json?.off_days?.data?.length??0;
@@ -26,7 +34,7 @@ try {
  report.sourceStatus='validated';
 } catch(error) {
  report.errors.push(String(error));
- report.sourceStatus=report.sourceStatus==='fetched'?'schema-rejected':'fetch-failed';
+ report.sourceStatus=report.sourceStatus==='subscription-or-html-response'?'subscription-or-html-response':report.sourceStatus==='fetched'?'schema-rejected':'fetch-failed';
  process.exitCode=1;
 } finally {
  await mkdir('artifacts',{recursive:true});
