@@ -1,4 +1,4 @@
-import { auxiliaryTools, auxiliaryToolGroups, auxiliaryPointCount, maxAuxiliaryStrokePoints, canSelectAuxiliaryDrawing } from '../drawings/auxiliary-commands';
+import { auxiliaryTools, auxiliaryPointCount, maxAuxiliaryStrokePoints, canSelectAuxiliaryDrawing } from '../drawings/auxiliary-commands';
 import type { AuxiliaryTool, AuxiliaryEditCommand } from '../drawings/auxiliary-commands';
 import { isAnnotation } from '../drawings/model';
 import { isPortfolioLine,isPromotableLine,isEditablePortfolioLine } from '../drawings/financial-selection';
@@ -96,11 +96,11 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   auxDrawing.type = 'button'; auxDrawing.id = 'workspace-aux-drawing';
   auxDrawing.setAttribute('aria-label', 'Рисование на активном графике');
   auxDrawing.setAttribute('aria-haspopup', 'dialog');
+  auxDrawing.setAttribute('aria-controls', 'drawing-picker');
   auxDrawing.innerHTML = $('drawing-toggle').innerHTML;
   auxDrawing.hidden = true;
   $('drawing-toggle').before(auxDrawing);
-  const drawingDialog = $<HTMLDialogElement>('workspace-drawing-dialog');
-  const drawingOptions = $('workspace-drawing-options');
+  const drawingDialog = $<HTMLDialogElement>('drawing-picker');
   const drawingSettings=installAuxiliaryDrawingSettings();
   const noteDialog = $<HTMLDialogElement>('workspace-note-dialog');
   const noteForm = $<HTMLFormElement>('workspace-note-form');
@@ -133,47 +133,23 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     const id = noteRequest.pane; noteRequest=undefined;
     mounted.get(id)?.cancelDrawing();
   });
-  for (const [group, tools] of Object.entries(auxiliaryToolGroups)) {
-    const heading = document.createElement('h3');
-    heading.className = 'workspace-drawing-group'; heading.textContent = group;
-    drawingOptions.append(heading);
-    for (const tool of tools) {
-      const button = document.createElement('button');
-      button.type = 'button'; button.className = 'drawing-dialog-button'; button.dataset.tool = tool; button.textContent = auxiliaryTools[tool];
-      button.onclick = () => {
-        const id = workspace.active;
-        drawingDialog.close();
-        if (id !== 'a') mounted.get(id)?.beginDrawing(tool);
-      };
-      drawingOptions.append(button);
-    }
-  }
-  const captureHeading=document.createElement('h3');
-  captureHeading.className='workspace-drawing-group';captureHeading.textContent='Захват свечей';
-  drawingOptions.append(captureHeading);
-  for (const [kind,title] of Object.entries(captureTools)) {
-    const button=document.createElement('button');
-    button.type='button';button.className='drawing-dialog-button';button.dataset.capture=kind;button.textContent=title;
-    button.onclick=()=>{
-      const id=workspace.active;
-      drawingDialog.close();
-      if(id!=='a')mounted.get(id)?.beginCapture(kind as CaptureTool);
-    };
-    drawingOptions.append(button);
-  }
-  for (const [action, title] of [['edit','Редактировать'],['undo','Отменить'],['redo','Повторить']] as const) {
-    const button = document.createElement('button');
-    button.type = 'button'; button.className = 'drawing-dialog-button'; button.dataset.action = action; button.textContent = title;
-    button.onclick = () => {
-      const id = workspace.active;
-      drawingDialog.close();
-      if (id === 'a') return;
-      const pane = mounted.get(id);
-      if (action === 'edit') pane?.beginEdit();
-      else pane?.applyEdit({ kind: action });
-    };
-    drawingOptions.append(button);
-  }
+  // Общий каталог сохраняет поиск, категории и избранное для всех графиков.
+  drawingDialog.addEventListener('drawing-tool-choice', event => {
+    const id = workspace.active;
+    if (id === 'a') return;
+    event.preventDefault();
+    const pane = mounted.get(id), tool = (event as CustomEvent<string>).detail;
+    if (!pane || !pane.canDraw()) return;
+    drawingDialog.close();
+    if (Object.hasOwn(captureTools, tool)) pane.beginCapture(tool as CaptureTool);
+    else if (Object.hasOwn(auxiliaryTools, tool)) pane.beginDrawing(tool as AuxiliaryTool);
+  });
+  drawingDialog.addEventListener('drawing-edit-request', event => {
+    if (workspace.active === 'a') return;
+    event.preventDefault();
+    const pane = mounted.get(workspace.active);
+    drawingDialog.close(); pane?.beginEdit();
+  }, true);
   auxDrawing.onclick = () => {
     const active = workspace.active;
     if (active === 'a') return;
@@ -207,6 +183,13 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   const editFinance=document.createElement('button');
   editFinance.type='button';editFinance.id='workspace-edit-finance';editFinance.hidden=true;editFinance.textContent='Позиция';
   editFinance.onclick=()=>{const id=workspace.active;if(id!=='a')mounted.get(id)?.openSelectedFinance();};
+  for (const [kind, label] of [['undo','Отменить'],['redo','Повторить']] as const) {
+    const button=document.createElement('button'); button.type='button'; button.textContent=kind==='undo'?'↶':'↷'; button.setAttribute('aria-label',label); button.title=label;
+    button.id='workspace-'+kind;
+    button.onclick=()=>{const id=workspace.active;drawingDialog.close();if(id!=='a')mounted.get(id)?.applyEdit({kind});};
+    drawingDialog.querySelector('.debug-heading')!.prepend(button);
+    button.className='workspace-history-action'; button.hidden=true;
+  }
   editStrip.append(deleteDrawing, editText, editStyle, editFinance, finishEdit);
   const noticeRow = document.createElement('div'); noticeRow.id = 'workspace-notice-row'; noticeRow.hidden = true;
   noticeRow.append(notice, editStrip);
@@ -240,6 +223,8 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   function syncActive() {
     const active = workspace.active;
     const auxiliary = active !== 'a';
+    if (drawingDialog.open && drawingDialog.dataset.pane !== active) drawingDialog.close();
+    drawingDialog.dataset.pane = active;
     host.dataset.active = active;
     board.dataset.workspaceActive = active;
     primaryHead.hidden = workspace.layout === 'single';
@@ -252,6 +237,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     auxToolbar.hidden = !auxiliary;
     auxType.hidden = !auxiliary;
     auxDrawing.hidden = !auxiliary;
+    for (const button of drawingDialog.querySelectorAll<HTMLButtonElement>('.workspace-history-action')) button.hidden = !auxiliary;
     notice.hidden = !auxiliary;
     noticeRow.hidden = !auxiliary;
     if (!auxiliary) editStrip.hidden = true;

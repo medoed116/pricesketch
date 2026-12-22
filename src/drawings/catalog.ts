@@ -65,7 +65,10 @@ export function installCatalog(choose: (tool: CatalogTool) => void) {
   const search = document.querySelector<HTMLInputElement>('#drawing-search')!;
   const prefs = 'replicatw.drawings.favorites';
   let favorites = new Set<CatalogTool>();
-  try { favorites = new Set(JSON.parse(localStorage.getItem(prefs) || '[]')); } catch { /* Настройки по умолчанию. */ }
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(prefs) || '[]');
+    if (Array.isArray(stored)) favorites = new Set(stored.filter((tool): tool is CatalogTool => typeof tool === 'string' && Object.hasOwn(names, tool)));
+  } catch { /* Настройки по умолчанию. */ }
   let group = 'Линии тренда';
   let selected: CatalogTool;
   function render() {
@@ -95,7 +98,11 @@ export function installCatalog(choose: (tool: CatalogTool) => void) {
       button.onpointerup = button.onpointercancel = button.onpointerleave = () => clearTimeout(timer);
       button.oncontextmenu = event => event.preventDefault();
       button.onkeydown = event => { if (event.key === 'F2') { event.preventDefault(); toggle(); render(); } };
-      button.onclick = () => { if (!held) choose(tool); else render(); };
+      button.onclick = () => {
+        if (held) { render(); return; }
+        const event = new CustomEvent('drawing-tool-choice', { bubbles: true, cancelable: true, detail: tool });
+        if (button.dispatchEvent(event)) choose(tool);
+      };
       list.append(button);
     }
     if (!tools.length) list.textContent = query ? 'Инструменты не найдены' : 'Удерживайте инструмент, чтобы добавить его в избранное.';
