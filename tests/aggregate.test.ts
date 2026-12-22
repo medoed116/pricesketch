@@ -112,24 +112,23 @@ test('Полные шесть подтверждённых 10m свечей да
   expect(result.uncertainHours.size).toBe(0);
 });
 
-test('Нативные дневные MOEX сохраняют выходные сессии в торговой дате при W/M', () => {
-  // 2026-12-14 native D includes 12–13 December trades; calendar-day minutes do not.
+test('Подтверждённые нативные IMOEXF D сохраняют OHLCV при W/M без перегруппировки минут', () => {
+  // MOEX ISS RFUD native daily, independently reconciled with weekend + Monday minutes.
   const official = [
-    { time: at('00:00', '11'), open: 2242.5, high: 2242.5, low: 2200.5, close: 2220, volume: 1653044 },
+    { time: at('00:00', '07'), open: 2277.5, high: 2301.5, low: 2243, close: 2249.5, volume: 1613642 },
     { time: at('00:00', '14'), open: 2222, high: 2246, low: 2207.5, close: 2227, volume: 1348188 },
-    { time: at('00:00', '15'), open: 2225.5, high: 2227, low: 2205, close: 2220, volume: 937406 },
+    { time: at('00:00', '21'), open: 2176.5, high: 2186, low: 2128, close: 2128.5, volume: 1673902 },
   ];
-  // Week begins on Monday: native Monday and Tuesday form a single weekly bar.
-  const week = aggregateCandles(official, 'W');
-  expect(week).toHaveLength(2);
-  expect(week[1]).toMatchObject({
-    open: 2222, high: 2246, low: 2205, close: 2220, volume: 2285594,
-  });
+  // Each Monday starts its own weekly candle, retaining the native D OHLCV.
+  const weeks = aggregateCandles(official, 'W');
+  expect(weeks).toHaveLength(3);
+  for (let index = 0; index < official.length; index++) {
+    expect(weeks[index]).toEqual(official[index]);
+  }
   const month = aggregateCandles(official, 'M');
-  expect(month).toHaveLength(1);
-  expect(month[0]).toMatchObject({
-    open: 2242.5, high: 2246, low: 2200.5, close: 2220, volume: 3938638,
-  });
-  expect(official[1].low).toBe(2207.5);
-  expect(official[1].volume).toBe(1348188);
+  expect(month).toEqual([{
+    time: at('00:00', '01'), open: 2277.5, high: 2301.5,
+    low: 2128, close: 2128.5, volume: 4636732,
+  }]);
+  // Only sampled days are provided; this is NOT a complete December monthly bar.
 });
