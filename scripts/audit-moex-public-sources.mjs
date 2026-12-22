@@ -3,7 +3,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 
 const root='artifacts/moex-public-evidence';
-const targets=[
+const scheduleOnly=process.argv.includes('--schedule-only');
+const allTargets=[
  ['annual-calendar','https://www.moex.com/ru/tradingcalendar?year=2026'],
  ['weekend-original','https://www.moex.com/n95564'],
  ['weekend-amendment','https://www.moex.com/n103931?nt=111'],
@@ -14,6 +15,7 @@ const targets=[
   'archive-'+d,'https://www.moex.com/ru/archive/fortsmarketresults.aspx?day1='+d+'&def=2&ns=F',d
  ])
 ];
+const targets=scheduleOnly?allTargets.filter(([id])=>['annual-calendar','sessions','derivatives'].includes(id)):allTargets;
 const plain=s=>s.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,' ').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/\s+/g,' ').trim();
 const excerpt=(s,rx)=>[...s.matchAll(rx)].slice(0,8).map(m=>s.slice(Math.max(0,m.index-35),m.index+m[0].length+90));
 await mkdir(root,{recursive:true});
@@ -52,4 +54,15 @@ for(const [id,url,date] of targets){
 }
 const usable=reports.some(r=>r.status==='candidate-schedule-evidence')&&reports.some(r=>r.status==='candidate-contract-evidence');
 console.log('Schedule and contract candidates both observed: '+usable);
-if(!usable)process.exitCode=1;
+if(scheduleOnly){
+ const {verifyPublicFuturesCalendar}=await import('./moex-public-calendar.mjs');
+ const {readFile}=await import('node:fs/promises');
+ const data=await Promise.all(['annual-calendar','sessions','derivatives'].map(async id=>{
+  const report=reports.find(r=>r.id===id);
+  if(!report?.sha256||report.error||report.subscriptionNotice)throw Error('Unusable fresh public response: '+id);
+  return readFile(root+'/'+id+'.html','utf8');
+ }));
+ const verified=verifyPublicFuturesCalendar(...data,2026,4);
+ await writeFile(root+'/verified-calendar.json',JSON.stringify(verified,null,2)+'\n');
+ console.log('Market schedule verified: '+verified.annualDays+' annual dates, '+verified.quarterDays+' quarter dates, '+verified.assignments.length+' mappings; contract and publisher independence not verified');
+}else if(!usable)process.exitCode=1;
