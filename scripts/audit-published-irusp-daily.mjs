@@ -22,7 +22,14 @@ for (let page = 1; page < first.pages; page++) {
   pages.push(next);
 }
 const candles = pages.flatMap(page => page.candles);
-const day = candles.find(candle => new Date(candle.time * 1000).toISOString().slice(0, 10) === target);
+const moscowDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit' });
+const tradingDate = candle => {
+  const parts = Object.fromEntries(moscowDate.formatToParts(new Date(candle.time * 1000)).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+};
+const matching = candles.filter(candle => tradingDate(candle) === target);
+if (matching.length !== 1) throw Error(`Expected one daily candle for ${target}, found ${matching.length}`);
+const day = matching[0];
 if (!day) throw Error('Historical date absent from published daily snapshot');
 const query = new URL(iss);
 for (const [key, value] of Object.entries({ from: target, till: target, interval: '24', 'iss.meta': 'off' }))
