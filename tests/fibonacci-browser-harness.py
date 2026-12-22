@@ -383,7 +383,7 @@ def chart_smoke(browser):
             ("elliott-correction",[(.16,.35),(.30,.67),(.44,.43),(.60,.72)]),
         ):
             page.locator("#workspace-aux-drawing").click()
-            expect(page.locator('#workspace-drawing-options button[data-tool]')).to_have_count(43)
+            expect(page.locator('#workspace-drawing-options button[data-tool]')).to_have_count(46)
             page.locator(f'#workspace-drawing-options button[data-tool="{tool}"]').click()
             for px,py in positions:
                 bounds=canvas.bounding_box()
