@@ -1,0 +1,41 @@
+name: MOEX incremental minute audit
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/audit-incremental-minute.yml'
+      - 'scripts/market-incremental.ts'
+      - 'scripts/audit-incremental-minute.ts'
+      - 'tests/market-incremental.test.ts'
+permissions:
+  contents: read
+concurrency:
+  group: incremental-minute-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_EXTRA_CA_CERTS: scripts/certificates/russian-trusted-root.crt
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun test tests/market-incremental.test.ts
+      - run: bun scripts/audit-incremental-minute.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: incremental-minute-audit
+          path: reports/incremental-minute-audit.json
+          if-no-files-found: warn
