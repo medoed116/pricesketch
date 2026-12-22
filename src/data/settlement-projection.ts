@@ -1,6 +1,7 @@
 import type { MoexCandle } from './moex';
 import { getMoscowDate, moscowTimeToUnixSeconds } from './moscow-time';
-import { aggregateCandles } from './aggregate';
+import { aggregateCandles, candleStart } from './aggregate';
+import { verifyDailyCoverage } from './settlement-coverage';
 
 /** Separate display projection; never feed into order/position pricing or overwrite raw market history. */
 export interface SettlementArchive {
@@ -10,6 +11,13 @@ export interface SettlementArchive {
   prices: ReadonlyMap<string, number>;
 }
 type ProjectionFrame = 'D' | 'W' | 'M';
+/** Independently verified, full-period trading-date coverage. Not derived from raw candles. */
+export interface SettlementCoverageEvidence {
+  readonly source: string;
+  readonly periodStart: string;
+  readonly periodEnd: string;
+  readonly expectedTradingDates: readonly string[];
+}
 type Projection =
   | { status: 'ready'; candles: MoexCandle[]; provisionalRaw: boolean }
   | { status: 'unavailable'; reason: string };
@@ -63,6 +71,7 @@ function validCandle(c: MoexCandle): boolean {
  * or silently mixing close definitions. The current candle is explicitly provisional/raw. */
 export function projectSettlementHistory(
   rawDaily: readonly MoexCandle[], archive: SettlementArchive, contract: string, frame: ProjectionFrame, now: number,
+  coverage?: SettlementCoverageEvidence,
 ): Projection {
   const unavailable = (reason: string): Projection => ({status:'unavailable',reason});
   try {
@@ -89,6 +98,19 @@ export function projectSettlementHistory(
       confirmed++;
     }
     if (!confirmed) return unavailable('Нет подтверждённых закрытых дат');
+    if (frame !== 'D') {
+      if (!coverage?.source?.trim()) return unavailable('Нет независимого календаря торговых сессий');
+      const first = daily[0], last = daily[daily.length-1];
+      const start = dateAt(candleStart(first.time,frame)*1000);
+      const lastStart = dateAt(candleStart(last.time,frame)*1000);
+      const endExclusive = frame === 'W'
+        ? new Date(Date.parse(lastStart+'T00:00:00Z') + 7*86400000).toISOString().slice(0,10)
+        : lastStart.slice(0,7) === '9999-12' ? '' : new Date(Date.UTC(Number(lastStart.slice(0,4)),Number(lastStart.slice(5,7)),1)).toISOString().slice(0,10);
+      const end = new Date(Date.parse(endExclusive+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+      if (coverage.periodStart !== start || coverage.periodEnd !== end) return unavailable('Календарь не покрывает полные границы W/M');
+      const result = verifyDailyCoverage(daily.map(c=>dateAt(c.time*1000)),coverage.expectedTradingDates,start,end);
+      if (!result.complete) return unavailable('Неполная история торговых сессий: '+result.reason);
+    }
     return {status:'ready', candles: frame === 'D' ? daily : aggregateCandles(daily, frame), provisionalRaw};
   } catch {
     return unavailable('Некорректные данные архива');
