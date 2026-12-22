@@ -49,6 +49,23 @@ for(const symbol of ['MMZ6','MMH7','MMM7','IMOEXF']){
  }catch(e){item.error=String(e);}
  report.instruments.push(item);
 }
+// Independently request native ISS daily candles for the same continuous security.
+// These are source observations, not a claim about TradingView's daily bar rules.
+report.nativeDaily={symbol:'IMOEXF',url:null,rows:[],error:null};
+try{
+ const url=new URL('https://iss.moex.com/iss/engines/futures/markets/forts/boards/RFUD/securities/IMOEXF/candles.json');
+ for(const [k,v] of Object.entries({from:'2026-12-09',till:'2026-12-16',interval:'24','iss.meta':'off'}))url.searchParams.set(k,v);
+ report.nativeDaily.url=url.href;
+ const response=await fetch(url,{signal:AbortSignal.timeout(20000)});
+ if(!response.ok)throw Error('HTTP '+response.status);
+ const raw=await response.text();
+ if(raw.trimStart().startsWith('<'))throw Error('HTML instead of JSON');
+ const table=JSON.parse(raw)?.candles;
+ if(!Array.isArray(table?.columns)||!Array.isArray(table?.data))throw Error('Invalid daily table');
+ const ix=Object.fromEntries(table.columns.map((k,i)=>[k,i]));
+ if(['begin','open','high','low','close','volume'].some(k=>ix[k]===undefined))throw Error('Missing daily OHLCV');
+ report.nativeDaily.rows=table.data.map(row=>Object.fromEntries(['begin','open','high','low','close','volume'].map(k=>[k,row[ix[k]]])));
+}catch(e){report.nativeDaily.error=String(e);}
 await writeFile(root+'/report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify(report,null,2));
 if(report.instruments.every(x=>!x.count))process.exitCode=1;
