@@ -122,5 +122,22 @@ if(report.nativeDaily.rows.length){
   };
  }
 }
+// Historical-only regression: test all five fields over the observed weekend and Monday.
+report.historicalReconciliation={status:'unverified',reason:'Missing minute or daily source data'};
+const officialDec14=report.nativeDaily.rows.find(x=>x.begin==='2026-12-14 00:00:00');
+if(officialDec14 && report.weekendAssignmentHypothesis){
+ const raw=JSON.parse(await (await import('node:fs/promises')).readFile(root+'/IMOEXF.json','utf8'));
+ const combined=raw.filter(x=>x.begin>='2026-12-12 '&&x.begin<'2026-12-15 ');
+ if(combined.length){
+  const derived={open:combined[0].open,high:Math.max(...combined.map(x=>x.high)),
+   low:Math.min(...combined.map(x=>x.low)),close:combined.at(-1).close,
+   volume:combined.reduce((sum,x)=>sum+x.volume,0)};
+  const mismatches=['open','high','low','close','volume'].filter(k=>derived[k]!==officialDec14[k]);
+  report.historicalReconciliation={status:mismatches.length?'mismatch':'confirmed',
+   date:'2026-12-14',observations:combined.length,official:officialDec14,derived,mismatches,
+   caution:'Historical evidence only; not a general trading-date rule'};
+ }
+}
+await writeFile(root+'/report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify(report,null,2));
 if(report.instruments.every(x=>!x.count)||report.officialDailyOpenCheck.status!=='confirmed'||report.historicalReconciliation.status!=='confirmed')process.exitCode=1;
