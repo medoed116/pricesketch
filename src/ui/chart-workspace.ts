@@ -1,10 +1,11 @@
-import { auxiliaryTools, auxiliaryToolGroups, auxiliaryPointCount, maxAuxiliaryStrokePoints, canSelectAuxiliaryDrawing } from '../drawings/auxiliary-commands';
+import { auxiliaryTools, auxiliaryPointCount, maxAuxiliaryStrokePoints, canSelectAuxiliaryDrawing } from '../drawings/auxiliary-commands';
 import type { AuxiliaryTool, AuxiliaryEditCommand } from '../drawings/auxiliary-commands';
 import { isAnnotation } from '../drawings/model';
 import { isPortfolioLine,isPromotableLine,isEditablePortfolioLine } from '../drawings/financial-selection';
 import type { Drawing, DrawingPoint } from '../drawings/model';
 import { steps } from '../drawings/placement';
 import { installAuxiliaryDrawingSettings } from './auxiliary-drawing-settings';
+import { drawingCatalogGroups } from '../drawings/catalog';
 import { captureTools, captureMatches } from '../drawings/candle-capture';
 import type { CandleCapture, CaptureTool } from '../drawings/candle-capture';
 import { selectCapture } from '../drawings/auxiliary-capture';
@@ -133,33 +134,26 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     const id = noteRequest.pane; noteRequest=undefined;
     mounted.get(id)?.cancelDrawing();
   });
-  for (const [group, tools] of Object.entries(auxiliaryToolGroups)) {
+  // Оба режима используют категории основного каталога, но команды всегда
+  // отправляются владельцу выбранной панели через существующий контроллер.
+  for (const [group, tools] of Object.entries(drawingCatalogGroups)) {
+    if (group === 'Избранное') continue;
     const heading = document.createElement('h3');
     heading.className = 'workspace-drawing-group'; heading.textContent = group;
     drawingOptions.append(heading);
     for (const tool of tools) {
       const button = document.createElement('button');
-      button.type = 'button'; button.className = 'drawing-dialog-button'; button.dataset.tool = tool; button.textContent = auxiliaryTools[tool];
+      button.type = 'button'; button.className = 'drawing-dialog-button';
+      button.dataset.tool = tool; button.textContent = auxiliaryTools[tool as AuxiliaryTool] ?? captureTools[tool as CaptureTool];
       button.onclick = () => {
         const id = workspace.active;
         drawingDialog.close();
-        if (id !== 'a') mounted.get(id)?.beginDrawing(tool);
+        if (id === 'a') return;
+        if (Object.hasOwn(auxiliaryTools, tool)) mounted.get(id)?.beginDrawing(tool as AuxiliaryTool);
+        else if (Object.hasOwn(captureTools, tool)) mounted.get(id)?.beginCapture(tool as CaptureTool);
       };
       drawingOptions.append(button);
     }
-  }
-  const captureHeading=document.createElement('h3');
-  captureHeading.className='workspace-drawing-group';captureHeading.textContent='Захват свечей';
-  drawingOptions.append(captureHeading);
-  for (const [kind,title] of Object.entries(captureTools)) {
-    const button=document.createElement('button');
-    button.type='button';button.className='drawing-dialog-button';button.dataset.capture=kind;button.textContent=title;
-    button.onclick=()=>{
-      const id=workspace.active;
-      drawingDialog.close();
-      if(id!=='a')mounted.get(id)?.beginCapture(kind as CaptureTool);
-    };
-    drawingOptions.append(button);
   }
   for (const [action, title] of [['edit','Редактировать'],['undo','Отменить'],['redo','Повторить']] as const) {
     const button = document.createElement('button');
