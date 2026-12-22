@@ -1,55 +1,99 @@
-// Read-only audit of the deployed PriceSketch daily snapshot against native MOEX ISS.
-// No production writes. Fails closed on missing, stale or contradictory evidence.
+// Read-only end-to-end audit: deployed IRUS.P daily vs native MOEX,
+// plus independently derived weekly/monthly OHLCV vs deployed W/M.
 const root = 'https://medoed116.github.io/pricesketch/data/market';
 const iss = 'https://iss.moex.com/iss/engines/futures/markets/forts/boards/RFUD/securities/IMOEXF/candles.json';
-const targets = ['2026-12-07', '2026-12-14', '2026-12-21'];
+const dates = ['2026-12-07', '2026-12-14', '2026-12-21'];
 const fields = ['open', 'high', 'low', 'close', 'volume'];
+const stamp = Date.now();
 const getJson = async url => {
   const response = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'cache-control': 'no-cache' } });
   if (!response.ok) throw Error(`HTTP ${response.status}: ${url}`);
   return response.json();
 };
-const manifest = await getJson(`${root}/manifest.json?audit=${Date.now()}`);
+const manifest = await getJson(`${root}/manifest.json?audit=${stamp}`);
 if (!Number.isSafeInteger(manifest.dataVersion)) throw Error('Invalid published manifest');
-const first = await getJson(`${root}/IRUS.P/D/0.json?audit=${Date.now()}`);
-if (first.dataVersion !== manifest.dataVersion || !Number.isInteger(first.pages) || first.pages < 1)
-  throw Error('Published page version or pagination mismatch');
-const pages = [first];
-for (let page = 1; page < first.pages; page++) {
-  const next = await getJson(`${root}/IRUS.P/D/${page}.json?audit=${Date.now()}`);
-  if (next.dataVersion !== first.dataVersion || next.updatedAt !== first.updatedAt || next.pages !== first.pages)
-    throw Error('Inconsistent published snapshot across pages');
-  pages.push(next);
-}
-const candles = pages.flatMap(page => page.candles);
-const moscowDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit' });
-const tradingDate = candle => {
-  const parts = Object.fromEntries(moscowDate.formatToParts(new Date(candle.time * 1000)).map(({ type, value }) => [type, value]));
+const loadFrame = async frame => {
+  const url = page => `${root}/IRUS.P/${frame}/${page}.json?audit=${stamp}`;
+  const first = await getJson(url(0));
+  if (first.dataVersion !== manifest.dataVersion || !Number.isInteger(first.pages) || first.pages < 1)
+    throw Error(`${frame}: published version or pagination mismatch`);
+  const pages = [first];
+  for (let i = 1; i < first.pages; i++) {
+    const next = await getJson(url(i));
+    if (next.dataVersion !== first.dataVersion || next.updatedAt !== first.updatedAt || next.pages !== first.pages)
+      throw Error(`${frame}: inconsistent snapshot across pages`);
+    pages.push(next);
+  }
+  const candles = pages.flatMap(page => page.candles);
+  if (!candles.length || candles.some((c, i) => !Number.isFinite(c.time) ||
+    fields.some(k => !Number.isFinite(c[k])) || (i > 0 && c.time <= candles[i - 1].time)))
+    throw Error(`${frame}: invalid or unordered candles`);
+  return { updatedAt: first.updatedAt, candles, pages: first.pages };
+};
+const dateFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit'
+});
+const dateOf = candle => {
+  const parts = Object.fromEntries(dateFormat.formatToParts(new Date(candle.time * 1000))
+    .map(({ type, value }) => [type, value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
+const keyOf = (date, frame) => {
+  if (frame === 'M') return date.slice(0, 7);
+  const d = new Date(date + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+};
+const rollup = rows => ({
+  open: rows[0].open, high: Math.max(...rows.map(c => c.high)),
+  low: Math.min(...rows.map(c => c.low)), close: rows.at(-1).close,
+  volume: rows.reduce((sum, c) => sum + c.volume, 0)
+});
+const compare = (actual, expected) => fields.filter(k => actual[k] !== expected[k]);
+const [daily, weekly, monthly] = await Promise.all(['D', 'W', 'M'].map(loadFrame));
 const query = new URL(iss);
-for (const [key, value] of Object.entries({ from: targets[0], till: targets.at(-1), interval: '24', 'iss.meta': 'off' }))
+for (const [key, value] of Object.entries({ from: dates[0], till: dates.at(-1), interval: '24', 'iss.meta': 'off' }))
   query.searchParams.set(key, value);
 const table = (await getJson(query.href)).candles;
-if (!table?.columns || !Array.isArray(table.data)) throw Error('Invalid native ISS response');
-const indices = Object.fromEntries(fields.map(field => [field, table.columns.indexOf(field)]));
-if (Object.values(indices).some(index => index < 0)) throw Error('ISS OHLCV columns missing');
-const begin = table.columns.indexOf('begin');
-const comparisons = targets.map(target => {
-  const matching = candles.filter(candle => tradingDate(candle) === target);
-  if (matching.length !== 1) throw Error(`Expected one daily candle for ${target}, found ${matching.length}`);
-  const day = matching[0];
-  const matchingNative = table.data.filter(row => row[begin]?.startsWith(target + ' '));
-  if (matchingNative.length !== 1) throw Error(`Expected one native candle for ${target}, found ${matchingNative.length}`);
-  const native = matchingNative[0];
-  const differences = fields.filter(field => day[field] !== native[indices[field]]);
-  return { date: target,
-    published: Object.fromEntries(fields.map(field => [field, day[field]])),
-    official: Object.fromEntries(fields.map(field => [field, native[indices[field]]])),
-    differences };
-});
-const report = { ticker: 'IRUS.P', source: 'MOEX IMOEXF RFUD native 1D',
-  dataVersion: first.dataVersion, updatedAt: first.updatedAt, pages: first.pages,
-  comparisons, status: comparisons.some(item => item.differences.length) ? 'mismatch' : 'confirmed' };
+if (!Array.isArray(table?.columns) || !Array.isArray(table.data)) throw Error('Invalid native ISS table');
+const index = Object.fromEntries(['begin', ...fields].map(k => [k, table.columns.indexOf(k)]));
+if (Object.values(index).some(i => i < 0)) throw Error('Missing ISS columns');
+const native = new Map(table.data.map(row => [String(row[index.begin]).slice(0, 10),
+  Object.fromEntries(fields.map(k => [k, row[index[k]]]))]));
+const results = [];
+let failures = 0;
+for (const date of dates) {
+  const matching = daily.candles.filter(c => dateOf(c) === date);
+  if (matching.length !== 1 || !native.has(date)) throw Error(`Missing/duplicate daily evidence: ${date}`);
+  const differences = compare(matching[0], native.get(date));
+  results.push({ frame: 'D', date, published: Object.fromEntries(fields.map(k => [k, matching[0][k]])),
+    official: native.get(date), differences });
+  if (differences.length) failures++;
+}
+// Validate W/M against *all* published daily observations in complete periods,
+// not just the three selected daily audit dates.
+for (const [frame, published] of [['W', weekly], ['M', monthly]]) {
+  const buckets = new Map();
+  for (const candle of daily.candles) {
+    const key = keyOf(dateOf(candle), frame);
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(candle);
+  }
+  const parent = new Map(published.candles.map(c => [keyOf(dateOf(c), frame), c]));
+  for (const date of dates) {
+    const key = keyOf(date, frame);
+    const rows = buckets.get(key);
+    const observed = parent.get(key);
+    if (!rows?.length || !observed) throw Error(`Missing ${frame} bucket ${key}`);
+    const expected = rollup(rows);
+    const differences = compare(observed, expected);
+    results.push({ frame, date: key, sourceDailyBars: rows.length, differences });
+    if (differences.length) failures++;
+  }
+}
+const report = { ticker: 'IRUS.P', nativeSource: 'MOEX IMOEXF RFUD 1D', dates,
+  manifestVersion: manifest.dataVersion, publishedUpdatedAt: daily.updatedAt,
+  pageCounts: { D: daily.pages, W: weekly.pages, M: monthly.pages },
+  comparisons: results, failures, status: failures ? 'mismatch' : 'confirmed' };
 console.log(JSON.stringify(report, null, 2));
-if (report.status !== 'confirmed') process.exitCode = 1;
+if (failures) process.exitCode = 1;
