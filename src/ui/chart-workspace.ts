@@ -102,6 +102,22 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   $('drawing-toggle').before(auxDrawing);
   const drawingDialog = $<HTMLDialogElement>('workspace-drawing-dialog');
   const drawingOptions = $('workspace-drawing-options');
+  const drawingSearch = $<HTMLInputElement>('workspace-drawing-search');
+  drawingSearch.addEventListener('input', () => {
+    const query = drawingSearch.value.trim().toLocaleLowerCase('ru');
+    for (const button of drawingOptions.querySelectorAll<HTMLButtonElement>('button')) {
+      button.hidden = !!query && !(button.textContent ?? '').toLocaleLowerCase('ru').includes(query);
+    }
+    for (const heading of drawingOptions.querySelectorAll<HTMLElement>('.workspace-drawing-group')) {
+      let sibling = heading.nextElementSibling;
+      let visible = false;
+      while (sibling && !sibling.classList.contains('workspace-drawing-group')) {
+        if (sibling instanceof HTMLButtonElement && !sibling.hidden) visible = true;
+        sibling = sibling.nextElementSibling;
+      }
+      heading.hidden = !visible;
+    }
+  });
   const drawingSettings=installAuxiliaryDrawingSettings();
   const noteDialog = $<HTMLDialogElement>('workspace-note-dialog');
   const noteForm = $<HTMLFormElement>('workspace-note-form');
@@ -175,7 +191,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     if (active === 'a') return;
     const pane = mounted.get(active);
     if (!pane || pane.cancelDrawing()) return;
-    if (pane.canDraw()) drawingDialog.showModal();
+    if (pane.canDraw()) { drawingSearch.value = ''; drawingSearch.dispatchEvent(new Event('input')); drawingDialog.showModal(); }
   };
   const notice = document.createElement('p');
   notice.id = 'workspace-active-notice'; notice.hidden = true;
