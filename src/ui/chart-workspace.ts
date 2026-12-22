@@ -5,7 +5,7 @@ import { isPortfolioLine,isPromotableLine,isEditablePortfolioLine } from '../dra
 import type { Drawing, DrawingPoint } from '../drawings/model';
 import { steps } from '../drawings/placement';
 import { installAuxiliaryDrawingSettings } from './auxiliary-drawing-settings';
-import { drawingCatalogGroups } from '../drawings/catalog';
+import { drawingCatalogGroups, drawingFavoritesChanged, readDrawingFavorites, saveDrawingFavorites } from '../drawings/catalog';
 import { captureTools, captureMatches } from '../drawings/candle-capture';
 import type { CandleCapture, CaptureTool } from '../drawings/candle-capture';
 import { selectCapture } from '../drawings/auxiliary-capture';
@@ -150,6 +150,35 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     const id = noteRequest.pane; noteRequest=undefined;
     mounted.get(id)?.cancelDrawing();
   });
+  const favoritesHeading = document.createElement('h3');
+  favoritesHeading.className = 'workspace-drawing-group';
+  favoritesHeading.textContent = 'Избранное';
+  drawingOptions.append(favoritesHeading);
+  const favoritesArea = document.createElement('div');
+  favoritesArea.className = 'workspace-favorites';
+  drawingOptions.append(favoritesArea);
+  const selectAuxiliaryTool = (tool: string) => {
+    const id = workspace.active;
+    drawingDialog.close();
+    if (id === 'a') return;
+    if (Object.hasOwn(auxiliaryTools, tool)) mounted.get(id)?.beginDrawing(tool as AuxiliaryTool);
+    else if (Object.hasOwn(captureTools, tool)) mounted.get(id)?.beginCapture(tool as CaptureTool);
+  };
+  function renderAuxiliaryFavorites() {
+    favoritesArea.replaceChildren();
+    for (const tool of readDrawingFavorites()) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'drawing-dialog-button';
+      button.dataset.favorite = tool;
+      button.textContent = auxiliaryTools[tool as AuxiliaryTool] ?? captureTools[tool as CaptureTool];
+      button.onclick = () => selectAuxiliaryTool(tool);
+      favoritesArea.append(button);
+    }
+    favoritesHeading.hidden = favoritesArea.childElementCount === 0;
+    favoritesArea.hidden = favoritesHeading.hidden;
+  }
+  window.addEventListener(drawingFavoritesChanged, renderAuxiliaryFavorites);
+  renderAuxiliaryFavorites();
   // Оба режима используют категории основного каталога, но команды всегда
   // отправляются владельцу выбранной панели через существующий контроллер.
   for (const [group, tools] of Object.entries(drawingCatalogGroups)) {
@@ -163,13 +192,8 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       if (Object.hasOwn(auxiliaryTools, tool)) button.dataset.tool = tool;
       else button.dataset.capture = tool;
       button.textContent = auxiliaryTools[tool as AuxiliaryTool] ?? captureTools[tool as CaptureTool];
-      button.onclick = () => {
-        const id = workspace.active;
-        drawingDialog.close();
-        if (id === 'a') return;
-        if (Object.hasOwn(auxiliaryTools, tool)) mounted.get(id)?.beginDrawing(tool as AuxiliaryTool);
-        else if (Object.hasOwn(captureTools, tool)) mounted.get(id)?.beginCapture(tool as CaptureTool);
-      };
+      button.onclick = () => selectAuxiliaryTool(tool);
+      button.oncontextmenu = event => { event.preventDefault(); const favorites = readDrawingFavorites(); if (favorites.has(tool)) favorites.delete(tool); else favorites.add(tool); saveDrawingFavorites(favorites); };
       drawingOptions.append(button);
     }
   }
@@ -191,7 +215,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     if (active === 'a') return;
     const pane = mounted.get(active);
     if (!pane || pane.cancelDrawing()) return;
-    if (pane.canDraw()) { drawingSearch.value = ''; drawingSearch.dispatchEvent(new Event('input')); drawingDialog.showModal(); }
+    if (pane.canDraw()) { renderAuxiliaryFavorites(); drawingSearch.value = ''; drawingSearch.dispatchEvent(new Event('input')); drawingDialog.showModal(); }
   };
   const notice = document.createElement('p');
   notice.id = 'workspace-active-notice'; notice.hidden = true;
