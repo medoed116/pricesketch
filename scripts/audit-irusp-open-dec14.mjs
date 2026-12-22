@@ -100,7 +100,7 @@ if(minuteRows?.count && !minuteRows.error){
 // Test whether weekend sessions account for the daily volume and low.
 // This is a hypothesis check, not a hardcoded trading-calendar assignment.
 report.weekendAssignmentHypothesis=null;
-if(report.nativeDaily.rows.length){
+if(report.nativeDaily.rows.length && minuteRows?.count && !minuteRows.error){
  const raw=JSON.parse(await (await import('node:fs/promises')).readFile(root+'/IMOEXF.json','utf8'));
  const weekend=raw.filter(x=>x.begin.startsWith('2026-12-12 ')||x.begin.startsWith('2026-12-13 '));
  const monday=raw.filter(x=>x.begin.startsWith('2026-12-14 '));
@@ -125,7 +125,7 @@ if(report.nativeDaily.rows.length){
 // Historical-only regression: test all five fields over the observed weekend and Monday.
 report.historicalReconciliation={status:'unverified',reason:'Missing minute or daily source data'};
 const officialDec14=report.nativeDaily.rows.find(x=>x.begin==='2026-12-14 00:00:00');
-if(officialDec14 && report.weekendAssignmentHypothesis){
+if(officialDec14 && report.weekendAssignmentHypothesis && minuteRows?.count && !minuteRows.error){
  const raw=JSON.parse(await (await import('node:fs/promises')).readFile(root+'/IMOEXF.json','utf8'));
  const combined=raw.filter(x=>x.begin>='2026-12-12 '&&x.begin<'2026-12-15 ');
  if(combined.length){
