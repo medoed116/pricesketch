@@ -19,7 +19,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Read official MOEX candles and published PriceSketch tail
+      - name: Test audit of trading dates and snapshot consistency
+        run: node --test scripts/audit-dec2026-daily.test.mjs
+      - name: Read official MOEX candles and full published PriceSketch history
         run: node scripts/audit-dec2026-daily.mjs
       - name: Preserve evidence even on MOEX failure
         if: always()
