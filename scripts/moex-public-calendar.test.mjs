@@ -46,3 +46,29 @@ for (const [name,mutate] of [
   } ],
 ]) test('rejects '+name,()=>{const f=fixture();mutate(f);assert.throws(()=>run(f));});
 test('rejects HTML without embedded calendar',()=>assert.throws(()=>verify('<html>Subscription</html>','','',2026,4)));
+
+test('2027 New Year schedule maps extra sessions without duplicate daily trade dates',()=>{
+ const annual={},quarter={'1':{},'2':{},'3':{}};
+ for(let t=Date.UTC(2027,0,1);t<Date.UTC(2028,0,1);t+=86400000){
+  const date=new Date(t).toISOString().slice(0,10);
+  annual[date]={tradedate:date,is_traded:1,reason:'N'};
+  const month=String(new Date(t).getUTCMonth()+1);
+  if(quarter[month])quarter[month][date]={futuresMarketInfo:{additionalWeekendDates:[]}};
+ }
+ for(const date of ['2027-01-01','2027-01-02','2027-01-03'])annual[date]={tradedate:date,is_traded:0,reason:'N'};
+ for(const [date,target] of [['2027-01-07','2027-01-08'],['2027-01-09','2027-01-11'],['2027-01-10','2027-01-11']]){
+  annual[date].reason='W';
+  quarter['1'][date].futuresMarketInfo.offDayTradeSession=target;
+  quarter['1'][target].futuresMarketInfo.additionalWeekendDates.push(date);
+ }
+ const result=verify(html({offDays:{futures:{2027:annual}}}),html({quarterlyData:quarter}),
+  html({quarterlyData:structuredClone(quarter)}),2027,1);
+ assert.deepEqual(result.assignments,[
+  {sessionDate:'2027-01-07',tradeDate:'2027-01-08'},
+  {sessionDate:'2027-01-09',tradeDate:'2027-01-11'},
+  {sessionDate:'2027-01-10',tradeDate:'2027-01-11'}
+ ]);
+ assert.equal(result.days.filter(x=>x.tradeDate==='2027-01-11').length,3);
+ assert.equal(new Set(result.days.filter(x=>x.tradeDate).map(x=>x.tradeDate)).size,
+  result.days.filter(x=>x.tradeDate).length-3);
+});
