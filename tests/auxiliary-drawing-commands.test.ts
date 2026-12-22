@@ -118,3 +118,32 @@ test('auxiliary style is atomic and preserves coordinates, identity and speciali
   const finance=createDrawing('info-line',points);
   expect(applyAuxiliaryEdit({...before,lines:[finance]},{kind:'style',expected:finance,style,label:''})).toBeUndefined();
 });
+
+test('advanced auxiliary settings preserve identity and reject invalid tool-specific edits',()=>{
+  const fib=createDrawing('fib-retracement',points);
+  const base={...emptyDocument,lines:[fib]};
+  const levels=applyAuxiliaryEdit(base,{kind:'levels',expected:fib,levels:[1,.5,0,.5]})!;
+  expect(levels.lines[0]).toMatchObject({id:fib.id,points:fib.points,levels:[0,.5,1]});
+  expect(applyAuxiliaryEdit(base,{kind:'levels',expected:fib,levels:[NaN]})).toBeUndefined();
+  const appearance=applyAuxiliaryEdit(levels,{kind:'appearance',expected:levels.lines[0],appearance:{frames:['5m'],fontSize:14}})!;
+  expect(appearance.lines[0]).toMatchObject({levels:[0,.5,1],appearance:{frames:['5m'],fontSize:14}});
+  expect(applyAuxiliaryEdit(levels,{kind:'appearance',expected:levels.lines[0],appearance:{frames:[]}})).toBeUndefined();
+  expect(applyAuxiliaryEdit(base,{kind:'wave',expected:fib,degree:2,connectingLines:false})).toBeUndefined();
+  const wave=createDrawing('elliott-correction',[...points,{time:300,price:15},{time:400,price:21}]);
+  const waved=applyAuxiliaryEdit({...emptyDocument,lines:[wave]},{kind:'wave',expected:wave,degree:6,connectingLines:false})!;
+  expect(waved.lines[0]).toMatchObject({id:wave.id,degree:6,connectingLines:false});
+  expect(applyAuxiliaryEdit({...emptyDocument,lines:[wave]},{kind:'wave',expected:wave,degree:99,connectingLines:true})).toBeUndefined();
+});
+test('locking and unlocking are reversible but locked objects cannot be changed or deleted',()=>{
+  const line=createDrawing('trend-line',points);
+  const base={...emptyDocument,lines:[line]};
+  const locked=applyAuxiliaryEdit(base,{kind:'lock',expected:line,locked:true})!;
+  const l=locked.lines[0];
+  expect(l.locked).toBe(true);
+  expect(applyAuxiliaryEdit(locked,{kind:'move',expected:l,points:[points[0],{time:300,price:50}]})).toBeUndefined();
+  expect(applyAuxiliaryEdit(locked,{kind:'delete',expected:l})).toBeUndefined();
+  expect(applyAuxiliaryEdit(locked,{kind:'undo'})?.lines).toEqual(base.lines);
+  expect(applyAuxiliaryEdit(locked,{kind:'lock',expected:l,locked:false})?.lines).toEqual(base.lines);
+  expect(applyAuxiliaryEdit({...locked,undo:[[]]},{kind:'undo'})).toBeUndefined();
+  expect(applyAuxiliaryEdit({...locked,undo:[[ {...l,points:[points[0],{time:300,price:50}]} ]]},{kind:'undo'})).toBeUndefined();
+});

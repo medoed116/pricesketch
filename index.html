@@ -147,6 +147,36 @@
         <label>Подпись<input id="workspace-style-label" type="text" maxlength="160"></label>
         <button id="workspace-style-coordinates" class="drawing-dialog-button" type="button">Координаты</button>
         <button class="sheet-primary" type="submit">Применить стиль</button>
+        <button class="drawing-dialog-button" type="button" id="workspace-lock">Заблокировать</button>
+        <section id="workspace-advanced-settings">
+          <details id="workspace-appearance-settings"><summary>Текст и отображение</summary>
+            <label>Размер подписи<select id="workspace-appearance-font"><option>10</option><option>12</option><option>14</option><option>16</option><option>20</option><option>24</option></select></label>
+            <label>Положение<select id="workspace-appearance-align"><option value="start">Начало</option><option value="center">Середина</option><option value="end">Конец</option></select></label>
+            <label><input type="checkbox" id="workspace-appearance-prices">Цены опорных точек</label>
+            <fieldset id="workspace-appearance-frames"><legend>Видимость на интервалах</legend></fieldset>
+            <button type="button" class="drawing-dialog-button" id="workspace-appearance-save">Применить отображение</button>
+          </details>
+          <details id="workspace-extensions-settings" hidden><summary>Продление линии</summary>
+            <label><input type="checkbox" id="workspace-extend-start">За начало</label>
+            <label><input type="checkbox" id="workspace-extend-end">За конец</label>
+            <button type="button" class="drawing-dialog-button" id="workspace-extensions-save">Применить</button>
+          </details>
+          <details id="workspace-wave-settings" hidden><summary>Волны Эллиотта</summary>
+            <label>Степень<select id="workspace-wave-degree"><option value="">Исходная разметка</option></select></label>
+            <label><input type="checkbox" id="workspace-wave-lines">Соединительные линии</label>
+            <button type="button" class="drawing-dialog-button" id="workspace-wave-save">Применить</button>
+          </details>
+          <details id="workspace-fib-settings" hidden><summary>Фибоначчи</summary>
+            <label>Уровни, по одному в строке<textarea id="workspace-fib-levels" rows="6" spellcheck="false"></textarea></label>
+            <button type="button" class="drawing-dialog-button" id="workspace-fib-levels-save">Сохранить уровни</button>
+            <button type="button" class="drawing-dialog-button" id="workspace-fib-levels-default">Вернуть стандартные</button>
+            <details id="workspace-fib-advanced"><summary>Стиль уровней и построение</summary>
+              <div id="workspace-fib-options"></div><div id="workspace-fib-level-styles"></div>
+              <button type="button" class="drawing-dialog-button" id="workspace-fib-options-save">Применить оформление</button>
+            </details>
+          </details>
+          <p id="workspace-advanced-status" role="status"></p>
+        </section>
       </form>
     </dialog>
     <dialog class="drawing-style" id="workspace-coordinates-dialog" aria-labelledby="workspace-coordinates-title">

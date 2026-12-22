@@ -490,6 +490,31 @@ def chart_smoke(browser):
             assert read_aux()==([expected] if expected else [])
         assert page.evaluate(READ)==snapshot
         print("PASS auxiliary style, exact coordinate edit and shared undo",flush=True)
+        choose_aux("horizontal-line")
+        tap_aux(.35,.45)
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Рисунок сохранён")
+        open_aux_style()
+        page.locator("#workspace-lock").click()
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+        assert read_aux()[0]["locked"] is True
+        open_aux_style()
+        expect(page.locator("#workspace-style-color")).to_be_disabled()
+        page.locator("#workspace-lock").click()
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+        assert read_aux()[0]["locked"] is False
+        open_aux_style()
+        page.locator("#workspace-appearance-settings summary").click()
+        page.locator("#workspace-appearance-font").select_option("14")
+        page.locator("#workspace-appearance-save").click()
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+        assert read_aux()[0]["appearance"]["fontSize"] == 14
+        for _ in range(4):
+            page.locator("#workspace-aux-drawing").click()
+            page.locator('#workspace-drawing-options button[data-action="undo"]').click()
+            expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+        assert read_aux() == []
+        assert page.evaluate(READ)==snapshot
+        print("PASS auxiliary lock/unlock, appearance and undo",flush=True)
         before_capture=page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))
         def choose_capture(kind):
             page.locator("#workspace-aux-drawing").click()

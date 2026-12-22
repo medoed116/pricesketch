@@ -9,7 +9,7 @@ import type { Drawing, DrawingPoint } from './model';
 import type { Pixel } from './geometry';
 import { pickShape, translateDrawing } from './shapes';
 import type { DrawingTarget } from './shapes';
-import { canEditAuxiliaryDrawing } from './auxiliary-commands';
+import { canSelectAuxiliaryDrawing, canEditAuxiliaryDrawing } from './auxiliary-commands';
 import type { AuxiliaryTool } from './auxiliary-commands';
 import { validAnchors } from './placement';
 import type { CandleCapture } from './candle-capture';
@@ -105,11 +105,12 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
     pick(pixel: Pixel): DrawingTarget | undefined {
       const transform = projection.transform();
       if (disposed || !transform || isHidden('drawings')) return undefined;
-      return pickShape(visible().filter(canEditAuxiliaryDrawing), selected, pixel, transform);
+      return pickShape(visible().filter(canSelectAuxiliaryDrawing), selected, pixel, transform);
     },
     move(target: DrawingTarget, dx: number, dy: number): Drawing | undefined {
       const transform = projection.transform();
       if (disposed || !transform || isHidden('drawings')) return undefined;
+      if (!canEditAuxiliaryDrawing(target.shape.drawing)) return undefined;
       const moved = translateDrawing(target, transform, dx, dy, readMagnetMode());
       return validAnchors(moved.type, moved.points, transform) ? moved : undefined;
     },

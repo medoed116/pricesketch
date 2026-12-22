@@ -1,6 +1,12 @@
 import { createDrawing, drawingTools, editDocument, isAnnotation, stepHistory } from './model';
 import type { Drawing, DrawingDocument, DrawingPoint, LineStyle } from './model';
 import { steps, validAnchors } from './placement';
+import { validAppearance } from './appearance';
+import type { Appearance } from './appearance';
+import { degrees } from './degree';
+import { isWave } from './elliott';
+import { isFibonacci, normaliseFibonacciLevels, validFibonacciOptions } from './fibonacci';
+import type { FibonacciOptions } from './fibonacci';
 
 // Non-financial drawing tools, including variable-anchor and annotation flows.
 export const auxiliaryToolGroups = {
@@ -46,10 +52,19 @@ export type AuxiliaryEditCommand =
   | { readonly kind: 'delete'; readonly expected: Drawing }
   | { readonly kind: 'text'; readonly expected: Drawing; readonly text: string }
   | { readonly kind: 'style'; readonly expected: Drawing; readonly style: LineStyle; readonly label: string }
+  | { readonly kind: 'lock'; readonly expected: Drawing; readonly locked: boolean }
+  | { readonly kind: 'appearance'; readonly expected: Drawing; readonly appearance: Appearance }
+  | { readonly kind: 'wave'; readonly expected: Drawing; readonly degree?: number; readonly connectingLines: boolean }
+  | { readonly kind: 'extension'; readonly expected: Drawing; readonly extendStart: boolean; readonly extendEnd: boolean }
+  | { readonly kind: 'levels'; readonly expected: Drawing; readonly levels: readonly number[] }
+  | { readonly kind: 'fibonacci'; readonly expected: Drawing; readonly options: FibonacciOptions }
   | { readonly kind: 'undo' | 'redo' };
 
+export function canSelectAuxiliaryDrawing(line: Drawing): boolean {
+  return Object.hasOwn(auxiliaryTools, line.type) && !line.alert;
+}
 export function canEditAuxiliaryDrawing(line: Drawing): boolean {
-  return Object.hasOwn(auxiliaryTools, line.type) && !line.locked && !line.alert;
+  return canSelectAuxiliaryDrawing(line) && !line.locked;
 }
 
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -60,12 +75,52 @@ export function applyAuxiliaryEdit(document: DrawingDocument, command: Auxiliary
   if (command.kind === 'undo' || command.kind === 'redo') {
     const next = stepHistory(document, command.kind);
     if (next === document) return undefined;
-    const protectedLines = (lines: readonly Drawing[]) => lines.filter(line => !canEditAuxiliaryDrawing(line));
-    return equal(protectedLines(document.lines), protectedLines(next.lines)) ? next : undefined;
+    const protectedLines = (lines: readonly Drawing[]) => lines.filter(line => !canSelectAuxiliaryDrawing(line));
+    if (!equal(protectedLines(document.lines), protectedLines(next.lines))) return undefined;
+    // A lock-only transition is reversible; locked objects cannot otherwise be
+    // modified, removed or resurrected by auxiliary history.
+    for (const line of [...document.lines,...next.lines].filter(line=>line.locked && canSelectAuxiliaryDrawing(line))) {
+      const before=document.lines.find(value=>value.id===line.id), after=next.lines.find(value=>value.id===line.id);
+      if(!before||!after||!equal({...before,locked:false},{...after,locked:false})) return undefined;
+    }
+    return next;
   }
   if (!('expected' in command)) return undefined;
   const current = document.lines.find(line => line.id === command.expected.id);
-  if (!current || !canEditAuxiliaryDrawing(current) || !equal(current, command.expected)) return undefined;
+  if (!current || !canSelectAuxiliaryDrawing(current) || !equal(current, command.expected)) return undefined;
+  const replace=(updated:Drawing)=>equal(updated,current)?undefined:editDocument(document,document.lines.map(line=>line===current?updated:line));
+  if(command.kind==='lock') {
+    if(typeof command.locked!=='boolean')return undefined;
+    return replace({...current,locked:command.locked});
+  }
+  if(current.locked)return undefined;
+  if(command.kind==='appearance'){
+    if(!validAppearance(command.appearance)||!command.appearance)return undefined;
+    const a=command.appearance;
+    return replace({...current,appearance:{prices:a.prices,fontSize:a.fontSize,textAlign:a.textAlign,frames:a.frames?[...new Set(a.frames)]:undefined}});
+  }
+  if(command.kind==='wave'){
+    if(!isWave(current.type)||typeof command.connectingLines!=='boolean'||
+      (command.degree!==undefined&&(!Number.isInteger(command.degree)||!degrees[command.degree])))return undefined;
+    return replace({...current,degree:command.degree,connectingLines:command.connectingLines});
+  }
+  if(command.kind==='extension'){
+    if(current.type!=='trend-line'||typeof command.extendStart!=='boolean'||typeof command.extendEnd!=='boolean')return undefined;
+    return replace({...current,extendStart:command.extendStart,extendEnd:command.extendEnd});
+  }
+  if(command.kind==='levels'){
+    if(!isFibonacci(current))return undefined;
+    const levels=normaliseFibonacciLevels(command.levels);
+    if(!levels)return undefined;
+    return replace({...current,levels});
+  }
+  if(command.kind==='fibonacci'){
+    if(!isFibonacci(current)||!validFibonacciOptions(command.options))return undefined;
+    const o=command.options;
+    return replace({...current,fibonacci:{reverse:o.reverse,extendLeft:o.extendLeft,extendRight:o.extendRight,
+      showTrend:o.showTrend,showPrices:o.showPrices,showRatios:o.showRatios,percent:o.percent,
+      fillOpacity:o.fillOpacity,styles:o.styles.map(s=>({ratio:s.ratio,visible:s.visible,color:s.color,opacity:s.opacity}))}});
+  }
   if (command.kind === 'delete') return editDocument(document, document.lines.filter(line => line !== current));
   if (command.kind === 'text') {
     const text = command.text.trim();

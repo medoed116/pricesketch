@@ -2,11 +2,11 @@ import { fibonacciLevels, fibonacciOptions, isFibonacci, validFibonacciOptions }
 import type { FibonacciOptions, FibonacciLevelStyle } from './fibonacci';
 import type { Drawing } from './model';
 
-export function installFibonacciEditor(save: (value: FibonacciOptions) => void) {
-  const root = document.getElementById('fib-advanced')!;
-  const optionsRoot = document.getElementById('fib-options')!;
-  const rowsRoot = document.getElementById('fib-level-styles')!;
-  const button = document.getElementById('fib-options-save') as HTMLButtonElement;
+export function installFibonacciEditor(save: (value: FibonacciOptions) => void, prefix = 'fib') {
+  const root = document.getElementById(prefix + '-advanced')!;
+  const optionsRoot = document.getElementById(prefix + '-options')!;
+  const rowsRoot = document.getElementById(prefix + '-level-styles')!;
+  const button = document.getElementById(prefix + '-options-save') as HTMLButtonElement;
   const flags = { reverse: 'Обратное направление', extendLeft: 'Продлить влево', extendRight: 'Продлить вправо',
     showTrend: 'Опорная линия', showPrices: 'Цены', showRatios: 'Коэффициенты', percent: 'Коэффициенты в процентах' } as const;
   const keys = Object.keys(flags) as (keyof typeof flags)[];
