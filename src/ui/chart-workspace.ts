@@ -144,7 +144,9 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     for (const tool of tools) {
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'drawing-dialog-button';
-      button.dataset.tool = tool; button.textContent = auxiliaryTools[tool as AuxiliaryTool] ?? captureTools[tool as CaptureTool];
+      if (Object.hasOwn(auxiliaryTools, tool)) button.dataset.tool = tool;
+      else button.dataset.capture = tool;
+      button.textContent = auxiliaryTools[tool as AuxiliaryTool] ?? captureTools[tool as CaptureTool];
       button.onclick = () => {
         const id = workspace.active;
         drawingDialog.close();
