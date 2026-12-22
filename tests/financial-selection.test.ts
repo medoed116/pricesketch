@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
-import {resolveFinancialSelection,isPromotableLine,matchesPromotableLine} from '../src/drawings/financial-selection';
-import {createDrawing} from '../src/drawings/model';
+import {resolveFinancialSelection,isPromotableLine,matchesPromotableLine,isEditablePortfolioLine,matchesEditablePortfolioLine,financialEndEdit} from '../src/drawings/financial-selection';
+import {createDrawing,normaliseDrawingExtras} from '../src/drawings/model';
 import type {InfoLineDrawing} from '../src/drawings/model';
 import type {PositionRecord} from '../src/position-engine/index';
 import type {TradeJournalEntry} from '../src/storage/position-portfolio';
@@ -33,4 +33,33 @@ test('promotion requires the exact current unlocked unlinked data line',()=>{
   expect(matchesPromotableLine({...ordinary,positionLink:line.positionLink},ordinary)).toBe(false);
   expect(isPromotableLine(line)).toBe(false);
   expect(isPromotableLine(createDrawing('trend-line',points))).toBe(false);
+});
+
+test('active financial handle editing preserves identity and protects slices and locked lines',()=>{
+  expect(isEditablePortfolioLine(line)).toBe(true);
+  expect(isEditablePortfolioLine(closed)).toBe(false);
+  expect(isEditablePortfolioLine({...line,locked:true})).toBe(false);
+  expect(matchesEditablePortfolioLine({...line},line)).toBe(true);
+  expect(matchesEditablePortfolioLine({...line,points:[points[0],{time:300,price:30}]},line)).toBe(false);
+  const following={...line,positionLink:{...line.positionLink!,autoFollow:true}};
+  const end={time:400,price:27};
+  const edited=financialEndEdit(following,end)!;
+  expect(edited).toEqual({...following,points:[points[0],end],positionLink:{...following.positionLink,autoFollow:false}});
+  expect(following.points).toEqual(points);
+  expect(following.positionLink.autoFollow).toBe(true);
+  expect(financialEndEdit(closed,end)).toBeUndefined();
+  expect(financialEndEdit({...line,locked:true},end)).toBeUndefined();
+  expect(financialEndEdit(line,{time:NaN,price:27})).toBeUndefined();
+  expect(financialEndEdit(line,points[0])).toBeUndefined();
+});
+
+test('financial stale check compares the persisted representation and rejects real changes',()=>{
+  const current:InfoLineDrawing={...line,positionLink:{...line.positionLink!,initialLots:2,autoFollow:false}};
+  const stored=normaliseDrawingExtras(current);
+  expect(matchesEditablePortfolioLine(current,stored)).toBe(true);
+  expect(matchesEditablePortfolioLine(current,{...stored,points:[{time:101,price:20},points[1]]})).toBe(false);
+  expect(matchesEditablePortfolioLine(current,{...stored,positionLink:{...(stored as InfoLineDrawing).positionLink!,lots:3}})).toBe(false);
+  expect(matchesEditablePortfolioLine(current,{...stored,style:{...stored.style,color:'#000000'}})).toBe(false);
+  const invalid={...current,positionLink:{...current.positionLink!,entryPrice:NaN}};
+  expect(matchesEditablePortfolioLine(invalid,invalid)).toBe(false);
 });

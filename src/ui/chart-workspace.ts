@@ -1,7 +1,7 @@
 import { auxiliaryTools, auxiliaryToolGroups, auxiliaryPointCount, maxAuxiliaryStrokePoints, canSelectAuxiliaryDrawing } from '../drawings/auxiliary-commands';
 import type { AuxiliaryTool, AuxiliaryEditCommand } from '../drawings/auxiliary-commands';
 import { isAnnotation } from '../drawings/model';
-import { isPortfolioLine,isPromotableLine } from '../drawings/financial-selection';
+import { isPortfolioLine,isPromotableLine,isEditablePortfolioLine } from '../drawings/financial-selection';
 import type { Drawing, DrawingPoint } from '../drawings/model';
 import { steps } from '../drawings/placement';
 import { installAuxiliaryDrawingSettings } from './auxiliary-drawing-settings';
@@ -48,7 +48,7 @@ function selectOptions(select: HTMLSelectElement, options: readonly { value: str
   }
 }
 export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>, 'createAuxiliaryDrawing' | 'editAuxiliaryDrawing' | 'endPrimaryDrawing'>,
-  positions:Pick<ReturnType<typeof installPositionManager>,'openForMarket'|'openForDrawing'|'openForDataLine'>): void {
+  positions:Pick<ReturnType<typeof installPositionManager>,'openForMarket'|'openForDrawing'|'openForDataLine'|'moveFinancialAnchor'>): void {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id)! as T;
   const host = $('chart-workspace');
   const primaryArea = $('chart-area');
@@ -352,7 +352,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     function drawingHint() {
       if(captureSelection) return message ?? (captureSelection.tool==='capture-three'?'Коснитесь центральной свечи':captureSelection.firstTime===undefined?'Коснитесь первой свечи':'Коснитесь последней свечи');
       if(captured) return message ?? ('OHLC · свечей: '+captured.bars.length);
-      return tool ? steps[tool][tool === 'path' ? 0 : anchors.length] : message ?? (editingDrawing ? (selectedDrawing ? (isPortfolioLine(selectedDrawing)?'Финансовая линия · откройте запись':selectedDrawing.locked ? 'Рисунок заблокирован' : 'Перетащите рисунок') : 'Выберите рисунок') : undefined);
+      return tool ? steps[tool][tool === 'path' ? 0 : anchors.length] : message ?? (editingDrawing ? (selectedDrawing ? (isPortfolioLine(selectedDrawing)?(isEditablePortfolioLine(selectedDrawing)?'Финансовая линия · перетащите опорную точку или откройте запись':'Финансовая линия · откройте запись'):selectedDrawing.locked ? 'Рисунок заблокирован' : 'Перетащите рисунок') : 'Выберите рисунок') : undefined);
     }
     function updateDrawingHint() {
       if (!active) return;
@@ -429,11 +429,25 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       view.setDrawingEditing(line => {
         if (!editingDrawing || !active || saving) return;
         selectedDrawing = line; message = undefined; updateDrawingHint();
-      }, (expected, moved) => {
-        if (editingDrawing && active && !saving) applyEdit({kind:'move', expected, points:moved.points});
+      }, (expected, moved,handle) => {
+        if (!editingDrawing||!active||saving)return;
+        if(isPortfolioLine(expected)){
+          if(isEditablePortfolioLine(expected)&&(handle===0||handle===1))moveFinancial(expected,handle,moved.points[handle]);
+        }else applyEdit({kind:'move', expected, points:moved.points});
       });
       view.setDrawingPlacement(true);
       updateDrawingHint();
+    }
+    function moveFinancial(expected:Drawing,handle:0|1,point:DrawingPoint){
+      const context=positionMarket();
+      if(!context||!canDraw())return;
+      const ticker=context.instrument.ticker;
+      cancelDrawing();saving=true;message='Сохранение…';updateDrawingHint();
+      void positions.moveFinancialAnchor(ticker,expected,handle,point).then(saved=>{
+        if(!disposed)message=saved?'Изменение сохранено':'Финансовое изменение отклонено или ожидает синхронизации. Проверьте позицию.';
+      }).catch(()=>{if(!disposed)message='Ошибка сохранения финансовой линии';}).finally(()=>{
+        saving=false;if(!disposed)updateDrawingHint();
+      });
     }
     function applyEdit(command: AuxiliaryEditCommand) {
       if (!canDraw() || lastState.phase === 'idle') return;

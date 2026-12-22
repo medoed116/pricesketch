@@ -7,8 +7,8 @@ import type { InstrumentSpec, PositionRecord } from '../position-engine/index';
 import { findInstrument } from '../data/instruments';
 import type { Instrument } from '../data/instruments';
 import type { mountChart } from '../chart/candlesticks';
-import type { BadgeAnchor, Drawing } from '../drawings/model';
-import { resolveFinancialSelection,isPromotableLine } from '../drawings/financial-selection';
+import type { BadgeAnchor, Drawing, DrawingPoint } from '../drawings/model';
+import { resolveFinancialSelection,isPromotableLine,isEditablePortfolioLine,validFinancialAnchor } from '../drawings/financial-selection';
 import { loadPositionPortfolio, savePositionPortfolio } from '../storage/position-portfolio';
 import type { PositionPortfolioState, StorageLike, TradeJournalEntry } from '../storage/position-portfolio';
 import { reconcilePositionJournal, validateCloseTimestamp, retimeJournalEntry } from '../storage/position-transactions';
@@ -75,7 +75,7 @@ const modalMarkup = `
 
 type ChartBridge = Pick<ReturnType<typeof mountChart>,
   'setShowAverageEntryLine' | 'subscribePositionDrawings' | 'syncPositionProjection'
-  | 'subscribePositionLineActions' | 'canPromoteAuxiliaryLine'>;
+  | 'subscribePositionLineActions' | 'canPromoteAuxiliaryLine' | 'canMoveAuxiliaryPosition' | 'moveAuxiliaryPositionEnd'>;
 
 type Quote = { price: number; time: number };
 const memoryStorage = new Map<string, string>();
@@ -113,6 +113,7 @@ export function installPositionManager(chart: ChartBridge): {
   openForMarket(instrument: Instrument, quote: Quote): boolean;
   openForDrawing(instrument:Instrument,quote:Quote,line:Drawing):boolean;
   openForDataLine(instrument:Instrument,quote:Quote,line:Drawing):boolean;
+  moveFinancialAnchor(ticker:string,expected:Drawing,handle:0|1,point:DrawingPoint):Promise<boolean>;
   setPortfolioMarket(instrument: Instrument, quote: Quote, lastMinute?: number, marketClosed?: boolean, snapshotTime?: number): void;
   setPortfolioMarketError(message?: string): void;
   clearPortfolioMarket(ticker: string): void;
@@ -1146,6 +1147,35 @@ export function installPositionManager(chart: ChartBridge): {
   chart.setShowAverageEntryLine(state.settings.showAverageEntryLine);
   render();
   return {
+    async moveFinancialAnchor(ticker,expected,handle,point){
+      if(dialog.open||entrySubmitting||!isEditablePortfolioLine(expected)||!validFinancialAnchor(point)||
+        (handle!==0&&handle!==1)||!chart.canMoveAuxiliaryPosition(ticker,expected))return false;
+      const target=resolveFinancialSelection(ticker,expected,state.positions,state.journal);
+      const position=target?.kind==='position'?state.positions.find(p=>p.id===target.id&&p.ticker===ticker):undefined;
+      if(!position||position.drawingSyncStatus==='pending'||position.drawingSyncStatus==='error'||
+        position.openLots!==expected.positionLink!.lots||position.avgEntryPrice!==expected.points[0].price||
+        position.openedAtTime!==expected.points[0].time)return false;
+      if(handle===1){
+        const result=await withOperationLock('position:'+position.id,async()=>{
+          if(!await chart.moveAuxiliaryPositionEnd(ticker,expected,point))return 'not_saved';
+          const latest=state.positions.find(p=>p.id===position.id&&p.ticker===ticker);
+          if(!latest||latest.autoFollow!==false)return 'not_saved';
+          const synced=await syncProjection(ticker);
+          const statusSaved=updateProjectionStatus(ticker,synced);
+          return synced&&statusSaved?'saved':'saved_pending_projection';
+        });
+        return result==='saved';
+      }
+      const spec=specFromPosition(position);
+      if(!spec||point.time>Date.now()/1000||
+        (point.time===expected.points[0].time&&point.price===expected.points[0].price)||
+        state.journal.some(slice=>slice.positionId===position.id&&point.time>slice.closedAtTime))return false;
+      return await handlePositionLineAction({kind:'save',ticker,drawingId:expected.id,positionId:position.id,
+        direction:position.direction,lots:position.initialLots,entryPrice:point.price,openedAtTime:point.time,
+        entryFeeAllocated:position.remainingEntryFee,autoFollow:position.autoFollow??false,
+        followOffsetBars:position.followOffsetBars??0,badgeAnchor:position.badgeAnchor??expected.badgeAnchor??'right',
+        spec,coordinateEdit:true,updateDefaultFeeConfig:false})==='saved';
+    },
     openForDataLine(instrument,quote,line){
       if(dialog.open||entrySubmitting||!Number.isFinite(quote.price)||quote.price<=0||!Number.isFinite(quote.time)||
         !isPromotableLine(line)||line.points[0].time>Date.now()/1000||

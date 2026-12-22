@@ -1,4 +1,5 @@
-import type { Drawing, InfoLineDrawing } from './model';
+import { normaliseDrawingExtras } from './model';
+import type { Drawing, DrawingPoint, InfoLineDrawing } from './model';
 import type { PositionRecord } from '../position-engine/index';
 import type { TradeJournalEntry } from '../storage/position-portfolio';
 
@@ -34,4 +35,34 @@ export function isPromotableLine(line:Drawing):line is InfoLineDrawing {
 }
 export function matchesPromotableLine(current:Drawing|undefined,expected:Drawing):boolean{
   return !!current&&isPromotableLine(current)&&isPromotableLine(expected)&&JSON.stringify(current)===JSON.stringify(expected);
+}
+
+/** Linked trades may be edited only one handle at a time, never by moving the
+ * whole shape or by dragging a historical closed slice. */
+export function isEditablePortfolioLine(line:Drawing):line is InfoLineDrawing{
+  return line.type==='info-line'&&line.positionLink?.projectionOwner==='portfolio'&&
+    line.positionLink.role==='active'&&line.positionLink.lots>0&&!line.locked&&!line.alert&&line.points.length===2;
+}
+function persistedDrawingKey(line: Drawing): string {
+  // IndexedDB добавляет значения по умолчанию и нормализует связь позиции.
+  // Порядок полей объекта не влияет на смысл сохранённого документа.
+  return JSON.stringify(normaliseDrawingExtras(line), (_key, value: unknown) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
+  });
+}
+export function matchesEditablePortfolioLine(current:Drawing|undefined,expected:Drawing):current is InfoLineDrawing{
+  return !!current&&isEditablePortfolioLine(current)&&isEditablePortfolioLine(expected)&&
+    isEditablePortfolioLine(normaliseDrawingExtras(current))&&isEditablePortfolioLine(normaliseDrawingExtras(expected))&&
+    persistedDrawingKey(current)===persistedDrawingKey(expected);
+}
+export function validFinancialAnchor(point:DrawingPoint):boolean{
+  return Number.isFinite(point.time)&&point.time>=0&&Number.isFinite(point.price)&&point.price>0;
+}
+export function financialEndEdit(line:Drawing,point:DrawingPoint):InfoLineDrawing|undefined{
+  if(!isEditablePortfolioLine(line)||!validFinancialAnchor(point))return undefined;
+  const a=line.points[0],b=line.points[1];
+  if((a.time===point.time&&a.price===point.price)||
+    (b.time===point.time&&b.price===point.price&&!line.positionLink!.autoFollow))return undefined;
+  return {...line,points:[a,{...point}],positionLink:{...line.positionLink!,autoFollow:false}};
 }

@@ -1,6 +1,6 @@
 import { defaultCoordinates } from './coordinates';
 import { appendAuxiliaryDrawing, applyAuxiliaryEdit } from './auxiliary-commands';
-import { matchesPromotableLine } from './financial-selection';
+import { matchesPromotableLine,matchesEditablePortfolioLine,financialEndEdit } from './financial-selection';
 import type { AuxiliaryDrawingCommand, AuxiliaryEditCommand } from './auxiliary-commands';
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
@@ -494,6 +494,21 @@ export function mountDrawingEngine(
   return {
     volumeGuide, alertSnapshot: alerts.snapshot, checkAlerts: alerts.checkNow,
     endPrimaryDrawing(): void { if (enabled) setMode(false); },
+    canMoveAuxiliaryPosition(ticker:string,expected:Drawing):boolean{
+      const state=workspaces.get(ticker as Ticker);
+      return !!state?.ready&&!state.savePending&&!state.saveFailed&&
+        matchesEditablePortfolioLine(state.document.lines.find(line=>line.id===expected.id),expected);
+    },
+    moveAuxiliaryPositionEnd(ticker:string,expected:Drawing,point:DrawingPoint):Promise<boolean>{
+      const state=workspaces.get(ticker as Ticker);
+      if(!state?.ready||state.savePending||state.saveFailed)return Promise.resolve(false);
+      const current=state.document.lines.find(line=>line.id===expected.id);
+      if(!matchesEditablePortfolioLine(current,expected))return Promise.resolve(false);
+      const next=financialEndEdit(current,point);
+      // Follow the existing A preference synchronization path, without adding
+      // a financial change to the drawing Undo/Redo stack.
+      return next?save({...state.document,lines:state.document.lines.map(line=>line===current?next:line)},state):Promise.resolve(false);
+    },
     canPromoteAuxiliaryLine(ticker: string, expected:Drawing):boolean {
       const state=workspaces.get(ticker as Ticker);
       return !!state?.ready&&!state.savePending&&!state.saveFailed&&
