@@ -148,7 +148,17 @@ try{
   for(const [k,v] of Object.entries({from:'2026-12-01',till:'2026-12-22',interval:String(interval),'iss.meta':'off'}))url.searchParams.set(k,v);
   for(let start=0;start<20000;){
    url.searchParams.set('start',String(start));
-   const response=await fetch(url,{signal:AbortSignal.timeout(20000)});
+   let response;
+   for(let attempt=0;attempt<3;attempt++){
+    try{
+     response=await fetch(url,{signal:AbortSignal.timeout(30000)});
+     if(response.ok||response.status<500)break;
+    }catch(error){
+     if(attempt===2)throw error;
+    }
+    await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+   }
+   if(!response)throw Error('No response for interval '+interval);
    if(!response.ok)throw Error('HTTP '+response.status+' for interval '+interval);
    const raw=await response.text();
    if(raw.trimStart().startsWith('<'))throw Error('HTML for interval '+interval);
@@ -192,6 +202,7 @@ try{
  });
  await writeFile(root+'/additional-sessions.json',JSON.stringify(report.additionalSessions,null,2));
 }catch(e){report.additionalSessions.error=String(e);}
+if(report.additionalSessions.error || report.additionalSessions.mondayReconciliation?.some(x=>x.status!=='confirmed'))process.exitCode=1;
 await writeFile(root+'/report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify(report,null,2));
 if(report.instruments.every(x=>!x.count)||report.officialDailyOpenCheck.status!=='confirmed'||report.historicalReconciliation.status!=='confirmed')process.exitCode=1;
