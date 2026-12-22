@@ -386,6 +386,7 @@ def chart_smoke(browser):
         edit = page.locator('#drawing-edit-mode').bounding_box()
         assert edit
         page.touchscreen.tap(edit['x'] + edit['width']/2, edit['y'] + edit['height']/2)
+        expect(page.locator('#drawing-picker')).not_to_be_visible()
         expect(page.locator("#workspace-active-notice")).to_contain_text("Выберите рисунок")
         assert page.evaluate(READ) == snapshot
         bounds=canvas.bounding_box()
@@ -407,6 +408,8 @@ def chart_smoke(browser):
             assert page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))["lines"] == expected
         page.locator("#workspace-aux-drawing").click()
         page.locator('#drawing-edit-mode').click()
+        expect(page.locator('#drawing-picker')).not_to_be_visible()
+        expect(page.locator('#workspace-active-notice')).to_contain_text('Выберите рисунок')
         bounds=canvas.bounding_box()
         canvas.click(position={"x":bounds["width"]*0.40+15,"y":bounds["height"]*0.50+10})
         expect(page.locator("#workspace-delete-drawing")).to_be_enabled()

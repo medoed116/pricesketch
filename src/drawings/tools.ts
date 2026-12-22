@@ -63,7 +63,13 @@ function activate(button: HTMLButtonElement, action: () => void): void {
   let handledAt = -Infinity;
   let suppressClick = false;
   button.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'touch') return;
+    if (event.pointerType !== 'touch') {
+      // Новое физическое нажатие мышью/пером — отдельный жест, даже сразу после касания.
+      touch = undefined;
+      handledAt = -Infinity;
+      suppressClick = false;
+      return;
+    }
     touch = event;
     suppressClick = false;
   });
