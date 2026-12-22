@@ -1,4 +1,5 @@
-import type { Drawing, DrawingTool, LineStyle } from './model';
+import type { Drawing, LineStyle } from './model';
+import { readStyleTemplate, saveStyleTemplate } from './style-templates';
 
 export function quickStyle(apply: (style: Partial<LineStyle>) => void) {
   const bar = document.getElementById('drawing-quick')!;
@@ -6,16 +7,8 @@ export function quickStyle(apply: (style: Partial<LineStyle>) => void) {
   const width = bar.querySelector<HTMLSelectElement>('select')!;
   const template = document.querySelector<HTMLDialogElement>('#drawing-template')!;
   const load = template.querySelector<HTMLButtonElement>('[data-load]')!;
-  const key = (tool: DrawingTool) => 'replicatw.drawing-template.' + tool;
   let current: Drawing | undefined;
-  function saved() {
-    if (!current) return;
-    try {
-      const style = JSON.parse(localStorage.getItem(key(current.type)) ?? 'null') as LineStyle | null;
-      if (style && /^#[\da-f]{6}$/i.test(style.color) && [1, 2, 3, 4, 5].includes(style.width)
-        && ['solid', 'dotted', 'dashed'].includes(style.dash)) return style;
-    } catch { /* Шаблон ещё не сохранён. */ }
-  }
+  function saved() { return current ? readStyleTemplate(current.type) : undefined; }
   color.onchange = () => apply({ color: color.value });
   width.onchange = () => apply({ width: Number(width.value) });
   bar.querySelector('button')!.onclick = () => {
@@ -26,7 +19,7 @@ export function quickStyle(apply: (style: Partial<LineStyle>) => void) {
   template.querySelector<HTMLButtonElement>('[data-save]')!.onclick = () => {
     if (!current) return;
     try {
-      localStorage.setItem(key(current.type), JSON.stringify(current.style));
+      if(!saveStyleTemplate(current.type,current.style))throw Error('save failed');
       template.close();
     } catch { template.querySelector('[role=status]')!.textContent = 'Шаблон не удалось сохранить в браузере.'; }
   };

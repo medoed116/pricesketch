@@ -8,6 +8,7 @@ import { fibonacciLevels, isFibonacci, parseLevels } from '../drawings/fibonacci
 import { installFibonacciEditor } from '../drawings/fibonacci-editor';
 import { timeframes } from '../data/instruments';
 import type { Appearance } from '../drawings/appearance';
+import { readStyleTemplate, saveStyleTemplate } from '../drawings/style-templates';
 
 type Scope = {pane:string; line:Drawing; valid:()=>boolean; commit:(command:AuxiliaryEditCommand)=>void;
   points:(points:DrawingPoint[])=>DrawingPoint[]|undefined};
@@ -32,6 +33,22 @@ export function installAuxiliaryDrawingSettings() {
   const select=(id:string)=>$<HTMLSelectElement>(id);
   const levelText=$<HTMLTextAreaElement>('workspace-fib-levels');
   const advancedStatus=$('workspace-advanced-status');
+  const templateStatus=$('workspace-template-status');
+  const templateLoad=$<HTMLButtonElement>('workspace-template-load');
+  $('workspace-template-save').onclick=()=>{
+    const selected=scope;
+    if(!selected||!selected.valid()||!styleDialog.open||selected.line.locked)return;
+    const ok=saveStyleTemplate(selected.line.type,selected.line.style);
+    templateStatus.textContent=ok?'Шаблон сохранён':'Не удалось сохранить шаблон';
+    templateLoad.disabled=!readStyleTemplate(selected.line.type);
+  };
+  templateLoad.onclick=()=>{
+    const selected=scope;
+    if(!selected||!selected.valid()||!styleDialog.open||selected.line.locked)return;
+    const style=readStyleTemplate(selected.line.type);
+    if(!style){templateStatus.textContent='Шаблон недоступен';templateLoad.disabled=true;return;}
+    applyAdvanced({kind:'template',expected:selected.line,style});
+  };
   const degree=select('workspace-wave-degree');
   for(const [i,name] of degrees.entries())degree.add(new Option(name,String(i)));
   const frameChecks=timeframes.map(frame=>{
@@ -156,6 +173,8 @@ export function installAuxiliaryDrawingSettings() {
       $('workspace-fib-settings').hidden=!isFibonacci(line);
       levelText.value=isFibonacci(line)?fibonacciLevels(line).join('\n'):'';
       advancedStatus.textContent='';
+      templateStatus.textContent='';
+      templateLoad.disabled=locked||!readStyleTemplate(line.type);
       for(const details of advanced.querySelectorAll('details'))details.open=false;
       renderFib(line);
       styleDialog.showModal();

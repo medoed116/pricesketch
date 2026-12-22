@@ -515,6 +515,35 @@ def chart_smoke(browser):
         assert read_aux() == []
         assert page.evaluate(READ)==snapshot
         print("PASS auxiliary lock/unlock, appearance and undo",flush=True)
+        choose_aux("horizontal-line")
+        tap_aux(.35,.45)
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Рисунок сохранён")
+        original_template_line=read_aux()[0]
+        # The primary editor's legacy storage key is shared with B/C.
+        template_key="replicatw.drawing-template.horizontal-line"
+        template_style={"color":"#567890","width":4,"dash":"dotted"}
+        page.evaluate("([key,value])=>localStorage.setItem(key,JSON.stringify(value))",[template_key,template_style])
+        open_aux_style()
+        page.locator("#workspace-template-settings summary").click()
+        page.locator("#workspace-template-load").click()
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+        assert read_aux()[0]["style"]==template_style
+        assert read_aux()[0]["points"]==original_template_line["points"]
+        open_aux_style()
+        page.locator("#workspace-template-settings summary").click()
+        page.locator("#workspace-template-save").click()
+        expect(page.locator("#workspace-template-status")).to_contain_text("Шаблон сохранён")
+        assert page.evaluate("key=>JSON.parse(localStorage.getItem(key))",template_key)==template_style
+        page.locator("#workspace-style-dialog .debug-close").click()
+        page.locator("#workspace-finish-edit").click()
+        for _ in range(2):
+            page.locator("#workspace-aux-drawing").click()
+            page.locator('#workspace-drawing-options button[data-action="undo"]').click()
+            expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+        assert read_aux()==[]
+        assert page.evaluate(READ)==snapshot
+        page.evaluate("key=>localStorage.removeItem(key)",template_key)
+        print("PASS shared style templates, coordinates preserved and undo",flush=True)
         before_capture=page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))
         def choose_capture(kind):
             page.locator("#workspace-aux-drawing").click()
