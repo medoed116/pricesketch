@@ -1,7 +1,7 @@
 import { auxiliaryTools, auxiliaryToolGroups, auxiliaryPointCount, maxAuxiliaryStrokePoints, canSelectAuxiliaryDrawing } from '../drawings/auxiliary-commands';
 import type { AuxiliaryTool, AuxiliaryEditCommand } from '../drawings/auxiliary-commands';
 import { isAnnotation } from '../drawings/model';
-import { isPortfolioLine } from '../drawings/financial-selection';
+import { isPortfolioLine,isPromotableLine } from '../drawings/financial-selection';
 import type { Drawing, DrawingPoint } from '../drawings/model';
 import { steps } from '../drawings/placement';
 import { installAuxiliaryDrawingSettings } from './auxiliary-drawing-settings';
@@ -48,7 +48,7 @@ function selectOptions(select: HTMLSelectElement, options: readonly { value: str
   }
 }
 export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>, 'createAuxiliaryDrawing' | 'editAuxiliaryDrawing' | 'endPrimaryDrawing'>,
-  positions:Pick<ReturnType<typeof installPositionManager>,'openForMarket'|'openForDrawing'>): void {
+  positions:Pick<ReturnType<typeof installPositionManager>,'openForMarket'|'openForDrawing'|'openForDataLine'>): void {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id)! as T;
   const host = $('chart-workspace');
   const primaryArea = $('chart-area');
@@ -362,9 +362,10 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       const financial=!!selectedDrawing&&isPortfolioLine(selectedDrawing);
       deleteDrawing.hidden = !editingDrawing||financial;
       deleteDrawing.disabled = !selectedDrawing || !canSelectAuxiliaryDrawing(selectedDrawing) || selectedDrawing.locked || saving;
-      editFinance.hidden=!editingDrawing||!financial;
+      const promotable=!!selectedDrawing&&isPromotableLine(selectedDrawing);
+      editFinance.hidden=!editingDrawing||(!financial&&!promotable);
       editFinance.disabled=saving;
-      editFinance.textContent=selectedDrawing?.type==='info-line'&&selectedDrawing.positionLink?.role==='closed_slice'?'Журнал':'Позиция';
+      editFinance.textContent=promotable?'Связать с позицией':selectedDrawing?.type==='info-line'&&selectedDrawing.positionLink?.role==='closed_slice'?'Журнал':'Позиция';
       editText.hidden = !editingDrawing || !selectedDrawing || selectedDrawing.locked || !isAnnotation(selectedDrawing.type);
       editStyle.hidden = !editingDrawing||financial;
       editStyle.disabled = !selectedDrawing || !canSelectAuxiliaryDrawing(selectedDrawing) || saving;
@@ -522,8 +523,10 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     function canOpenPositions(){return !!positionMarket();}
     function openSelectedFinance(){
       const line=selectedDrawing,context=positionMarket();
-      if(!editingDrawing||!line||!isPortfolioLine(line)||!context||saving)return;
-      if(positions.openForDrawing(context.instrument,context.quote,line))cancelDrawing();
+      if(!editingDrawing||!line||!context||saving)return;
+      const opened=isPortfolioLine(line)?positions.openForDrawing(context.instrument,context.quote,line)
+        :isPromotableLine(line)?positions.openForDataLine(context.instrument,context.quote,line):false;
+      if(opened)cancelDrawing();
       else{message='Запись недоступна или изменилась. Выберите линию заново.';updateDrawingHint();}
     }
     function openPositions(){

@@ -8,7 +8,7 @@ import { findInstrument } from '../data/instruments';
 import type { Instrument } from '../data/instruments';
 import type { mountChart } from '../chart/candlesticks';
 import type { BadgeAnchor, Drawing } from '../drawings/model';
-import { resolveFinancialSelection } from '../drawings/financial-selection';
+import { resolveFinancialSelection,isPromotableLine } from '../drawings/financial-selection';
 import { loadPositionPortfolio, savePositionPortfolio } from '../storage/position-portfolio';
 import type { PositionPortfolioState, StorageLike, TradeJournalEntry } from '../storage/position-portfolio';
 import { reconcilePositionJournal, validateCloseTimestamp, retimeJournalEntry } from '../storage/position-transactions';
@@ -75,7 +75,7 @@ const modalMarkup = `
 
 type ChartBridge = Pick<ReturnType<typeof mountChart>,
   'setShowAverageEntryLine' | 'subscribePositionDrawings' | 'syncPositionProjection'
-  | 'subscribePositionLineActions'>;
+  | 'subscribePositionLineActions' | 'canPromoteAuxiliaryLine'>;
 
 type Quote = { price: number; time: number };
 const memoryStorage = new Map<string, string>();
@@ -112,6 +112,7 @@ export function installPositionManager(chart: ChartBridge): {
   setMarket(instrument: Instrument, quote: Quote): void;
   openForMarket(instrument: Instrument, quote: Quote): boolean;
   openForDrawing(instrument:Instrument,quote:Quote,line:Drawing):boolean;
+  openForDataLine(instrument:Instrument,quote:Quote,line:Drawing):boolean;
   setPortfolioMarket(instrument: Instrument, quote: Quote, lastMinute?: number, marketClosed?: boolean, snapshotTime?: number): void;
   setPortfolioMarketError(message?: string): void;
   clearPortfolioMarket(ticker: string): void;
@@ -135,6 +136,7 @@ export function installPositionManager(chart: ChartBridge): {
   let currentQuote: Quote | undefined;
   let primaryMarket: {instrument:Instrument;quote:Quote}|undefined;
   let auxiliaryMarket: {instrument:Instrument;quote:Quote}|undefined;
+  let promotionDraft:{ticker:string;line:Drawing}|undefined;
   let entryPriceEdited = false;
   let editingPositionId: string | undefined;
   let activeTab: 'entry' | 'open' | 'journal' = 'entry';
@@ -258,7 +260,7 @@ export function installPositionManager(chart: ChartBridge): {
       button.setAttribute('aria-pressed', String(button.dataset.positionTab === tab));
     }
     for (const key of ['entry', 'open', 'journal']) panel(key).hidden = key !== tab;
-    if (tab !== 'entry' && editingPositionId) resetEntryForm();
+    if (tab !== 'entry' && (editingPositionId||promotionDraft)) resetEntryForm();
     render();
   }
   function open(tab: 'entry' | 'open' | 'journal'): void {
@@ -387,6 +389,7 @@ export function installPositionManager(chart: ChartBridge): {
 
   function resetEntryForm(): void {
     editingPositionId = undefined;
+    promotionDraft=undefined;
     entryPriceEdited = false;
     const origin=auxiliaryMarket??primaryMarket;
     currentInstrument=origin?.instrument;
@@ -398,6 +401,8 @@ export function installPositionManager(chart: ChartBridge): {
     byId<HTMLButtonElement>('position-submit').textContent = 'Открыть позицию';
     byId<HTMLButtonElement>('position-cancel-edit').hidden = true;
     byId<HTMLInputElement>('position-link-line').disabled = false;
+    byId<HTMLInputElement>('position-entry-price').readOnly=false;
+    openedAtInput.readOnly=false;
     if (currentInstrument) {
       fillSpec(currentInstrument);
       byId<HTMLSelectElement>('position-direction').value = 'long';
@@ -425,7 +430,7 @@ export function installPositionManager(chart: ChartBridge): {
       const qty = numberValue('position-qty');
       if (!qty || !Number.isSafeInteger(qty)) throw new RangeError('Количество должно быть целым положительным числом');
       const { spec, entryPrice, plan } = calculateManualPlan(qty);
-      const openedAtTime = displayDateTimeToUnix(openedAtInput.value);
+      const openedAtTime = promotionDraft?.line.points[0].time??displayDateTimeToUnix(openedAtInput.value);
       if (!Number.isFinite(openedAtTime) || openedAtTime < 0) throw new RangeError('Укажите дату и время входа');
       const direction = byId<HTMLSelectElement>('position-direction').value as 'long' | 'short';
       const followOffsetBars = numberValue('position-follow-offset') ?? 0;
@@ -486,6 +491,25 @@ export function installPositionManager(chart: ChartBridge): {
         announce(syncFailed ? 'Финансовые изменения сохранены; проекция ожидает синхронизации.' : 'Позиция и связанные закрытия пересчитаны.', syncFailed); return;
       }
       if (!currentInstrument) throw new Error('Тикер графика не выбран');
+      const promotion=promotionDraft;
+      if(promotion){
+        const line=promotion.line;
+        if(!isPromotableLine(line)||spec.ticker!==promotion.ticker||entryPrice!==line.points[0].price||
+          openedAtTime!==line.points[0].time||openedAtTime>Date.now()/1000||
+          !chart.canPromoteAuxiliaryLine(promotion.ticker,line)||
+          state.positions.some(p=>p.ticker===promotion.ticker&&p.drawingId===line.id)){
+          throw Error('Линия изменилась, недоступна или уже связана. Закройте форму и выберите её заново.');
+        }
+        const result=await handlePositionLineAction({kind:'save',ticker:promotion.ticker,drawingId:line.id,
+          positionId:crypto.randomUUID(),direction,lots:qty,entryPrice,openedAtTime,entryFeeAllocated:plan.entryFee,
+          autoFollow,followOffsetBars,badgeAnchor:line.badgeAnchor??settings.badgeAnchor,spec,
+          brokerEntryFee:plan.brokerEntryFee,exchangeEntryFee:plan.exchangeEntryFee,entryFeeSources:plan.entryFeeSources});
+        if(result==='saved'||result==='saved_pending_projection'){
+          resetEntryForm();setTab('open');
+          announce(result==='saved'?'Позиция сохранена и связана с исходной линией':'Позиция сохранена финансово; линия ожидает синхронизации.',result!=='saved');
+        }
+        return;
+      }
       const record = openPositionRecord({ id: crypto.randomUUID(), ticker: spec.ticker, direction, lots: qty, entryPrice,
         entryFee: plan.entryFee, openedAtTime, spec, autoFollow, followOffsetBars,
         brokerEntryFee: plan.brokerEntryFee, exchangeEntryFee: plan.exchangeEntryFee, entryFeeSources: plan.entryFeeSources });
@@ -723,6 +747,7 @@ export function installPositionManager(chart: ChartBridge): {
   function startEdit(position: PositionRecord): void {
     const instrument = findInstrument(position.ticker);
     if (!instrument) { announce('Неизвестный тикер позиции.', true); return; }
+    if(promotionDraft)resetEntryForm();
     editingPositionId = position.id;
     currentInstrument = instrument;
     byId<HTMLOutputElement>('position-ticker').textContent = position.ticker;
@@ -1121,6 +1146,24 @@ export function installPositionManager(chart: ChartBridge): {
   chart.setShowAverageEntryLine(state.settings.showAverageEntryLine);
   render();
   return {
+    openForDataLine(instrument,quote,line){
+      if(dialog.open||entrySubmitting||!Number.isFinite(quote.price)||quote.price<=0||!Number.isFinite(quote.time)||
+        !isPromotableLine(line)||line.points[0].time>Date.now()/1000||
+        !chart.canPromoteAuxiliaryLine(instrument.ticker,line)||
+        state.positions.some(p=>p.ticker===instrument.ticker&&p.drawingId===line.id))return false;
+      auxiliaryMarket={instrument,quote:{...quote}};
+      resetEntryForm();
+      promotionDraft={ticker:instrument.ticker,line};
+      const entry=byId<HTMLInputElement>('position-entry-price');
+      entry.value=String(line.points[0].price);entry.readOnly=true;
+      openedAtInput.value=localDateTimeValue(line.points[0].time);openedAtInput.readOnly=true;
+      const link=byId<HTMLInputElement>('position-link-line');link.checked=true;link.disabled=true;
+      byId<HTMLButtonElement>('position-submit').textContent='Связать с линией';
+      byId<HTMLButtonElement>('position-cancel-edit').hidden=false;
+      open('entry');
+      announce('Вход взят из первой точки линии '+instrument.ticker+'. Проверьте объём, направление и комиссии.');
+      return true;
+    },
     openForDrawing(instrument,quote,line){
       if(dialog.open||entrySubmitting||!Number.isFinite(quote.price)||quote.price<=0||!Number.isFinite(quote.time))return false;
       const target=resolveFinancialSelection(instrument.ticker,line,state.positions,state.journal);

@@ -153,6 +153,7 @@ export function mountChart(container: HTMLElement) {
     setCountdown,
     endPrimaryDrawing: drawings.endPrimaryDrawing,
     createAuxiliaryDrawing: drawings.createAuxiliaryDrawing,
+    canPromoteAuxiliaryLine:drawings.canPromoteAuxiliaryLine,
     editAuxiliaryDrawing: drawings.editAuxiliaryDrawing,
     alertSnapshot: drawings.alertSnapshot,
     checkAlerts: drawings.checkAlerts,

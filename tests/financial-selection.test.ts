@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {resolveFinancialSelection} from '../src/drawings/financial-selection';
+import {resolveFinancialSelection,isPromotableLine,matchesPromotableLine} from '../src/drawings/financial-selection';
 import {createDrawing} from '../src/drawings/model';
 import type {InfoLineDrawing} from '../src/drawings/model';
 import type {PositionRecord} from '../src/position-engine/index';
@@ -21,4 +21,16 @@ test('select the exact current portfolio record or journal slice',()=>{
   expect(resolveFinancialSelection('SBER',line,[],[slice])).toBeUndefined();
   expect(resolveFinancialSelection('SBER',closed,[position],[])).toBeUndefined();
   expect(resolveFinancialSelection('SBER',{...line,positionLink:{...line.positionLink!,projectionOwner:undefined}},[position],[slice])).toBeUndefined();
+});
+
+test('promotion requires the exact current unlocked unlinked data line',()=>{
+  const ordinary=createDrawing('info-line',points);
+  expect(isPromotableLine(ordinary)).toBe(true);
+  expect(matchesPromotableLine({...ordinary},ordinary)).toBe(true);
+  expect(matchesPromotableLine(undefined,ordinary)).toBe(false);
+  expect(matchesPromotableLine({...ordinary,locked:true},ordinary)).toBe(false);
+  expect(matchesPromotableLine({...ordinary,points:[points[0],{time:300,price:25}]},ordinary)).toBe(false);
+  expect(matchesPromotableLine({...ordinary,positionLink:line.positionLink},ordinary)).toBe(false);
+  expect(isPromotableLine(line)).toBe(false);
+  expect(isPromotableLine(createDrawing('trend-line',points))).toBe(false);
 });
