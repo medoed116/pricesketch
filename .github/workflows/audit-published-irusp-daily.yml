@@ -1,0 +1,24 @@
+name: Audit published IRUS.P daily against MOEX (read-only)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/audit-published-irusp-daily.mjs'
+      - '.github/workflows/audit-published-irusp-daily.yml'
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Compare deployed daily candle with MOEX ISS
+        env:
+          NODE_EXTRA_CA_CERTS: scripts/certificates/russian-trusted-root.crt
+        run: node scripts/audit-published-irusp-daily.mjs
