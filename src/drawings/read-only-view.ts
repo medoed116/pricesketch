@@ -9,6 +9,8 @@ import type { Pixel } from './geometry';
 import { pickShape, translateDrawing } from './shapes';
 import type { DrawingTarget } from './shapes';
 import { canEditAuxiliaryDrawing } from './auxiliary-commands';
+import type { AuxiliaryTool } from './auxiliary-commands';
+import { validAnchors } from './placement';
 import { isHidden, onLayerChange } from './visibility';
 import { onDisplayTimezoneChange } from '../chart/display-time';
 
@@ -70,6 +72,15 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
       if (!transform || pixel.x < 0 || pixel.y < 0 || pixel.x >= transform.size.width || pixel.y >= transform.size.height) return undefined;
       return transform.unproject(pixel, readMagnetMode());
     },
+    prepareAnchor(tool: AuxiliaryTool, point: DrawingPoint): DrawingPoint | undefined {
+      const transform = projection.transform();
+      if (disposed || !transform || isHidden('drawings')) return undefined;
+      return tool === 'range-volume' ? { ...point, time: transform.snapBarTime(point.time) } : point;
+    },
+    validPoints(tool: AuxiliaryTool, points: readonly DrawingPoint[]): boolean {
+      const transform = projection.transform();
+      return !disposed && !!transform && validAnchors(tool, points, transform);
+    },
     setAnchors(value: readonly DrawingPoint[]) {
       if (disposed) return;
       anchors = value;
@@ -83,7 +94,8 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
     move(target: DrawingTarget, dx: number, dy: number): Drawing | undefined {
       const transform = projection.transform();
       if (disposed || !transform || isHidden('drawings')) return undefined;
-      return translateDrawing(target, transform, dx, dy, readMagnetMode());
+      const moved = translateDrawing(target, transform, dx, dy, readMagnetMode());
+      return validAnchors(moved.type, moved.points, transform) ? moved : undefined;
     },
     select(id?: string) { selected = id; drawing.redraw(); },
     preview(value?: Drawing) { draft = value; drawing.redraw(); },

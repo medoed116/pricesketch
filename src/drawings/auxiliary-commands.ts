@@ -1,16 +1,20 @@
-import { createDrawing, editDocument, stepHistory } from './model';
+import { createDrawing, drawingTools, editDocument, stepHistory } from './model';
 import type { Drawing, DrawingDocument, DrawingPoint } from './model';
-import { validAnchors } from './placement';
+import { steps, validAnchors } from './placement';
 
-export const auxiliaryTools = {
-  'trend-line': 'Линия тренда',
-  'horizontal-line': 'Горизонтальная линия',
-  'vertical-line': 'Вертикальная линия',
-  rectangle: 'Прямоугольник',
+// Only fixed-anchor, non-financial tools. Text, brush and path need their own interaction flows.
+export const auxiliaryToolGroups = {
+  'Линии': ['trend-line', 'ray', 'extended-line', 'trend-angle', 'horizontal-line', 'horizontal-ray', 'vertical-line', 'cross-line'],
+  'Каналы и вилы': ['channel', 'flat-channel', 'disjoint-channel', 'pitchfork', 'modified-schiff'],
+  'Фибоначчи': ['fib-retracement', 'fib-extension', 'fib-channel', 'fib-time-zones', 'fib-fan', 'fib-trend-time', 'fib-circles', 'fib-arcs'],
+  'Волны Эллиотта': ['elliott-impulse', 'elliott-correction', 'elliott-triangle', 'elliott-double', 'elliott-triple'],
+  'Фигуры': ['arrow', 'rectangle', 'rotated-rectangle', 'circle', 'ellipse', 'triangle'],
+  'Измерения': ['ruler', 'price-range', 'date-range', 'date-price-range', 'range-volume'],
 } as const;
-export type AuxiliaryTool = keyof typeof auxiliaryTools;
+export type AuxiliaryTool = typeof auxiliaryToolGroups[keyof typeof auxiliaryToolGroups][number];
+export const auxiliaryTools = Object.fromEntries(Object.values(auxiliaryToolGroups).flat().map(tool => [tool, drawingTools[tool]])) as Record<AuxiliaryTool, string>;
 export type AuxiliaryDrawingCommand = { readonly tool: AuxiliaryTool; readonly points: readonly DrawingPoint[] };
-export const auxiliaryPointCount = (tool: AuxiliaryTool) => tool === 'horizontal-line' || tool === 'vertical-line' ? 1 : 2;
+export const auxiliaryPointCount = (tool: AuxiliaryTool) => steps[tool].length;
 
 /** The primary engine calls this against its CURRENT document, never a stale copy
  * from another chart. Preserve the existing document and normal undo history. */

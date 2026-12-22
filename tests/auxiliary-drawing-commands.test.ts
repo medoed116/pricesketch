@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { appendAuxiliaryDrawing, applyAuxiliaryEdit } from '../src/drawings/auxiliary-commands';
+import { appendAuxiliaryDrawing, applyAuxiliaryEdit, auxiliaryTools, auxiliaryPointCount } from '../src/drawings/auxiliary-commands';
 import { createDrawing, emptyDocument, stepHistory } from '../src/drawings/model';
 import type { AuxiliaryDrawingCommand } from '../src/drawings/auxiliary-commands';
 
@@ -51,4 +51,26 @@ test('locked, alert and financial history cannot be changed by auxiliary edit', 
   expect(applyAuxiliaryEdit(unsafe,{kind:'undo'})).toBeUndefined();
   const safe=applyAuxiliaryEdit(base,{kind:'delete',expected:ordinary})!;
   expect(applyAuxiliaryEdit(safe,{kind:'undo'})!.lines).toEqual(base.lines);
+});
+
+test('all fixed-anchor tools use the existing point-count and validation rules', () => {
+  const anchors=[{time:100,price:10},{time:200,price:30},{time:300,price:12},
+    {time:400,price:35},{time:500,price:15},{time:600,price:40}];
+  const keys=Object.keys(auxiliaryTools) as AuxiliaryDrawingCommand['tool'][];
+  expect(keys.length).toBe(37);
+  for(const tool of keys) {
+    const count=auxiliaryPointCount(tool);
+    const selected=anchors.slice(0,count);
+    const next=appendAuxiliaryDrawing(emptyDocument,{tool,points:selected});
+    expect(next?.lines[0]?.type).toBe(tool);
+    expect(next?.lines[0]?.points).toEqual(selected);
+    expect(appendAuxiliaryDrawing(emptyDocument,{tool,points:selected.slice(0,-1)})).toBeUndefined();
+    const moved=applyAuxiliaryEdit(next!,{kind:'move',expected:next!.lines[0],points:selected.map(p=>({time:p.time+1000,price:p.price+10}))});
+    expect(moved?.lines[0]?.id).toBe(next!.lines[0].id);
+    expect(applyAuxiliaryEdit(moved!,{kind:'delete',expected:moved!.lines[0]})?.lines).toEqual([]);
+  }
+});
+test('wave anchors must advance in time and radial Fibonacci must have nonzero axes', () => {
+  expect(appendAuxiliaryDrawing(emptyDocument,{tool:'elliott-correction',points:[{time:1,price:10},{time:3,price:20},{time:2,price:10},{time:4,price:30}]})).toBeUndefined();
+  expect(appendAuxiliaryDrawing(emptyDocument,{tool:'fib-circles',points:[{time:1,price:10},{time:2,price:10}]})).toBeUndefined();
 });
