@@ -200,7 +200,8 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       let held = false;
       const toggleFavorite = () => {
         const favorites = readDrawingFavorites();
-        if (favorites.has(tool)) favorites.delete(tool); else favorites.add(tool);
+        const favoriteTool = tool as AuxiliaryTool | CaptureTool;
+        if (favorites.has(favoriteTool)) favorites.delete(favoriteTool); else favorites.add(favoriteTool);
         saveDrawingFavorites(favorites);
       };
       button.onpointerdown = () => { held = false; holdTimer = window.setTimeout(() => { held = true; toggleFavorite(); }, 550); };
