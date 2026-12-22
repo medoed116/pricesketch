@@ -1,5 +1,6 @@
 import { defaultCoordinates } from './coordinates';
 import { appendAuxiliaryDrawing, applyAuxiliaryEdit } from './auxiliary-commands';
+import { matchesPromotableLine } from './financial-selection';
 import type { AuxiliaryDrawingCommand, AuxiliaryEditCommand } from './auxiliary-commands';
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';
@@ -493,6 +494,11 @@ export function mountDrawingEngine(
   return {
     volumeGuide, alertSnapshot: alerts.snapshot, checkAlerts: alerts.checkNow,
     endPrimaryDrawing(): void { if (enabled) setMode(false); },
+    canPromoteAuxiliaryLine(ticker: string, expected:Drawing):boolean {
+      const state=workspaces.get(ticker as Ticker);
+      return !!state?.ready&&!state.savePending&&!state.saveFailed&&
+        matchesPromotableLine(state.document.lines.find(line=>line.id===expected.id),expected);
+    },
     createAuxiliaryDrawing(ticker: Ticker, command: AuxiliaryDrawingCommand): Promise<boolean> {
       const state = workspaces.get(ticker);
       if (!state?.ready) return Promise.resolve(false);

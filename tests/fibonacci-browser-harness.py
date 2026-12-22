@@ -707,6 +707,50 @@ def chart_smoke(browser):
         manager.locator(".debug-close").click()
         assert page.evaluate(READ)==snapshot
         print("PASS auxiliary position manager: pinned ticker, one shared position, partial close and primary restoration",flush=True)
+        # Draw, cancel the financial draft, then promote the exact existing line.
+        canvas=b.locator(".workspace-pane-chart")
+        canvas.tap(position={"x":40,"y":40})
+        expect(page.locator("#chart-workspace")).to_have_attribute("data-active","b")
+        choose_aux("info-line")
+        tap_aux(.22,.32)
+        tap_aux(.52,.50)
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Рисунок сохранён")
+        original=next(l for l in read_aux() if not l.get("positionLink"))
+        def choose_data_line():
+            page.locator("#workspace-aux-drawing").click()
+            page.locator('#workspace-drawing-options button[data-action="edit"]').click()
+            tap_aux(.22,.32)
+            expect(page.locator("#workspace-edit-finance")).to_have_text("Связать с позицией")
+            page.locator("#workspace-edit-finance").click()
+            expect(manager).to_be_visible()
+            expect(page.locator("#position-submit")).to_have_text("Связать с линией")
+            expect(page.locator("#position-ticker")).to_have_text("SBER")
+            assert float(page.locator("#position-entry-price").input_value())==original["points"][0]["price"]
+            assert page.locator("#position-entry-price").get_attribute("readonly") is not None
+        choose_data_line()
+        manager.locator(".debug-close").click()
+        expect(manager).not_to_be_visible()
+        assert len(records(positions_key))==1
+        assert next(l for l in read_aux() if l["id"]==original["id"])==original
+        choose_data_line()
+        page.locator("#position-qty").fill("2")
+        page.locator("#position-tick-size").fill("0.01")
+        page.locator("#position-tick-value").fill("0.01")
+        page.locator("#position-lot-size").fill("1")
+        page.locator("#position-broker-pct").fill("0")
+        page.locator("#position-exchange-fee").fill("0")
+        page.locator("#position-auto-follow").uncheck()
+        page.locator("#position-submit").click()
+        expect(page.locator("#position-status")).to_contain_text("Позиция сохранена и связана с исходной линией",timeout=15000)
+        promoted=next(l for l in read_aux() if l["id"]==original["id"])
+        assert promoted["points"]==original["points"]
+        assert promoted["positionLink"]["projectionOwner"]=="portfolio"
+        assert len(read_aux())==3 and len(records(positions_key))==2 and len(records(journal_key))==1
+        record=next(p for p in records(positions_key) if p["id"]==promoted["positionLink"]["positionId"])
+        assert record["drawingId"]==original["id"] and record["openedAtTime"]==original["points"][0]["time"]
+        manager.locator(".debug-close").click()
+        assert page.evaluate(READ)==snapshot
+        print("PASS auxiliary data line promotion, cancel, original coordinates and single portfolio record",flush=True)
     finally:
         context.close()
 

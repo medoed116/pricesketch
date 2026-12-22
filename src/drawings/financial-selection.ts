@@ -1,4 +1,4 @@
-import type { Drawing } from './model';
+import type { Drawing, InfoLineDrawing } from './model';
 import type { PositionRecord } from '../position-engine/index';
 import type { TradeJournalEntry } from '../storage/position-portfolio';
 
@@ -24,4 +24,14 @@ export function resolveFinancialSelection(ticker:string,line:Drawing,positions:r
   const slice=journal.find(s=>s.positionId===link.positionId&&s.ticker===ticker&&
     (s.drawingId??'financial-slice:'+s.id)===line.id);
   return slice?{kind:'journal',id:slice.id}:undefined;
+}
+
+/** Only an ordinary, unlocked data line can become a new position. */
+export function isPromotableLine(line:Drawing):line is InfoLineDrawing {
+  return line.type==='info-line'&&!line.positionLink&&!line.locked&&!line.alert&&line.points.length===2
+    &&line.points.every(p=>Number.isFinite(p.time)&&Number.isFinite(p.price))
+    &&line.points[0].time>=0&&line.points[0].price>0;
+}
+export function matchesPromotableLine(current:Drawing|undefined,expected:Drawing):boolean{
+  return !!current&&isPromotableLine(current)&&isPromotableLine(expected)&&JSON.stringify(current)===JSON.stringify(expected);
 }
