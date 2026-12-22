@@ -452,6 +452,44 @@ def chart_smoke(browser):
         assert read_aux() == []
         assert page.evaluate(READ) == snapshot
         print("PASS auxiliary path, brush, notes and cancellation", flush=True)
+        choose_aux("horizontal-line")
+        tap_aux(.35,.45)
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Рисунок сохранён")
+        original_line=read_aux()[0]
+        def open_aux_style():
+            page.locator("#workspace-aux-drawing").click()
+            page.locator('#workspace-drawing-options button[data-action="edit"]').click()
+            tap_aux(.35,.45)
+            expect(page.locator("#workspace-edit-style")).to_be_enabled()
+            page.locator("#workspace-edit-style").click()
+            expect(page.locator("#workspace-style-dialog")).to_be_visible()
+        open_aux_style()
+        page.locator("#workspace-style-color").fill("#123456")
+        page.locator("#workspace-style-width").select_option("3")
+        page.locator("#workspace-style-dash").select_option("dashed")
+        page.locator("#workspace-style-label").fill("Проверка стиля")
+        page.locator('#workspace-style-form button[type="submit"]').click()
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+        styled=read_aux()[0]
+        assert styled["id"]==original_line["id"] and styled["points"]==original_line["points"]
+        assert styled["style"]=={"color":"#123456","width":3,"dash":"dashed"} and styled["label"]=="Проверка стиля"
+        open_aux_style()
+        page.locator("#workspace-style-coordinates").click()
+        expect(page.locator("#workspace-coordinates-dialog")).to_be_visible()
+        price=original_line["points"][0]["price"]+0.125
+        page.locator('#workspace-coordinate-fields input[type="number"]').fill(str(price))
+        page.locator('#workspace-coordinates-form button[type="submit"]').click()
+        expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+        changed=read_aux()[0]
+        assert changed["points"][0]["time"]==original_line["points"][0]["time"]
+        assert abs(changed["points"][0]["price"]-price)<1e-9 and changed["style"]==styled["style"]
+        for expected in (styled,original_line,None):
+            page.locator("#workspace-aux-drawing").click()
+            page.locator('#workspace-drawing-options button[data-action="undo"]').click()
+            expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
+            assert read_aux()==([expected] if expected else [])
+        assert page.evaluate(READ)==snapshot
+        print("PASS auxiliary style, exact coordinate edit and shared undo",flush=True)
         before_capture=page.evaluate(READ.replace("'GLDRUBF'", "'SBER'"))
         def choose_capture(kind):
             page.locator("#workspace-aux-drawing").click()

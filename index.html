@@ -138,6 +138,25 @@
         </div>
       </form>
     </dialog>
+    <dialog class="drawing-style" id="workspace-style-dialog" aria-labelledby="workspace-style-title">
+      <header class="debug-heading"><h2 id="workspace-style-title">Настройки рисунка</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
+      <form id="workspace-style-form" class="workspace-dialog-body">
+        <label>Цвет<input id="workspace-style-color" type="color" value="#f8bc62"></label>
+        <label>Толщина<select id="workspace-style-width"><option value="1">1 px</option><option value="2">2 px</option><option value="3">3 px</option><option value="4">4 px</option><option value="5">5 px</option></select></label>
+        <label>Начертание<select id="workspace-style-dash"><option value="solid">Сплошная</option><option value="dashed">Штрихи</option><option value="dotted">Точки</option></select></label>
+        <label>Подпись<input id="workspace-style-label" type="text" maxlength="160"></label>
+        <button id="workspace-style-coordinates" class="drawing-dialog-button" type="button">Координаты</button>
+        <button class="sheet-primary" type="submit">Применить стиль</button>
+      </form>
+    </dialog>
+    <dialog class="drawing-style" id="workspace-coordinates-dialog" aria-labelledby="workspace-coordinates-title">
+      <header class="debug-heading"><h2 id="workspace-coordinates-title">Координаты</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
+      <form id="workspace-coordinates-form" class="workspace-dialog-body">
+        <section id="workspace-coordinate-fields"></section>
+        <p id="workspace-coordinate-status" role="status"></p>
+        <button class="sheet-primary" type="submit">Применить</button>
+      </form>
+    </dialog>
     <template id="drawing-dialogs"></template>
     <dialog class="drawing-style menu-sheet" id="indicators" aria-labelledby="indicators-title">
       <header class="debug-heading"><h2 id="indicators-title">Индикаторы</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>

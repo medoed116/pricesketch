@@ -3,6 +3,7 @@ import type { AuxiliaryTool, AuxiliaryEditCommand } from '../drawings/auxiliary-
 import { isAnnotation } from '../drawings/model';
 import type { Drawing, DrawingPoint } from '../drawings/model';
 import { steps } from '../drawings/placement';
+import { installAuxiliaryDrawingSettings } from './auxiliary-drawing-settings';
 import { captureTools, captureMatches } from '../drawings/candle-capture';
 import type { CandleCapture, CaptureTool } from '../drawings/candle-capture';
 import { selectCapture } from '../drawings/auxiliary-capture';
@@ -89,6 +90,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   $('drawing-toggle').before(auxDrawing);
   const drawingDialog = $<HTMLDialogElement>('workspace-drawing-dialog');
   const drawingOptions = $('workspace-drawing-options');
+  const drawingSettings=installAuxiliaryDrawingSettings();
   const noteDialog = $<HTMLDialogElement>('workspace-note-dialog');
   const noteForm = $<HTMLFormElement>('workspace-note-form');
   const noteText = $<HTMLTextAreaElement>('workspace-note-text');
@@ -188,7 +190,10 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   const editText = document.createElement('button');
   editText.type='button'; editText.id='workspace-edit-text'; editText.textContent='Текст'; editText.hidden=true;
   editText.onclick=()=>{const id=workspace.active;if(id!=='a')mounted.get(id)?.editSelectedText();};
-  editStrip.append(deleteDrawing, editText, finishEdit);
+  const editStyle=document.createElement('button');
+  editStyle.type='button';editStyle.id='workspace-edit-style';editStyle.textContent='Стиль';editStyle.hidden=true;
+  editStyle.onclick=()=>{const id=workspace.active;if(id!=='a')mounted.get(id)?.editSelectedStyle();};
+  editStrip.append(deleteDrawing, editText, editStyle, finishEdit);
   const noticeRow = document.createElement('div'); noticeRow.id = 'workspace-notice-row'; noticeRow.hidden = true;
   noticeRow.append(notice, editStrip);
   toolbar.before(noticeRow);
@@ -342,6 +347,8 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       deleteDrawing.hidden = !editingDrawing;
       deleteDrawing.disabled = !selectedDrawing || saving;
       editText.hidden = !editingDrawing || !selectedDrawing || !isAnnotation(selectedDrawing.type);
+      editStyle.hidden = !editingDrawing;
+      editStyle.disabled = !selectedDrawing || saving;
       finishEdit.textContent = tool === 'path' ? 'Завершить' : captured ? 'Убрать' : captureSelection ? 'Отмена' : 'Готово';
       finishEdit.disabled = tool === 'path' && anchors.length < 2;
     }
@@ -353,6 +360,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       view.setCapturePicking(false); view.setCapture();
       editingDrawing = false; selectedDrawing = undefined;
       closeNote(id);
+      drawingSettings.close(id);
       view.setDrawingEditing();
       view.setDrawingStroke();
       view.setDrawingPlacement(false);
@@ -425,6 +433,22 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       if (tool === 'path') {
         if (anchors.length >= 2) saveCreation(tool, anchors);
       } else cancelDrawing();
+    }
+    function editSelectedStyle() {
+      const line=selectedDrawing;
+      if(!editingDrawing||!line||!canDraw()||lastState.phase==='idle')return;
+      const ticker=lastState.market.ticker,frame=lastState.market.timeframe;
+      const valid=()=>editingDrawing&&selectedDrawing===line&&canDraw()&&lastState.phase!=='idle'
+        &&lastState.market.ticker===ticker&&lastState.market.timeframe===frame;
+      drawingSettings.open({pane:id,line,valid,commit:command=>{if(valid())applyEdit(command);},
+        points:points=>{
+          if(!valid()||line.type==='brush')return undefined;
+          const kind=line.type as AuxiliaryTool;
+          const prepared=points.map(point=>view.prepareDrawingAnchor(kind,point));
+          if(prepared.some(point=>!point))return undefined;
+          const result=prepared as DrawingPoint[];
+          return view.validDrawingPoints(kind,result)?result:undefined;
+        }});
     }
     function editSelectedText() {
       const line=selectedDrawing;
@@ -535,7 +559,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     poller.setTask(pollTask);
     if (document.hidden) pause();
     return {
-      apply, beginCapture, beginDrawing, beginEdit, applyEdit, deleteSelected, editSelectedText, finishDrawing, cancelDrawing, canDraw, drawingHint,
+      apply, beginCapture, beginDrawing, beginEdit, applyEdit, deleteSelected, editSelectedText, editSelectedStyle, finishDrawing, cancelDrawing, canDraw, drawingHint,
       setActive(value: boolean) {
         if (active && !value) cancelDrawing();
         active = value;
