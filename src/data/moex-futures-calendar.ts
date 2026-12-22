@@ -33,7 +33,7 @@ export function decodeFuturesCalendar(payload: unknown, from: string, till: stri
     if(updated!==null&&(typeof updated!=='string'||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(updated))) throw Error('invalid update timestamp');
     if(traded===null || reason===null) {
       if(traded!==null || reason!==null || assigned!==null) throw Error('ambiguous calendar row');
-    } else if((traded===0)!==(reason==='H')) throw Error('inconsistent trading flag');
+    } else if(traded===1 && reason==='H') throw Error('inconsistent trading flag');
     if(reason==='W' && (!validDate(assigned)||assigned<=date)) throw Error('invalid weekend assignment');
     if(reason!=='W'&&assigned!==null) throw Error('unexpected session assignment');
     map.set(date,{calendarDate:date,assignedTradeDate:traded===1?(assigned??date):null,isTraded:traded===null?null:traded===1,reason:reason as FuturesSessionDate['reason'],updatedAt:updated as string|null});
