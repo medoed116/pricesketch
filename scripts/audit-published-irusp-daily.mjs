@@ -24,7 +24,9 @@ const loadFrame = async frame => {
       throw Error(`${frame}: inconsistent snapshot across pages`);
     pages.push(next);
   }
-  const candles = pages.flatMap(page => page.candles);
+  // Publisher writes page 0 as the newest 500 candles; reverse page order,
+  // retaining chronological order within each page.
+  const candles = pages.reverse().flatMap(page => page.candles);
   if (!candles.length || candles.some((c, i) => !Number.isFinite(c.time) ||
     fields.some(k => !Number.isFinite(c[k])) || (i > 0 && c.time <= candles[i - 1].time)))
     throw Error(`${frame}: invalid or unordered candles`);
