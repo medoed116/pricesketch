@@ -149,6 +149,12 @@
         <button class="sheet-primary" type="submit">Применить стиль</button>
         <button class="drawing-dialog-button" type="button" id="workspace-lock">Заблокировать</button>
         <section id="workspace-advanced-settings">
+          <details id="workspace-template-settings"><summary>Шаблон стиля</summary>
+            <p>Сохраняются цвет, толщина и начертание выбранного рисунка. Шаблон общий для всех графиков.</p>
+            <button type="button" class="drawing-dialog-button" id="workspace-template-save">Сохранить текущий стиль</button>
+            <button type="button" class="drawing-dialog-button" id="workspace-template-load">Применить сохранённый</button>
+            <p role="status" id="workspace-template-status"></p>
+          </details>
           <details id="workspace-appearance-settings"><summary>Текст и отображение</summary>
             <label>Размер подписи<select id="workspace-appearance-font"><option>10</option><option>12</option><option>14</option><option>16</option><option>20</option><option>24</option></select></label>
             <label>Положение<select id="workspace-appearance-align"><option value="start">Начало</option><option value="center">Середина</option><option value="end">Конец</option></select></label>
