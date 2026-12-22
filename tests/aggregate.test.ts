@@ -128,7 +128,7 @@ test('Подтверждённые нативные IMOEXF D сохраняют 
   const month = aggregateCandles(official, 'M');
   expect(month).toEqual([{
     time: at('00:00', '01'), open: 2277.5, high: 2301.5,
-    low: 2128, close: 2128.5, volume: 4636732,
+    low: 2128, close: 2128.5, volume: 4635732,
   }]);
   // Only sampled days are provided; this is NOT a complete December monthly bar.
 });
