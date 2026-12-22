@@ -59,13 +59,24 @@ const icons: Record<CatalogTool, string> = {
   'elliott-double': 'M1 4l7 15 6 -10 8 10', 'elliott-triple': 'M1 3l5 16 5 -10 4 8 4 -7 4 12',
 };
 
+export const drawingFavoritesKey = 'replicatw.drawings.favorites';
+export const drawingFavoritesChanged = 'pricesketch:drawing-favorites-changed';
+export function readDrawingFavorites(): Set<CatalogTool> {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(drawingFavoritesKey) || '[]');
+    return new Set(Array.isArray(stored) ? stored.filter((tool): tool is CatalogTool => typeof tool === 'string' && Object.hasOwn(names, tool)) : []);
+  } catch { return new Set(); }
+}
+export function saveDrawingFavorites(favorites: ReadonlySet<CatalogTool>): void {
+  try { localStorage.setItem(drawingFavoritesKey, JSON.stringify([...favorites])); } catch { /* Session-only favorites. */ }
+  window.dispatchEvent(new Event(drawingFavoritesChanged));
+}
+
 export function installCatalog(choose: (tool: CatalogTool) => void) {
   const list = document.getElementById('drawing-tool-list')!;
   const tabs = document.getElementById('drawing-groups')!;
   const search = document.querySelector<HTMLInputElement>('#drawing-search')!;
-  const prefs = 'replicatw.drawings.favorites';
-  let favorites = new Set<CatalogTool>();
-  try { favorites = new Set(JSON.parse(localStorage.getItem(prefs) || '[]')); } catch { /* Настройки по умолчанию. */ }
+  let favorites = readDrawingFavorites();
   let group = 'Линии тренда';
   let selected: CatalogTool;
   function render() {
@@ -87,7 +98,7 @@ export function installCatalog(choose: (tool: CatalogTool) => void) {
       button.toggleAttribute('data-star', favorites.has(tool));
       const toggle = () => {
         if (favorites.has(tool)) favorites.delete(tool); else favorites.add(tool);
-        try { localStorage.setItem(prefs, JSON.stringify([...favorites])); } catch { /* Выбор действует в этом сеансе. */ }
+        saveDrawingFavorites(favorites);
         button.toggleAttribute('data-star', favorites.has(tool));
       };
       let timer: number | undefined, held = false;
@@ -107,6 +118,7 @@ export function installCatalog(choose: (tool: CatalogTool) => void) {
     tabs.append(tab);
   }
   search.oninput = render;
+  window.addEventListener(drawingFavoritesChanged, () => { favorites = readDrawingFavorites(); render(); });
   render();
   return (tool: CatalogTool) => {
     selected = tool;
