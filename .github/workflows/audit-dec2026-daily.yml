@@ -23,6 +23,9 @@ jobs:
         run: node --test scripts/audit-dec2026-daily.test.mjs
       - name: Read official MOEX candles and full published PriceSketch history
         run: node scripts/audit-dec2026-daily.mjs
+      - name: Compare TradingView closes with historical MOEX settlement fields
+        if: always()
+        run: node scripts/audit-dec2026-settlement.mjs
       - name: Preserve evidence even on MOEX failure
         if: always()
         uses: actions/upload-artifact@v4
