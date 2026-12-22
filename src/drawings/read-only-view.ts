@@ -4,6 +4,7 @@ import type { MoexCandle } from '../data/moex';
 import { onDrawingsChange, readDrawings, readMagnetMode } from '../storage/drawings';
 import { createProjection } from './geometry';
 import { createDrawingPrimitive } from './primitive';
+import { createDrawing } from './model';
 import type { Drawing, DrawingPoint } from './model';
 import type { Pixel } from './geometry';
 import { pickShape, translateDrawing } from './shapes';
@@ -26,6 +27,7 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
   let anchors: readonly DrawingPoint[] = [];
   let selected: string | undefined;
   let draft: Drawing | undefined;
+  let stroke: Drawing | undefined;
   let disposed = false;
   let generation = 0;
   const visible = () => isHidden('drawings') ? [] : lines.filter(line =>
@@ -34,7 +36,8 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
     (!line.appearance?.frames || line.appearance.frames.includes(frame)));
   const drawing = createDrawingPrimitive(projection, () => {
     const source = visible();
-    return { lines: draft ? source.map(line => line.id === draft?.id ? draft : line) : source,
+    const preview = draft ? source.map(line => line.id === draft?.id ? draft : line) : source;
+    return { lines: stroke && !isHidden('drawings') ? [...preview, stroke] : preview,
       selected, anchors: isHidden('drawings') ? [] : anchors };
   });
   series.attachPrimitive(drawing.primitive);
@@ -60,17 +63,17 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
       projection.setData(bars, frame);
       if (ticker !== nextTicker) {
         ticker = nextTicker;
-        lines = []; selected = undefined; draft = undefined;
+        lines = []; selected = undefined; draft = undefined; stroke = undefined;
         projection.setTicker(ticker);
         reload();
       }
       drawing.redraw();
     },
-    pointAt(pixel: Pixel): DrawingPoint | undefined {
+    pointAt(pixel: Pixel, magnet = true): DrawingPoint | undefined {
       if (disposed || !ticker || isHidden('drawings')) return undefined;
       const transform = projection.transform();
       if (!transform || pixel.x < 0 || pixel.y < 0 || pixel.x >= transform.size.width || pixel.y >= transform.size.height) return undefined;
-      return transform.unproject(pixel, readMagnetMode());
+      return transform.unproject(pixel, magnet ? readMagnetMode() : 'off');
     },
     prepareAnchor(tool: AuxiliaryTool, point: DrawingPoint): DrawingPoint | undefined {
       const transform = projection.transform();
@@ -80,6 +83,11 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
     validPoints(tool: AuxiliaryTool, points: readonly DrawingPoint[]): boolean {
       const transform = projection.transform();
       return !disposed && !!transform && validAnchors(tool, points, transform);
+    },
+    strokePreview(points?: readonly DrawingPoint[]) {
+      if (disposed) return;
+      stroke = points && points.length >= 2 ? (stroke ? {...stroke, points} : createDrawing('brush', points)) : undefined;
+      drawing.redraw();
     },
     setAnchors(value: readonly DrawingPoint[]) {
       if (disposed) return;

@@ -4,6 +4,7 @@ import type { MoexCandle } from '../data/moex';
 import type { Drawing, DrawingPoint } from '../drawings/model';
 import type { DrawingTarget } from '../drawings/shapes';
 import type { AuxiliaryTool } from '../drawings/auxiliary-commands';
+import { maxAuxiliaryStrokePoints } from '../drawings/auxiliary-commands';
 import type { Instrument, Timeframe } from '../data/instruments';
 import type { ChartMode } from './workspace-model';
 import { displayFormatters, displayTimezone, onDisplayTimezoneChange } from './display-time';
@@ -86,9 +87,11 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   let nearStart: (() => void) | undefined;
   let drawingPoint: ((point: DrawingPoint) => void) | undefined;
   let placement = false;
+  let strokeFinish: ((points: readonly DrawingPoint[]) => void) | undefined;
   let editSelection: ((line?: Drawing) => void) | undefined;
   let editMove: ((expected: Drawing, moved: Drawing) => void) | undefined;
-  let gesture: { id: number; x: number; y: number; moved: boolean; target?: DrawingTarget } | undefined;
+  let gesture: { id: number; x: number; y: number; moved: boolean; target?: DrawingTarget;
+    stroke?: { points: DrawingPoint[]; last: {x:number;y:number} } } | undefined;
   const inputLifetime = new AbortController();
   const inputOptions = { capture: true, signal: inputLifetime.signal };
   function pixel(event: PointerEvent) {
@@ -99,6 +102,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     const previous = gesture;
     gesture = undefined;
     if (previous?.target) drawings.preview();
+    if (previous?.stroke) drawings.strokePreview();
     if (previous && container.hasPointerCapture(previous.id)) container.releasePointerCapture(previous.id);
   }
   function setDrawingPlacement(enabled: boolean) {
@@ -121,16 +125,37 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
       drawings.select(target?.shape.drawing.id);
       editSelection(target?.shape.drawing);
     }
-    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, target };
+    const initial = strokeFinish ? drawings.pointAt(start, false) : undefined;
+    if (strokeFinish && !initial) return;
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, target,
+      stroke: initial ? { points: [initial], last: start } : undefined };
     container.setPointerCapture(event.pointerId);
     event.preventDefault();
     event.stopPropagation();
   }, inputOptions);
+  function sampleStroke(event: PointerEvent, final = false): void {
+    const stroke = gesture?.stroke;
+    if (!stroke) return;
+    const p = pixel(event);
+    if (!final && Math.hypot(p.x-stroke.last.x,p.y-stroke.last.y) < 3) return;
+    const point = drawings.pointAt(p, final);
+    const last = stroke.points.at(-1);
+    if (!point || (last?.time === point.time && last.price === point.price)) return;
+    if (stroke.points.length < maxAuxiliaryStrokePoints) stroke.points.push(point);
+    else {
+      const previous = stroke.points[stroke.points.length-2];
+      if (previous.time === point.time && previous.price === point.price) return;
+      stroke.points[stroke.points.length-1] = point;
+    }
+    stroke.last = p;
+    drawings.strokePreview(stroke.points);
+  }
   container.addEventListener('pointermove', event => {
     if (!gesture || gesture.id !== event.pointerId) return;
     const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
     if (Math.hypot(dx, dy) >= 4) gesture.moved = true;
     if (gesture.moved && gesture.target) drawings.preview(drawings.move(gesture.target, dx, dy));
+    if (gesture.stroke) sampleStroke(event);
     event.stopPropagation();
   }, inputOptions);
   container.addEventListener('pointerup', event => {
@@ -139,9 +164,15 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     const tap = !gesture.moved && Math.hypot(dx, dy) < 4;
     const target = gesture.target;
     const moved = !tap && target ? drawings.move(target, dx, dy) : undefined;
+    if (gesture.stroke && !tap) sampleStroke(event, true);
+    const stroke = gesture.stroke?.points.slice();
     clearGesture();
     event.preventDefault();
     event.stopPropagation();
+    if (strokeFinish) {
+      if (stroke && stroke.length >= 2 && !tap) strokeFinish(stroke);
+      return;
+    }
     if (editSelection) {
       if (target && moved) editMove?.(target.shape.drawing, moved);
       return;
@@ -262,7 +293,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     clearGesture();
     inputLifetime.abort();
     container.classList.remove('workspace-drawing-placement');
-    drawingPoint = undefined;
+    drawingPoint = undefined; strokeFinish = undefined;
     editSelection = undefined; editMove = undefined;
     nearStart = undefined;
     priceControls.dispose();
@@ -277,6 +308,9 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     onNearStart(load: () => void) { nearStart = load; },
     onDrawingPoint(listener?: (point: DrawingPoint) => void) { drawingPoint = listener; },
     setDrawingPlacement,
+    setDrawingStroke(finish?: (points: readonly DrawingPoint[]) => void) {
+      clearGesture(); strokeFinish = finish; drawings.strokePreview();
+    },
     setDrawingEditing(select?: (line?: Drawing) => void, move?: (expected: Drawing, moved: Drawing) => void) {
       clearGesture();
       editSelection = select; editMove = move;

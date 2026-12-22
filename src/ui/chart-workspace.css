@@ -132,3 +132,5 @@
   #workspace-drawing-dialog[open] > .workspace-dialog-body { flex:0 1 auto; margin-top:auto; }
   #workspace-drawing-dialog[open] > .debug-heading { margin-top:0!important; }
 }
+
+#workspace-edit-strip button[hidden] { display:none!important; }
