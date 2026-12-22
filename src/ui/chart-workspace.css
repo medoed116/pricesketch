@@ -159,3 +159,8 @@
 
 #workspace-positions-open { flex:none; width:auto; min-width:58px; padding-inline:5px; }
 #workspace-positions-open:disabled {opacity:.45;}
+
+/* Auxiliary catalog search uses the same mobile-friendly field geometry as the main picker. */
+#workspace-drawing-search { box-sizing:border-box; width:calc(100% - 24px); margin:8px 12px; min-height:40px; padding:6px 10px; border:1px solid #555; border-radius:8px; background:#303033; color:#eee; font-size:16px; }
+.workspace-catalog-search-label { display:block; margin:8px 12px 0; color:var(--muted); font-size:12px; }
+#workspace-drawing-options :is(button,.workspace-drawing-group)[hidden] { display:none!important; }
