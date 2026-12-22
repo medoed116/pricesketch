@@ -1,6 +1,14 @@
 name: Audit MOEX futures calendar (manual, read-only)
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/settlement-price-projection
+    paths:
+      - '.github/workflows/audit-moex-futures-calendar.yml'
+      - 'scripts/audit-moex-futures-calendar.mjs'
+      - 'src/data/moex-futures-calendar.ts'
+      - 'tests/moex-futures-calendar.test.ts'
 permissions:
   contents: read
 jobs:
