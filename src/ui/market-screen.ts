@@ -32,7 +32,7 @@ interface Selection {
   loading: boolean;
 }
 
-export function installMarketScreen(chart: ReturnType<typeof mountChart>): void {
+export function installMarketScreen(chart: ReturnType<typeof mountChart>) {
   const preferences = readPreferences();
   const positionManager = installPositionManager(chart);
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
@@ -363,4 +363,5 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>): void 
     if (displayed?.history) updateSession(displayed, displayed.history);
   }, 30_000);
   void select(findInstrument(preferences.ticker)!, preferences.timeframe);
+  return positionManager;
 }

@@ -100,9 +100,9 @@ buildTime.textContent = new Intl.DateTimeFormat('ru-RU', {
 
 void import('./chart/candlesticks').then(({ mountChart }) => {
   const chart = mountChart(document.querySelector<HTMLElement>('#chart')!);
-  installMarketScreen(chart);
+  const positionManager=installMarketScreen(chart);
   installIndicatorMenu();
-  void import('./ui/chart-workspace').then(({ installChartWorkspace }) => installChartWorkspace(chart));
+  void import('./ui/chart-workspace').then(({ installChartWorkspace }) => installChartWorkspace(chart,positionManager));
 });
 
 import './ui/theme.css';

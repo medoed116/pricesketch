@@ -17,7 +17,8 @@ import type { BasicChartMode } from '../chart/price-view';
 import { createPaneMarketController, createPaneMarketSource } from '../data/pane-market';
 import { createMarketPoller, subscribeMarketRapid } from '../data/market-polling';
 import type { PaneMarketState } from '../data/pane-market';
-import { instruments, timeframes } from '../data/instruments';
+import { findInstrument, instruments, timeframes } from '../data/instruments';
+import type { installPositionManager } from './position-manager';
 import { readPreferences } from '../data/market-storage';
 import { formatDisplayTime, onDisplayTimezoneChange } from '../chart/display-time';
 
@@ -45,7 +46,8 @@ function selectOptions(select: HTMLSelectElement, options: readonly { value: str
     option.value = item.value; option.textContent = item.label; select.append(option);
   }
 }
-export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>, 'createAuxiliaryDrawing' | 'editAuxiliaryDrawing' | 'endPrimaryDrawing'>): void {
+export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>, 'createAuxiliaryDrawing' | 'editAuxiliaryDrawing' | 'endPrimaryDrawing'>,
+  positions:Pick<ReturnType<typeof installPositionManager>,'openForMarket'>): void {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id)! as T;
   const host = $('chart-workspace');
   const primaryArea = $('chart-area');
@@ -73,7 +75,15 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   const auxFrame = document.createElement('button');
   auxFrame.type = 'button'; auxFrame.id = 'workspace-active-timeframe';
   auxFrame.setAttribute('aria-label', 'Таймфрейм активного графика');
-  auxToolbar.append(auxTicker, auxFrame);
+  const auxPositions=document.createElement('button');
+  auxPositions.type='button';auxPositions.id='workspace-positions-open';auxPositions.className='position-toolbar-button';
+  auxPositions.textContent='Позиции';auxPositions.setAttribute('aria-label','Позиции и журнал активного графика');
+  auxPositions.disabled=true;
+  auxPositions.onclick=()=>{
+    const id=workspace.active;
+    if(id!=='a')mounted.get(id)?.openPositions();
+  };
+  auxToolbar.append(auxTicker, auxFrame, auxPositions);
   primaryToolbar.before(auxToolbar);
   const auxType = document.createElement('button');
   auxType.type = 'button'; auxType.id = 'workspace-active-type';
@@ -242,6 +252,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     noticeRow.hidden = !auxiliary;
     if (!auxiliary) editStrip.hidden = true;
     if (auxiliary) {
+      auxPositions.disabled=!mounted.get(active)?.canOpenPositions();
       const settings = workspace.panes[active];
       auxTicker.textContent = active.toUpperCase() + ' · ' + settings.ticker;
       auxFrame.textContent = settings.timeframe;
@@ -492,6 +503,21 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       } else saveCreation(selectedTool, next);
     });
     let lastState: PaneMarketState = { phase: 'idle' };
+    function positionMarket(){
+      if(disposed||!active||lastState.phase!=='ready')return undefined;
+      const snapshot=lastState.snapshot, last=snapshot?.candles.at(-1);
+      if(!snapshot||snapshot.ticker!==lastState.market.ticker||snapshot.timeframe!==lastState.market.timeframe||
+        !last||!Number.isFinite(last.close)||last.close<=0||!Number.isFinite(last.time))return undefined;
+      const instrument=findInstrument(snapshot.ticker);
+      return instrument?{instrument,quote:{price:last.close,time:last.time}}:undefined;
+    }
+    function canOpenPositions(){return !!positionMarket();}
+    function openPositions(){
+      const context=positionMarket();
+      if(!context)return;
+      cancelDrawing();
+      positions.openForMarket(context.instrument,context.quote);
+    }
     function renderStatus() {
       if (lastState.phase === 'idle') return;
       const state = lastState;
@@ -521,6 +547,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
         updateDrawingHint();
       }
       renderStatus();
+      if(active)auxPositions.disabled=!canOpenPositions();
     });
     view.onNearStart(() => { if (!document.hidden) void market.loadEarlier(); });
     const unsubscribe = onDisplayTimezoneChange(renderStatus);
@@ -560,6 +587,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     if (document.hidden) pause();
     return {
       apply, beginCapture, beginDrawing, beginEdit, applyEdit, deleteSelected, editSelectedText, editSelectedStyle, finishDrawing, cancelDrawing, canDraw, drawingHint,
+      canOpenPositions,openPositions,
       setActive(value: boolean) {
         if (active && !value) cancelDrawing();
         active = value;

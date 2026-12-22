@@ -109,6 +109,7 @@ function specFromPosition(position: PositionRecord): InstrumentSpec | undefined 
 }
 export function installPositionManager(chart: ChartBridge): {
   setMarket(instrument: Instrument, quote: Quote): void;
+  openForMarket(instrument: Instrument, quote: Quote): boolean;
   setPortfolioMarket(instrument: Instrument, quote: Quote, lastMinute?: number, marketClosed?: boolean, snapshotTime?: number): void;
   setPortfolioMarketError(message?: string): void;
   clearPortfolioMarket(ticker: string): void;
@@ -130,6 +131,8 @@ export function installPositionManager(chart: ChartBridge): {
   const quoteFreshness = new Map<string, 'fresh' | 'stale'>();
   let currentInstrument: Instrument | undefined;
   let currentQuote: Quote | undefined;
+  let primaryMarket: {instrument:Instrument;quote:Quote}|undefined;
+  let auxiliaryMarket: {instrument:Instrument;quote:Quote}|undefined;
   let entryPriceEdited = false;
   let editingPositionId: string | undefined;
   let activeTab: 'entry' | 'open' | 'journal' = 'entry';
@@ -253,10 +256,11 @@ export function installPositionManager(chart: ChartBridge): {
       button.setAttribute('aria-pressed', String(button.dataset.positionTab === tab));
     }
     for (const key of ['entry', 'open', 'journal']) panel(key).hidden = key !== tab;
-    if (tab !== 'entry') editingPositionId = undefined;
+    if (tab !== 'entry' && editingPositionId) resetEntryForm();
     render();
   }
   function open(tab: 'entry' | 'open' | 'journal'): void {
+    if(entrySubmitting)return;
     setTab(tab);
     if (!dialog.open) dialog.showModal();
   }
@@ -382,6 +386,9 @@ export function installPositionManager(chart: ChartBridge): {
   function resetEntryForm(): void {
     editingPositionId = undefined;
     entryPriceEdited = false;
+    const origin=auxiliaryMarket??primaryMarket;
+    currentInstrument=origin?.instrument;
+    currentQuote=origin?.quote;
     byId<HTMLFormElement>('position-entry-form').reset();
     byId<HTMLInputElement>('position-auto-follow').checked = state.settings.autoFollow;
     byId<HTMLInputElement>('position-follow-offset').value = String(state.settings.followOffsetBars);
@@ -394,11 +401,18 @@ export function installPositionManager(chart: ChartBridge): {
       byId<HTMLSelectElement>('position-direction').value = 'long';
       byId<HTMLInputElement>('position-entry-price').value = currentQuote ? String(currentQuote.price) : '';
     }
+    else byId<HTMLOutputElement>('position-ticker').textContent='—';
     openedAtInput.value = localDateTimeValue(Date.now() / 1000);
     showPlan();
   }
   byId<HTMLButtonElement>('position-cancel-edit').onclick = resetEntryForm;
   let entrySubmitting = false;
+  function releaseAuxiliaryMarket(){
+    if(!auxiliaryMarket||dialog.open||entrySubmitting)return;
+    auxiliaryMarket=undefined;
+    resetEntryForm();
+  }
+  dialog.addEventListener('close',releaseAuxiliaryMarket);
   byId<HTMLFormElement>('position-entry-form').addEventListener('submit', async event => {
     event.preventDefault();
     if (entrySubmitting) return;
@@ -421,6 +435,7 @@ export function installPositionManager(chart: ChartBridge): {
       const existing = isEditing ? state.positions.find(position => position.id === editingPositionId) : undefined;
       if (isEditing && !existing) throw new Error('Редактируемая позиция больше не найдена');
       if (existing) {
+        if(existing.ticker!==spec.ticker)throw Error('Тикер редактируемой позиции изменился. Откройте форму заново.');
         const slices = state.journal.filter(slice => slice.positionId === existing.id);
         const aggregate = aggregateClosedSlices(slices);
         if (aggregate.closeLots > qty) throw new RangeError('Объём не может быть меньше уже закрытого количества');
@@ -494,7 +509,7 @@ export function installPositionManager(chart: ChartBridge): {
       const failed = wantsLine && state.positions.find(item => item.id === opened.id)?.drawingSyncStatus === 'error';
       resetEntryForm(); setTab('open'); announce(failed ? 'Позиция сохранена; линия ожидает синхронизации.' : 'Независимая позиция сохранена.', failed);
     } catch (error) { announce(error instanceof Error ? error.message : 'Проверьте поля сделки.', true); }
-    finally { entrySubmitting = false; submitButton.disabled = false; }
+    finally { entrySubmitting = false; submitButton.disabled = false; releaseAuxiliaryMarket(); }
   });
 
   async function syncDrawingSnapshot(snapshot: { ticker: string; lines: Drawing[] }): Promise<void> {
@@ -1104,9 +1119,19 @@ export function installPositionManager(chart: ChartBridge): {
   chart.setShowAverageEntryLine(state.settings.showAverageEntryLine);
   render();
   return {
+    openForMarket(instrument,quote){
+      if(dialog.open||entrySubmitting||!Number.isFinite(quote.price)||quote.price<=0||!Number.isFinite(quote.time))return false;
+      auxiliaryMarket={instrument,quote:{...quote}};
+      resetEntryForm();
+      announce('График '+instrument.ticker+' · цена из выбранного окна. Позиции и журнал общие.');
+      open('entry');
+      return true;
+    },
     setMarket(instrument, quote) {
-      const tickerChanged = currentInstrument?.ticker !== instrument.ticker;
       if (!Number.isFinite(quote.price) || quote.price <= 0 || !Number.isFinite(quote.time)) return;
+      primaryMarket={instrument,quote:{...quote}};
+      if(auxiliaryMarket||editingPositionId){refreshLiveValues();return;}
+      const tickerChanged = currentInstrument?.ticker !== instrument.ticker;
       currentInstrument = instrument; currentQuote = quote;
       if (!editingPositionId && tickerChanged) entryPriceEdited = false;
       if (!editingPositionId && tickerChanged) {
