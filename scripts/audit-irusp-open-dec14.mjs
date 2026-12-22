@@ -27,6 +27,17 @@ for(const symbol of ['MMZ6','MMH7','MMM7','IMOEXF']){
   }
   all.sort((a,b)=>a.begin.localeCompare(b.begin));
   item.count=all.length;item.first=all.slice(0,15);
+  // Candidate openings are evidence, not a TradingView session rule.
+  const day14=all.filter(x=>x.begin.startsWith('2026-12-14 '));
+  const openAt=minute=>day14.find(x=>x.begin==='2026-12-14 '+minute+':00')?.open??null;
+  item.openCandidates={
+   firstObserved:day14[0]?{minute:day14[0].begin,open:day14[0].open}:null,
+   at0659:openAt('06:59'),at0700:openAt('07:00'),
+   at0959:openAt('09:59'),at1000:openAt('10:00'),
+   targetTradingView:2219,
+   exactMatch:Object.entries({at0659:openAt('06:59'),at0700:openAt('07:00'),at0959:openAt('09:59'),at1000:openAt('10:00')})
+    .filter(([,value])=>value===2219).map(([name])=>name)
+  };
   item.sessionBoundaries=Object.fromEntries(['2026-12-12','2026-12-13','2026-12-14'].map(date=>{
    const day=all.filter(x=>x.begin.startsWith(date));
    return [date,{count:day.length,first:day.slice(0,5),last:day.slice(-3),
