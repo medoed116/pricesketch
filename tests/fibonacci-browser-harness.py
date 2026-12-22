@@ -414,6 +414,19 @@ def chart_smoke(browser):
             page.locator('#workspace-drawing-options button[data-action="undo"]').click()
             expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")
             assert read_aux() == []
+        # All three remaining drawing-only tools must not open actual positions.
+        for kind,anchors in (("info-line",((.25,.45),(.55,.55))),
+                             ("long-position",((.25,.45),(.55,.25),(.55,.68))),
+                             ("short-position",((.25,.45),(.55,.68),(.55,.25)))):
+            choose_aux(kind)
+            for px,py in anchors:
+                tap_aux(px,py)
+            expect(page.locator("#workspace-active-notice")).to_contain_text("Рисунок сохранён")
+            assert len(read_aux())==1 and read_aux()[0]["type"]==kind
+            assert not read_aux()[0].get("positionLink")
+            undo_aux()
+        assert not page.evaluate("JSON.parse(localStorage.getItem('pricesketch.open-positions.v1')||'{\"data\":[]}').data.length")
+        print("PASS all 46 drawing tools including unlinked risk and data drawings",flush=True)
         choose_aux("path")
         for px,py in ((.20,.32),(.32,.65),(.47,.40),(.60,.60)):
             tap_aux(px,py)

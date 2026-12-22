@@ -12,6 +12,7 @@ import type { Pixel } from './geometry';
 import { pickShape, translateDrawing } from './shapes';
 import type { DrawingTarget } from './shapes';
 import { canSelectAuxiliaryDrawing, canEditAuxiliaryDrawing } from './auxiliary-commands';
+import { isPortfolioLine } from './financial-selection';
 import type { AuxiliaryTool } from './auxiliary-commands';
 import { validAnchors } from './placement';
 import type { CandleCapture } from './candle-capture';
@@ -115,13 +116,14 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
     },
     pick(pixel: Pixel): DrawingTarget | undefined {
       const transform = projection.transform();
-      if (disposed || !transform || isHidden('drawings')) return undefined;
-      return pickShape(visible().filter(canSelectAuxiliaryDrawing), selected, pixel, transform);
+      if (disposed || !transform) return undefined;
+      return pickShape(visible().filter(line=>canSelectAuxiliaryDrawing(line)||isPortfolioLine(line)), selected, pixel, transform);
     },
     move(target: DrawingTarget, dx: number, dy: number): Drawing | undefined {
       const transform = projection.transform();
-      if (disposed || !transform || isHidden('drawings')) return undefined;
-      if (!canEditAuxiliaryDrawing(target.shape.drawing)) return undefined;
+      if (disposed || !transform) return undefined;
+      const line=target.shape.drawing;
+      if(!visible().some(value=>value.id===line.id)||!canEditAuxiliaryDrawing(line))return undefined;
       const moved = translateDrawing(target, transform, dx, dy, readMagnetMode());
       return validAnchors(moved.type, moved.points, transform) ? moved : undefined;
     },

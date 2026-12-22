@@ -8,6 +8,7 @@ import { findInstrument } from '../data/instruments';
 import type { Instrument } from '../data/instruments';
 import type { mountChart } from '../chart/candlesticks';
 import type { BadgeAnchor, Drawing } from '../drawings/model';
+import { resolveFinancialSelection } from '../drawings/financial-selection';
 import { loadPositionPortfolio, savePositionPortfolio } from '../storage/position-portfolio';
 import type { PositionPortfolioState, StorageLike, TradeJournalEntry } from '../storage/position-portfolio';
 import { reconcilePositionJournal, validateCloseTimestamp, retimeJournalEntry } from '../storage/position-transactions';
@@ -110,6 +111,7 @@ function specFromPosition(position: PositionRecord): InstrumentSpec | undefined 
 export function installPositionManager(chart: ChartBridge): {
   setMarket(instrument: Instrument, quote: Quote): void;
   openForMarket(instrument: Instrument, quote: Quote): boolean;
+  openForDrawing(instrument:Instrument,quote:Quote,line:Drawing):boolean;
   setPortfolioMarket(instrument: Instrument, quote: Quote, lastMinute?: number, marketClosed?: boolean, snapshotTime?: number): void;
   setPortfolioMarketError(message?: string): void;
   clearPortfolioMarket(ticker: string): void;
@@ -1046,7 +1048,7 @@ export function installPositionManager(chart: ChartBridge): {
     const entries = [...state.journal].sort((a, b) => b.closedAtTime - a.closedAtTime);
     if (!entries.length) { const empty = document.createElement('p'); empty.className = 'position-hint'; empty.textContent = 'Закрытых сделок пока нет.'; host.append(empty); return; }
     for (const entry of entries) {
-      const card = document.createElement('article'); card.className = 'position-card journal-entry';
+      const card = document.createElement('article'); card.className = 'position-card journal-entry';card.dataset.journalId=entry.id;
       const head = document.createElement('header'); const title = document.createElement('strong');
       title.textContent = `${entry.ticker} · ${entry.direction === 'long' ? 'Long' : 'Short'} · закрыто ${entry.closeLots} лот`;
       const stamp = document.createElement('small'); stamp.textContent = localDateTimeValue(entry.closedAtTime).replace('T', ' ') + ' (' + displayTimezoneTag() + ')'; head.append(title, stamp); card.append(head);
@@ -1119,6 +1121,22 @@ export function installPositionManager(chart: ChartBridge): {
   chart.setShowAverageEntryLine(state.settings.showAverageEntryLine);
   render();
   return {
+    openForDrawing(instrument,quote,line){
+      if(dialog.open||entrySubmitting||!Number.isFinite(quote.price)||quote.price<=0||!Number.isFinite(quote.time))return false;
+      const target=resolveFinancialSelection(instrument.ticker,line,state.positions,state.journal);
+      if(!target)return false;
+      auxiliaryMarket={instrument,quote:{...quote}};
+      resetEntryForm();editingJournalId=undefined;
+      open(target.kind==='position'?'open':'journal');
+      const selector=target.kind==='position'?'data-position-id':'data-journal-id';
+      const card=dialog.querySelector<HTMLElement>('['+selector+'="'+CSS.escape(target.id)+'"]');
+      if(card){
+        card.classList.add('position-selected-from-chart');
+        card.scrollIntoView({block:'nearest'});
+      }
+      announce(target.kind==='position'?'Выбрана позиция '+instrument.ticker:'Выбрано закрытие '+instrument.ticker);
+      return true;
+    },
     openForMarket(instrument,quote){
       if(dialog.open||entrySubmitting||!Number.isFinite(quote.price)||quote.price<=0||!Number.isFinite(quote.time))return false;
       auxiliaryMarket={instrument,quote:{...quote}};

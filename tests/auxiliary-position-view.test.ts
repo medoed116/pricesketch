@@ -40,6 +40,7 @@ test('average entries use one source document and actual pane close, never a sec
   expect(auxiliaryAverageEntries([missing],bars,true)).toEqual([]);
   expect(JSON.stringify(lines)).toBe(before);
   const doc={...emptyDocument,lines};
-  for(const expected of [active,closed,long])expect(applyAuxiliaryEdit(doc,{kind:'delete',expected})).toBeUndefined();
+  for(const expected of [active,closed])expect(applyAuxiliaryEdit(doc,{kind:'delete',expected})).toBeUndefined();
+  expect(applyAuxiliaryEdit(doc,{kind:'delete',expected:long})?.lines).toEqual([active,closed,trend]);
   expect(applyAuxiliaryEdit({...doc,undo:[[trend]]},{kind:'undo'})).toBeUndefined();
 });

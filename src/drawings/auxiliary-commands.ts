@@ -9,7 +9,7 @@ import { isWave } from './elliott';
 import { isFibonacci, normaliseFibonacciLevels, validFibonacciOptions } from './fibonacci';
 import type { FibonacciOptions } from './fibonacci';
 
-// Non-financial drawing tools, including variable-anchor and annotation flows.
+// Drawing tools only. Risk tools and unlinked data lines have no portfolio side effects.
 export const auxiliaryToolGroups = {
   'Линии': ['trend-line', 'ray', 'extended-line', 'trend-angle', 'horizontal-line', 'horizontal-ray', 'vertical-line', 'cross-line'],
   'Каналы и вилы': ['channel', 'flat-channel', 'disjoint-channel', 'pitchfork', 'modified-schiff'],
@@ -18,6 +18,7 @@ export const auxiliaryToolGroups = {
   'Фигуры': ['arrow', 'rectangle', 'rotated-rectangle', 'circle', 'ellipse', 'triangle', 'path', 'brush'],
   'Текст': ['text', 'text-note', 'price-note', 'comment'],
   'Измерения': ['ruler', 'price-range', 'date-range', 'date-price-range', 'range-volume'],
+  'Торговые инструменты': ['info-line','long-position','short-position'],
 } as const;
 export type AuxiliaryTool = typeof auxiliaryToolGroups[keyof typeof auxiliaryToolGroups][number];
 export const auxiliaryTools = Object.fromEntries(Object.values(auxiliaryToolGroups).flat().map(tool => [tool, drawingTools[tool]])) as Record<AuxiliaryTool, string>;
@@ -63,7 +64,7 @@ export type AuxiliaryEditCommand =
   | { readonly kind: 'undo' | 'redo' };
 
 export function canSelectAuxiliaryDrawing(line: Drawing): boolean {
-  return Object.hasOwn(auxiliaryTools, line.type) && !line.alert;
+  return Object.hasOwn(auxiliaryTools, line.type) && !line.alert && !(line.type==='info-line'&&line.positionLink);
 }
 export function canEditAuxiliaryDrawing(line: Drawing): boolean {
   return canSelectAuxiliaryDrawing(line) && !line.locked;
