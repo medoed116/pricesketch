@@ -1,5 +1,5 @@
 import { createDrawing, drawingTools, editDocument, isAnnotation, stepHistory } from './model';
-import type { Drawing, DrawingDocument, DrawingPoint } from './model';
+import type { Drawing, DrawingDocument, DrawingPoint, LineStyle } from './model';
 import { steps, validAnchors } from './placement';
 
 // Non-financial drawing tools, including variable-anchor and annotation flows.
@@ -45,6 +45,7 @@ export type AuxiliaryEditCommand =
   | { readonly kind: 'move'; readonly expected: Drawing; readonly points: readonly DrawingPoint[] }
   | { readonly kind: 'delete'; readonly expected: Drawing }
   | { readonly kind: 'text'; readonly expected: Drawing; readonly text: string }
+  | { readonly kind: 'style'; readonly expected: Drawing; readonly style: LineStyle; readonly label: string }
   | { readonly kind: 'undo' | 'redo' };
 
 export function canEditAuxiliaryDrawing(line: Drawing): boolean {
@@ -70,6 +71,15 @@ export function applyAuxiliaryEdit(document: DrawingDocument, command: Auxiliary
     const text = command.text.trim();
     if (!('text' in current) || !text || text.length > 160 || current.text === text) return undefined;
     return editDocument(document, document.lines.map(line => line === current ? {...current, text} : line));
+  }
+  if (command.kind === 'style') {
+    const {color,width,dash}=command.style;
+    const label=command.label.trim();
+    if (!/^#[0-9a-f]{6}$/i.test(color) || ![1,2,3,4,5].includes(width) ||
+        !['solid','dashed','dotted'].includes(dash) || label.length>160) return undefined;
+    if (equal(current.style,command.style) && (current.label??'')===label) return undefined;
+    const style:LineStyle={color,width,dash};
+    return editDocument(document,document.lines.map(line=>line===current?{...line,style,label:label||undefined}:line));
   }
   const points = command.points;
   if (points.length !== current.points.length || !points.every(p => Number.isFinite(p.time) && Number.isFinite(p.price)) ||

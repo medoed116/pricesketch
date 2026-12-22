@@ -134,3 +134,13 @@
 }
 
 #workspace-edit-strip button[hidden] { display:none!important; }
+
+#workspace-style-form input, #workspace-coordinate-fields input { box-sizing:border-box; min-width:0; width:100%; min-height:40px; background:#303033;color:#eee;border:1px solid #545459;border-radius:8px;padding:0 5px;font-size:16px; }
+#workspace-style-form [hidden] { display:none!important; }
+#workspace-coordinate-fields fieldset {display:grid;grid-template-columns:minmax(0,1.7fr) minmax(65px,1fr);gap:8px;padding:9px 0;margin:0;border:0;border-top:1px solid #464649;min-width:0;}
+#workspace-coordinate-fields legend,#workspace-coordinate-fields label {font-size:12px;color:#bcbcc3;}
+#workspace-coordinate-status {color:#ff9b9b;}
+@media(max-width:900px),(max-height:500px) {
+  :is(#workspace-style-dialog,#workspace-coordinates-dialog)[open] > .workspace-dialog-body {flex:0 1 auto;margin-top:auto;}
+  :is(#workspace-style-dialog,#workspace-coordinates-dialog)[open] > .debug-heading {margin-top:0!important;}
+}

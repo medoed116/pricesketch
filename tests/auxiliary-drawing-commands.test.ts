@@ -102,3 +102,19 @@ test('annotations are validated and edited with identity and stale-command prote
     else expect(appendAuxiliaryDrawing(emptyDocument,command)?.lines[0]).toMatchObject({text:''});
   }
 });
+
+test('auxiliary style is atomic and preserves coordinates, identity and specialized fields',()=>{
+  const line={...createDrawing('fib-retracement',points),levels:[0,.5,1],label:'old'};
+  const before={...emptyDocument,lines:[line]};
+  const style={color:'#123456',width:3,dash:'dashed'} as const;
+  const after=applyAuxiliaryEdit(before,{kind:'style',expected:line,style,label:'  new  '})!;
+  expect(after.lines[0]).toEqual({...line,style,label:'new'});
+  expect(applyAuxiliaryEdit(after,{kind:'undo'})?.lines).toEqual(before.lines);
+  expect(applyAuxiliaryEdit(after,{kind:'style',expected:line,style,label:'stale'})).toBeUndefined();
+  expect(applyAuxiliaryEdit(before,{kind:'style',expected:line,style:{...style,width:99},label:''})).toBeUndefined();
+  expect(applyAuxiliaryEdit(before,{kind:'style',expected:line,style:{...style,color:'red'},label:''})).toBeUndefined();
+  const locked={...line,locked:true};
+  expect(applyAuxiliaryEdit({...before,lines:[locked]},{kind:'style',expected:locked,style,label:''})).toBeUndefined();
+  const finance=createDrawing('info-line',points);
+  expect(applyAuxiliaryEdit({...before,lines:[finance]},{kind:'style',expected:finance,style,label:''})).toBeUndefined();
+});
