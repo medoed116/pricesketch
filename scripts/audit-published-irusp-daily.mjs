@@ -2,7 +2,7 @@
 // No production writes. Fails closed on missing, stale or contradictory evidence.
 const root = 'https://medoed116.github.io/pricesketch/data/market';
 const iss = 'https://iss.moex.com/iss/engines/futures/markets/forts/boards/RFUD/securities/IMOEXF/candles.json';
-const target = '2026-12-14';
+const targets = ['2026-12-07', '2026-12-14', '2026-12-21'];
 const fields = ['open', 'high', 'low', 'close', 'volume'];
 const getJson = async url => {
   const response = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'cache-control': 'no-cache' } });
@@ -27,25 +27,29 @@ const tradingDate = candle => {
   const parts = Object.fromEntries(moscowDate.formatToParts(new Date(candle.time * 1000)).map(({ type, value }) => [type, value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
-const matching = candles.filter(candle => tradingDate(candle) === target);
-if (matching.length !== 1) throw Error(`Expected one daily candle for ${target}, found ${matching.length}`);
-const day = matching[0];
-if (!day) throw Error('Historical date absent from published daily snapshot');
 const query = new URL(iss);
-for (const [key, value] of Object.entries({ from: target, till: target, interval: '24', 'iss.meta': 'off' }))
+for (const [key, value] of Object.entries({ from: targets[0], till: targets.at(-1), interval: '24', 'iss.meta': 'off' }))
   query.searchParams.set(key, value);
 const table = (await getJson(query.href)).candles;
 if (!table?.columns || !Array.isArray(table.data)) throw Error('Invalid native ISS response');
 const indices = Object.fromEntries(fields.map(field => [field, table.columns.indexOf(field)]));
 if (Object.values(indices).some(index => index < 0)) throw Error('ISS OHLCV columns missing');
 const begin = table.columns.indexOf('begin');
-const native = table.data.find(row => row[begin]?.startsWith(target + ' '));
-if (!native) throw Error('Native daily candle absent');
-const differences = fields.filter(field => day[field] !== native[indices[field]]);
-const report = { target, ticker: 'IRUS.P', source: 'MOEX IMOEXF RFUD native 1D',
+const comparisons = targets.map(target => {
+  const matching = candles.filter(candle => tradingDate(candle) === target);
+  if (matching.length !== 1) throw Error(`Expected one daily candle for ${target}, found ${matching.length}`);
+  const day = matching[0];
+  const matchingNative = table.data.filter(row => row[begin]?.startsWith(target + ' '));
+  if (matchingNative.length !== 1) throw Error(`Expected one native candle for ${target}, found ${matchingNative.length}`);
+  const native = matchingNative[0];
+  const differences = fields.filter(field => day[field] !== native[indices[field]]);
+  return { date: target,
+    published: Object.fromEntries(fields.map(field => [field, day[field]])),
+    official: Object.fromEntries(fields.map(field => [field, native[indices[field]]])),
+    differences };
+});
+const report = { ticker: 'IRUS.P', source: 'MOEX IMOEXF RFUD native 1D',
   dataVersion: first.dataVersion, updatedAt: first.updatedAt, pages: first.pages,
-  published: Object.fromEntries(fields.map(field => [field, day[field]])),
-  official: Object.fromEntries(fields.map(field => [field, native[indices[field]]])),
-  differences, status: differences.length ? 'mismatch' : 'confirmed' };
+  comparisons, status: comparisons.some(item => item.differences.length) ? 'mismatch' : 'confirmed' };
 console.log(JSON.stringify(report, null, 2));
-if (differences.length) process.exitCode = 1;
+if (report.status !== 'confirmed') process.exitCode = 1;
