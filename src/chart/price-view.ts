@@ -329,7 +329,8 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
       const scroll = chart.options().handleScroll;
       return {
         mode, ticker: snapshot?.ticker, timeframe: snapshot?.timeframe, dataVersion: snapshot?.dataVersion,
-        renderedBars: renderer.count(), drawingCount: drawings.count(), range: scale.getVisibleLogicalRange(),
+        renderedBars: renderer.count(), drawingCount: drawings.count(), financialDrawingCount:drawings.financialCount(),
+        averageEntryCount:drawings.averageCount(), range: scale.getVisibleLogicalRange(),
         timeVisible: scale.options().timeVisible,
         verticalTouchDrag: typeof scroll === 'boolean' ? scroll : scroll.vertTouchDrag,
         priceAutoScale: chart.priceScale('right').options().autoScale,
