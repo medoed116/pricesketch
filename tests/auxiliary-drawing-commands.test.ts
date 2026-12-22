@@ -17,12 +17,12 @@ test('auxiliary command appends against latest document and shares undo history'
   expect(stepHistory(stepHistory(c,'undo'),'redo').lines).toEqual(c.lines);
   expect(before.lines).toEqual([a]);
 });
-test('invalid anchors and unsupported financial tools cannot modify the document', () => {
+test('invalid anchors and incomplete risk tools cannot modify the document', () => {
   for (const command of [
     {tool:'rectangle',points:[points[0],points[0]]},
     {tool:'trend-line',points:[points[0]]},
     {tool:'vertical-line',points:[{time:NaN,price:1}]},
-    {tool:'info-line',points},
+    {tool:'info-line',points:[points[0]]},
     {tool:'long-position',points},
   ]) expect(appendAuxiliaryDrawing(emptyDocument,command as AuxiliaryDrawingCommand)).toBeUndefined();
 });
@@ -42,7 +42,7 @@ test('move, delete and shared undo/redo preserve IDs and unrelated drawings', ()
 });
 test('locked, alert and financial history cannot be changed by auxiliary edit', () => {
   const locked={...createDrawing('trend-line',points),locked:true};
-  const finance=createDrawing('info-line',points);
+  const finance={...createDrawing('info-line',points),positionLink:{positionId:'fixture',role:'active' as const,direction:'long' as const,lots:1,entryPrice:10,entryFeeAllocated:0}};
   const ordinary=createDrawing('trend-line',points);
   const base={...emptyDocument,lines:[locked,finance,ordinary]};
   expect(applyAuxiliaryEdit(base,{kind:'delete',expected:locked})).toBeUndefined();
@@ -57,12 +57,13 @@ test('all fixed-anchor tools use the existing point-count and validation rules',
   const anchors=[{time:100,price:10},{time:200,price:30},{time:300,price:12},
     {time:400,price:35},{time:500,price:15},{time:600,price:40}];
   const keys=Object.keys(auxiliaryTools) as AuxiliaryDrawingCommand['tool'][];
-  expect(keys.length).toBe(43);
+  expect(keys.length).toBe(46);
   const fixed = keys.filter(tool=>!variableAuxiliaryAnchors(tool) && !isAnnotation(tool));
-  expect(fixed.length).toBe(37);
+  expect(fixed.length).toBe(40);
   for(const tool of fixed) {
     const count=auxiliaryPointCount(tool);
-    const selected=anchors.slice(0,count);
+    const selected=tool==='long-position'?[{time:100,price:20},{time:200,price:30},{time:300,price:10}]:
+      tool==='short-position'?[{time:100,price:20},{time:200,price:10},{time:300,price:30}]:anchors.slice(0,count);
     const next=appendAuxiliaryDrawing(emptyDocument,{tool,points:selected});
     expect(next?.lines[0]?.type).toBe(tool);
     expect(next?.lines[0]?.points).toEqual(selected);
@@ -115,7 +116,7 @@ test('auxiliary style is atomic and preserves coordinates, identity and speciali
   expect(applyAuxiliaryEdit(before,{kind:'style',expected:line,style:{...style,color:'red'},label:''})).toBeUndefined();
   const locked={...line,locked:true};
   expect(applyAuxiliaryEdit({...before,lines:[locked]},{kind:'style',expected:locked,style,label:''})).toBeUndefined();
-  const finance=createDrawing('info-line',points);
+  const finance={...createDrawing('info-line',points),positionLink:{positionId:'fixture',role:'active' as const,direction:'long' as const,lots:1,entryPrice:10,entryFeeAllocated:0}};
   expect(applyAuxiliaryEdit({...before,lines:[finance]},{kind:'style',expected:finance,style,label:''})).toBeUndefined();
 });
 
@@ -146,4 +147,16 @@ test('locking and unlocking are reversible but locked objects cannot be changed 
   expect(applyAuxiliaryEdit(locked,{kind:'lock',expected:l,locked:false})?.lines).toEqual(base.lines);
   expect(applyAuxiliaryEdit({...locked,undo:[[]]},{kind:'undo'})).toBeUndefined();
   expect(applyAuxiliaryEdit({...locked,undo:[[ {...l,points:[points[0],{time:300,price:50}]} ]]},{kind:'undo'})).toBeUndefined();
+});
+
+test('unlinked financial drawing tools never acquire portfolio metadata',()=>{
+  const next=appendAuxiliaryDrawing(emptyDocument,{tool:'info-line',points})!;
+  expect(next.lines[0].type).toBe('info-line');
+  expect('positionLink' in next.lines[0]&&next.lines[0].positionLink).toBeFalsy();
+  expect(applyAuxiliaryEdit(next,{kind:'delete',expected:next.lines[0]})?.lines).toEqual([]);
+  const owned={...createDrawing('info-line',points),positionLink:{positionId:'fixture',role:'active' as const,direction:'long' as const,lots:1,entryPrice:10,entryFeeAllocated:0}};
+  const doc={...emptyDocument,lines:[owned]};
+  expect(applyAuxiliaryEdit(doc,{kind:'delete',expected:owned})).toBeUndefined();
+  expect(applyAuxiliaryEdit(doc,{kind:'move',expected:owned,points:[points[0],{time:300,price:30}]})).toBeUndefined();
+  expect(applyAuxiliaryEdit({...doc,undo:[[]]},{kind:'undo'})).toBeUndefined();
 });

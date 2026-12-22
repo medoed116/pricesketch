@@ -1,6 +1,7 @@
-import { auxiliaryTools, auxiliaryToolGroups, auxiliaryPointCount, maxAuxiliaryStrokePoints } from '../drawings/auxiliary-commands';
+import { auxiliaryTools, auxiliaryToolGroups, auxiliaryPointCount, maxAuxiliaryStrokePoints, canSelectAuxiliaryDrawing } from '../drawings/auxiliary-commands';
 import type { AuxiliaryTool, AuxiliaryEditCommand } from '../drawings/auxiliary-commands';
 import { isAnnotation } from '../drawings/model';
+import { isPortfolioLine } from '../drawings/financial-selection';
 import type { Drawing, DrawingPoint } from '../drawings/model';
 import { steps } from '../drawings/placement';
 import { installAuxiliaryDrawingSettings } from './auxiliary-drawing-settings';
@@ -47,7 +48,7 @@ function selectOptions(select: HTMLSelectElement, options: readonly { value: str
   }
 }
 export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>, 'createAuxiliaryDrawing' | 'editAuxiliaryDrawing' | 'endPrimaryDrawing'>,
-  positions:Pick<ReturnType<typeof installPositionManager>,'openForMarket'>): void {
+  positions:Pick<ReturnType<typeof installPositionManager>,'openForMarket'|'openForDrawing'>): void {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id)! as T;
   const host = $('chart-workspace');
   const primaryArea = $('chart-area');
@@ -203,7 +204,10 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
   const editStyle=document.createElement('button');
   editStyle.type='button';editStyle.id='workspace-edit-style';editStyle.textContent='Стиль';editStyle.hidden=true;
   editStyle.onclick=()=>{const id=workspace.active;if(id!=='a')mounted.get(id)?.editSelectedStyle();};
-  editStrip.append(deleteDrawing, editText, editStyle, finishEdit);
+  const editFinance=document.createElement('button');
+  editFinance.type='button';editFinance.id='workspace-edit-finance';editFinance.hidden=true;editFinance.textContent='Позиция';
+  editFinance.onclick=()=>{const id=workspace.active;if(id!=='a')mounted.get(id)?.openSelectedFinance();};
+  editStrip.append(deleteDrawing, editText, editStyle, editFinance, finishEdit);
   const noticeRow = document.createElement('div'); noticeRow.id = 'workspace-notice-row'; noticeRow.hidden = true;
   noticeRow.append(notice, editStrip);
   toolbar.before(noticeRow);
@@ -348,18 +352,22 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     function drawingHint() {
       if(captureSelection) return message ?? (captureSelection.tool==='capture-three'?'Коснитесь центральной свечи':captureSelection.firstTime===undefined?'Коснитесь первой свечи':'Коснитесь последней свечи');
       if(captured) return message ?? ('OHLC · свечей: '+captured.bars.length);
-      return tool ? steps[tool][tool === 'path' ? 0 : anchors.length] : message ?? (editingDrawing ? (selectedDrawing ? (selectedDrawing.locked ? 'Рисунок заблокирован' : 'Перетащите рисунок') : 'Выберите рисунок') : undefined);
+      return tool ? steps[tool][tool === 'path' ? 0 : anchors.length] : message ?? (editingDrawing ? (selectedDrawing ? (isPortfolioLine(selectedDrawing)?'Финансовая линия · откройте запись':selectedDrawing.locked ? 'Рисунок заблокирован' : 'Перетащите рисунок') : 'Выберите рисунок') : undefined);
     }
     function updateDrawingHint() {
       if (!active) return;
       notice.textContent = 'График ' + id.toUpperCase() + ' · ' + (drawingHint() ?? 'Рисование доступно; индикаторы пока на A');
       auxDrawing.setAttribute('aria-pressed', String(!!tool || editingDrawing || !!captureSelection));
       editStrip.hidden = !editingDrawing && tool !== 'path' && !captureSelection && !captured;
-      deleteDrawing.hidden = !editingDrawing;
-      deleteDrawing.disabled = !selectedDrawing || selectedDrawing.locked || saving;
+      const financial=!!selectedDrawing&&isPortfolioLine(selectedDrawing);
+      deleteDrawing.hidden = !editingDrawing||financial;
+      deleteDrawing.disabled = !selectedDrawing || !canSelectAuxiliaryDrawing(selectedDrawing) || selectedDrawing.locked || saving;
+      editFinance.hidden=!editingDrawing||!financial;
+      editFinance.disabled=saving;
+      editFinance.textContent=selectedDrawing?.type==='info-line'&&selectedDrawing.positionLink?.role==='closed_slice'?'Журнал':'Позиция';
       editText.hidden = !editingDrawing || !selectedDrawing || selectedDrawing.locked || !isAnnotation(selectedDrawing.type);
-      editStyle.hidden = !editingDrawing;
-      editStyle.disabled = !selectedDrawing || saving;
+      editStyle.hidden = !editingDrawing||financial;
+      editStyle.disabled = !selectedDrawing || !canSelectAuxiliaryDrawing(selectedDrawing) || saving;
       finishEdit.textContent = tool === 'path' ? 'Завершить' : captured ? 'Убрать' : captureSelection ? 'Отмена' : 'Готово';
       finishEdit.disabled = tool === 'path' && anchors.length < 2;
     }
@@ -438,7 +446,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       });
     }
     function deleteSelected() {
-      if (editingDrawing && selectedDrawing && !selectedDrawing.locked) applyEdit({kind:'delete',expected:selectedDrawing});
+      if (editingDrawing && selectedDrawing && canSelectAuxiliaryDrawing(selectedDrawing) && !selectedDrawing.locked) applyEdit({kind:'delete',expected:selectedDrawing});
     }
     function finishDrawing() {
       if (tool === 'path') {
@@ -447,7 +455,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     }
     function editSelectedStyle() {
       const line=selectedDrawing;
-      if(!editingDrawing||!line||!canDraw()||lastState.phase==='idle')return;
+      if(!editingDrawing||!line||!canSelectAuxiliaryDrawing(line)||!canDraw()||lastState.phase==='idle')return;
       const ticker=lastState.market.ticker,frame=lastState.market.timeframe;
       const valid=()=>editingDrawing&&selectedDrawing===line&&canDraw()&&lastState.phase!=='idle'
         &&lastState.market.ticker===ticker&&lastState.market.timeframe===frame;
@@ -512,6 +520,12 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       return instrument?{instrument,quote:{price:last.close,time:last.time}}:undefined;
     }
     function canOpenPositions(){return !!positionMarket();}
+    function openSelectedFinance(){
+      const line=selectedDrawing,context=positionMarket();
+      if(!editingDrawing||!line||!isPortfolioLine(line)||!context||saving)return;
+      if(positions.openForDrawing(context.instrument,context.quote,line))cancelDrawing();
+      else{message='Запись недоступна или изменилась. Выберите линию заново.';updateDrawingHint();}
+    }
     function openPositions(){
       const context=positionMarket();
       if(!context)return;
@@ -587,7 +601,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     if (document.hidden) pause();
     return {
       apply, beginCapture, beginDrawing, beginEdit, applyEdit, deleteSelected, editSelectedText, editSelectedStyle, finishDrawing, cancelDrawing, canDraw, drawingHint,
-      canOpenPositions,openPositions,
+      canOpenPositions,openPositions,openSelectedFinance,
       setActive(value: boolean) {
         if (active && !value) cancelDrawing();
         active = value;
