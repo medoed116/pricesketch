@@ -53,6 +53,7 @@ function persistedDrawingKey(line: Drawing): string {
 }
 export function matchesEditablePortfolioLine(current:Drawing|undefined,expected:Drawing):current is InfoLineDrawing{
   return !!current&&isEditablePortfolioLine(current)&&isEditablePortfolioLine(expected)&&
+    isEditablePortfolioLine(normaliseDrawingExtras(current))&&isEditablePortfolioLine(normaliseDrawingExtras(expected))&&
     persistedDrawingKey(current)===persistedDrawingKey(expected);
 }
 export function validFinancialAnchor(point:DrawingPoint):boolean{

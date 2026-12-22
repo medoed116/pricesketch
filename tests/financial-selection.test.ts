@@ -60,4 +60,6 @@ test('financial stale check compares the persisted representation and rejects re
   expect(matchesEditablePortfolioLine(current,{...stored,points:[{time:101,price:20},points[1]]})).toBe(false);
   expect(matchesEditablePortfolioLine(current,{...stored,positionLink:{...(stored as InfoLineDrawing).positionLink!,lots:3}})).toBe(false);
   expect(matchesEditablePortfolioLine(current,{...stored,style:{...stored.style,color:'#000000'}})).toBe(false);
+  const invalid={...current,positionLink:{...current.positionLink!,entryPrice:NaN}};
+  expect(matchesEditablePortfolioLine(invalid,invalid)).toBe(false);
 });
