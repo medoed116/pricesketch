@@ -14,7 +14,7 @@ main>div{min-width:0;min-height:0;position:relative}
 <script type="module">
 import { mountPriceView } from '../src/chart/price-view.ts';
 import { setDisplayTimezone } from '../src/chart/display-time.ts';
-import { saveDrawings, readDrawings } from '../src/storage/drawings.ts';
+import { saveDrawings, readDrawings, saveShowAverageEntryLine } from '../src/storage/drawings.ts';
 import { createDrawing } from '../src/drawings/model.ts';
 const assert=(condition,message)=>{if(!condition)throw Error(message)};
 const result=document.querySelector('#harness-result');
@@ -112,6 +112,35 @@ async function run(){
   assert(c.state().drawingCount===3,'market switch isolated');
   assert((await readDrawings('SBER')).lines.length===3,'projection does not write or duplicate document');
   assert(b.setSnapshot(two),'restore instrument');
+  await waitCount(b,2);
+  // Synthetic, local-only finance fixtures; no actual portfolio or account.
+  const position={...createDrawing('info-line',points),positionLink:{
+    positionId:'synthetic-position',role:'active',direction:'long',lots:2,entryPrice:points[0].price,
+    entryFeeAllocated:1,pointValue:1,autoFollow:true,followOffsetBars:2}};
+  const slice={...createDrawing('info-line',points),locked:true,positionLink:{
+    ...position.positionLink,role:'closed_slice',lots:1,exitPrice:points[1].price,exitFee:0,grossPnL:13,netPnL:12}};
+  const risk=createDrawing('long-position',[points[0],points[1],{time:points[1].time,price:250}]);
+  const financeDoc={...saved,lines:[...saved.lines,extra,position,slice,risk]};
+  assert(await saveDrawings('SBER',financeDoc),'committed finance fixture');
+  await waitCount(b,5);await waitCount(c,6);
+  assert(b.state().financialDrawingCount===3&&c.state().financialDrawingCount===3,'financial projections from same ticker');
+  assert(a.state().financialDrawingCount===0,'no financial leak across tickers');
+  saveShowAverageEntryLine(true);await frame();
+  assert(b.state().averageEntryCount===1&&c.state().averageEntryCount===1,'shared average entry visibility');
+  assert(a.state().averageEntryCount===0,'no average on another ticker');
+  const storedFinance=JSON.stringify(await readDrawings('SBER'));
+  assert(b.setMode('candles'),'financial projection survives renderer change');
+  await waitCount(b,5);
+  assert(b.state().averageEntryCount===1,'average entry survives renderer change');
+  assert(b.setSnapshot({...two,candles:two.candles.slice(0,-1)}),'financial projection refresh');
+  await frame();
+  assert(b.state().financialDrawingCount===3&&JSON.stringify(await readDrawings('SBER'))===storedFinance,'no write from valuation or renderer');
+  saveShowAverageEntryLine(false);await frame();
+  assert(b.state().averageEntryCount===0&&c.state().averageEntryCount===0,'shared average entry disabled');
+  assert(await saveDrawings('SBER',{...saved,lines:[...saved.lines,extra]}),'remove finance fixture');
+  await waitCount(b,2);await waitCount(c,3);
+  assert(b.state().financialDrawingCount===0&&c.state().financialDrawingCount===0,'committed removal reflected');
+  assert(b.setSnapshot(two)&&b.setMode('line'),'restore original renderer and data');
   await waitCount(b,2);
   let rejected=false;try{mount(1,'line')}catch{rejected=true}
   assert(rejected,'double mount rejected');

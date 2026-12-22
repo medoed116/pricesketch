@@ -3,13 +3,24 @@ import type { DrawingDocument, MagnetMode } from '../drawings/model';
 
 const magnetKey = 'replicatw.drawings.magnet';
 const averageEntryLineKey = 'replicatw.drawings.average-entry-line';
+const averageEntryListeners=new Set<(visible:boolean)=>void>();
+let averageEntryOverride:boolean|undefined;
+export function onAverageEntryLineChange(listener:(visible:boolean)=>void):()=>void {
+  averageEntryListeners.add(listener);
+  return ()=>{averageEntryListeners.delete(listener);};
+}
 
 export function readShowAverageEntryLine(): boolean {
+  if(averageEntryOverride!==undefined)return averageEntryOverride;
   try { return localStorage.getItem(averageEntryLineKey) === 'true'; } catch { return false; }
 }
 
 export function saveShowAverageEntryLine(visible: boolean): void {
+  averageEntryOverride=visible;
   try { localStorage.setItem(averageEntryLineKey, String(visible)); } catch { /* Настройка останется в памяти до закрытия страницы. */ }
+  for(const listener of averageEntryListeners){
+    try{listener(visible);}catch(error){console.error('Average entry observer failed',error);}
+  }
 }
 
 export function readMagnetMode(): MagnetMode {

@@ -1,7 +1,9 @@
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import type { Instrument, Timeframe } from '../data/instruments';
 import type { MoexCandle } from '../data/moex';
-import { onDrawingsChange, readDrawings, readMagnetMode } from '../storage/drawings';
+import { onDrawingsChange, readDrawings, readMagnetMode, readShowAverageEntryLine, onAverageEntryLineChange } from '../storage/drawings';
+import { projectAuxiliaryDrawings, auxiliaryAverageEntries, isFinancialDrawing } from './auxiliary-position-view';
+import type { AverageEntrySummary } from './position-links';
 import { createProjection } from './geometry';
 import { createDrawingPrimitive } from './primitive';
 import { createDrawing } from './model';
@@ -18,8 +20,8 @@ import { onDisplayTimezoneChange } from '../chart/display-time';
 
 type Series = ISeriesApi<'Candlestick'> | ISeriesApi<'Bar'> | ISeriesApi<'Line'>;
 
-/** Non-editable, non-financial projection of committed user drawings.
- * Does not mount the input, tool dialogs, alert engine or portfolio writer. */
+/** Projection of committed drawings, including read-only financial objects.
+ * No independent portfolio writer, alert engine or position actions. */
 export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
   const projection = createProjection(chart, series);
   let ticker: Instrument['ticker'] | undefined;
@@ -32,15 +34,22 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
   let capture: CandleCapture | undefined;
   let disposed = false;
   let generation = 0;
-  const visible = () => isHidden('drawings') ? [] : lines.filter(line =>
-    line.type !== 'long-position' && line.type !== 'short-position' &&
-    !(line.type === 'info-line' && line.positionLink) &&
-    (!line.appearance?.frames || line.appearance.frames.includes(frame)));
+  let bars:readonly MoexCandle[]=[];
+  let projected:readonly Drawing[]=[];
+  let averages:readonly AverageEntrySummary[]=[];
+  let showAverage=readShowAverageEntryLine();
+  const visible=()=>projected;
+  function refreshProjection(){
+    projected=projectAuxiliaryDrawings(lines,bars,frame,{drawings:isHidden('drawings'),positions:isHidden('positions')});
+    const transform=projection.transform();
+    averages=auxiliaryAverageEntries(lines,bars,showAverage&&!isHidden('positions'),transform?.pointValue,transform?.tickSize);
+    drawing.redraw();
+  }
   const drawing = createDrawingPrimitive(projection, () => {
     const source = visible();
     const preview = draft ? source.map(line => line.id === draft?.id ? draft : line) : source;
     return { lines: stroke && !isHidden('drawings') ? [...preview, stroke] : preview,
-      selected, anchors: isHidden('drawings') ? [] : anchors, capture: isHidden('drawings') ? undefined : capture };
+      selected, anchors: isHidden('drawings') ? [] : anchors, capture: isHidden('drawings') ? undefined : capture, averageEntries:averages };
   });
   series.attachPrimitive(drawing.primitive);
   function reload() {
@@ -50,19 +59,21 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
     void readDrawings(requested).then(document => {
       if (disposed || generation !== id || ticker !== requested) return;
       lines = document?.lines ?? [];
-      drawing.redraw();
+      refreshProjection();
     });
   }
   const unsubscribe = onDrawingsChange(changed => {
     if (ticker && (changed === undefined || changed === ticker)) reload();
   });
-  const unlayer = onLayerChange(drawing.redraw);
+  const unlayer = onLayerChange(refreshProjection);
+  const unaverage=onAverageEntryLineChange(value=>{showAverage=value;refreshProjection();});
   const untime = onDisplayTimezoneChange(drawing.redraw);
   return {
-    setMarket(bars: readonly MoexCandle[], nextFrame: Timeframe, nextTicker?: Instrument['ticker']): void {
+    setMarket(nextBars: readonly MoexCandle[], nextFrame: Timeframe, nextTicker?: Instrument['ticker']): void {
       if (disposed) return;
       if (frame !== nextFrame || ticker !== nextTicker) capture = undefined;
       frame = nextFrame;
+      bars=nextBars;
       projection.setData(bars, frame);
       if (ticker !== nextTicker) {
         ticker = nextTicker;
@@ -70,7 +81,7 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
         projection.setTicker(ticker);
         reload();
       }
-      drawing.redraw();
+      refreshProjection();
     },
     pointAt(pixel: Pixel, magnet = true): DrawingPoint | undefined {
       if (disposed || !ticker || isHidden('drawings')) return undefined;
@@ -117,12 +128,14 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
     select(id?: string) { selected = id; drawing.redraw(); },
     preview(value?: Drawing) { draft = value; drawing.redraw(); },
     count: () => disposed ? 0 : visible().length,
+    financialCount:()=>disposed?0:visible().filter(isFinancialDrawing).length,
+    averageCount:()=>disposed?0:averages.length,
     dispose(): void {
       if (disposed) return;
       disposed = true;
       generation++;
-      unsubscribe(); unlayer(); untime();
-      lines = [];
+      unsubscribe(); unlayer(); untime(); unaverage();
+      lines = []; bars=[]; projected=[]; averages=[];
       series.detachPrimitive(drawing.primitive);
     },
   };
