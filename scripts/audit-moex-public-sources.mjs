@@ -23,7 +23,21 @@ const reports=[];
 for(const [id,url,date] of targets){
  const entry={id,url,requestedDate:date??null,checkedAt:new Date().toISOString(),status:'unverified'};
  try {
-  const response=await fetch(url,{headers:{'User-Agent':'PriceSketch-public-evidence-audit/1.0','Accept':'text/html,application/xhtml+xml'},signal:AbortSignal.timeout(20000)});
+  let response;
+  const attempts=[];
+  entry.attempts=attempts;
+  for(let attempt=1;attempt<=(scheduleOnly?3:1);attempt++){
+   try{
+    response=await fetch(url,{headers:{'User-Agent':'PriceSketch-public-evidence-audit/1.0','Accept':'text/html,application/xhtml+xml'},signal:AbortSignal.timeout(20000)});
+    attempts.push({attempt,status:response.status});
+    if(response.ok||![408,429,500,502,503,504].includes(response.status)||attempt===(scheduleOnly?3:1))break;
+    await response.body?.cancel();
+   }catch(e){
+    attempts.push({attempt,error:String(e),causeCode:e.cause?.code??null});
+    if(attempt===(scheduleOnly?3:1))throw e;
+   }
+   await new Promise(resolve=>setTimeout(resolve,attempt*1500));
+  }
   entry.httpStatus=response.status;entry.responseUrl=response.url;
   entry.contentType=response.headers.get('content-type');
   if(!response.ok) throw Error('HTTP '+response.status);
