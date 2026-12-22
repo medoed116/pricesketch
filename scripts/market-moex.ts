@@ -2,6 +2,7 @@ import { fetchTable, getCandles, RepeatedCandlePageError } from '../src/data/moe
 import type { MoexCandle, MoexInterval } from '../src/data/moex';
 import { getMoscowDate } from '../src/data/moscow-time';
 import type { Instrument } from '../src/data/instruments';
+import { marketRetryPolicy } from './moex-background-retry';
 
 export function shiftDate(date: string, days: number): string {
   const result = new Date(date + 'T00:00:00Z');
@@ -49,7 +50,7 @@ export async function findContracts(instrument: Instrument): Promise<Contract[]>
   let start = 0;
   while (true) {
     url.searchParams.set('start', String(start));
-    const { columns, data } = await fetchTable(url, 'series');
+    const { columns, data } = await fetchTable(url, 'series', marketRetryPolicy);
     if (data.length === 0) break;
     const keys = columns.map(column => column.toLowerCase());
     const codeIndex = keys.indexOf('secid');
@@ -80,7 +81,7 @@ export async function loadMoexHistory(
   acceptCandle?: (candle: MoexCandle) => boolean,
 ): Promise<MoexCandle[]> {
   if (!instrument.series) {
-    return loadCompleteDateRanges((begin, end) => getCandles(instrument.contract, interval, begin, end, instrument.ticker === 'IRUS' ? 'index' : instrument.ticker === 'SBER' ? 'shares' : 'forts', onInvalid, acceptCandle), from, till);
+    return loadCompleteDateRanges((begin, end) => getCandles(instrument.contract, interval, begin, end, instrument.ticker === 'IRUS' ? 'index' : instrument.ticker === 'SBER' ? 'shares' : 'forts', onInvalid, acceptCandle, marketRetryPolicy), from, till);
   }
 
   const candles: MoexCandle[] = [];
@@ -90,7 +91,7 @@ export async function loadMoexHistory(
     const begin = next > contract.first ? next : contract.first;
     const end = till < contract.last ? till : contract.last;
     if (begin > end) continue;
-    const page = await loadCompleteDateRanges((rangeFrom, rangeTill) => getCandles(contract.code, interval, rangeFrom, rangeTill, 'forts', onInvalid, acceptCandle), begin, end);
+    const page = await loadCompleteDateRanges((rangeFrom, rangeTill) => getCandles(contract.code, interval, rangeFrom, rangeTill, 'forts', onInvalid, acceptCandle, marketRetryPolicy), begin, end);
     candles.push(...page.filter(candle => {
       const date = getMoscowDate(new Date(candle.time * 1000));
       return date >= begin && date <= end;

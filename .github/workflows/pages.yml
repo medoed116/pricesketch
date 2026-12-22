@@ -17,6 +17,11 @@ on:
       - 'scripts/pages-baseline.test.mjs'
       - 'scripts/pages-schedule.mjs'
       - 'scripts/pages-schedule.test.mjs'
+      - 'src/data/moex.ts'
+      - 'scripts/moex-background-retry.ts'
+      - 'scripts/market-moex.ts'
+      - 'scripts/fetch-moex.ts'
+      - 'tests/moex-background-retry.test.ts'
   schedule:
     - cron: "3-59/10 * * * *"
 

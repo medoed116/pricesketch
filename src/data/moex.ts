@@ -47,9 +47,27 @@ interface IssTable {
 type IssTableName = 'candles' | 'securities' | 'series' | 'marketdata' | 'trades';
 
 class MoexRequestError extends Error {
-  constructor(message: string, readonly retryable = false) {
+  constructor(message: string, readonly retryable = false, readonly retryAfterMs?: number) {
     super(message);
   }
+}
+
+// Политика фоновой загрузки передаётся явно: интерактивный клиент сохраняет прежние таймауты.
+export interface MoexRetryPolicy {
+  timeoutMs(attempt: number): number;
+  delayMs(attempt: number, retryAfterMs?: number): number | null;
+  sleep?(ms: number): Promise<void>;
+  onRetry?(info: { url: URL; table: IssTableName; attempt: number; delayMs: number; reason: string }): void;
+  onRecovery?(info: { url: URL; table: IssTableName; attempt: number }): void;
+}
+
+export function parseRetryAfter(value: string | null, now = Date.now()): number | undefined {
+  if (value === null) return undefined;
+  const text = value.trim();
+  if (/^\d+$/.test(text)) return Number(text) * 1000;
+  if (!/[A-Za-z]{3}/.test(text)) return undefined;
+  const time = Date.parse(text);
+  return Number.isFinite(time) ? Math.max(0, time - now) : undefined;
 }
 
 // ISS передаёт длинные номера сделок фьючерсов числами. Сохраняем исходные цифры до JSON.parse.
@@ -68,12 +86,12 @@ function readTable(payload: unknown, name: IssTableName): IssTable {
   return table;
 }
 
-async function requestTable(url: URL, name: IssTableName, attempt: number): Promise<IssTable> {
+async function requestTable(url: URL, name: IssTableName, attempt: number, attemptTimeout: number): Promise<IssTable> {
   const label = `GET ${url.pathname}${url.search} · попытка ${attempt}/${maxAttempts}`;
   recordDebugEntry('network', `Запрос MOEX ISS · ${label}`);
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(new DOMException('Истекло время ожидания.', 'TimeoutError')), timeoutMs);
+  const timeout = setTimeout(() => controller.abort(new DOMException('Истекло время ожидания.', 'TimeoutError')), attemptTimeout);
   let status: number | undefined;
   let rowCount = 0;
   let detail = '';
@@ -83,7 +101,7 @@ async function requestTable(url: URL, name: IssTableName, attempt: number): Prom
     status = response.status;
     if (!response.ok) {
       const retryable = status === 408 || status === 429 || status >= 500;
-      throw new MoexRequestError(`MOEX ISS вернула ошибку HTTP ${status}.`, retryable);
+      throw new MoexRequestError(`MOEX ISS вернула ошибку HTTP ${status}.`, retryable, parseRetryAfter(response.headers?.get('Retry-After') ?? null));
     }
 
     const payload = name === 'trades' ? parseTradeJson(await response.text()) : await response.json();
@@ -93,7 +111,7 @@ async function requestTable(url: URL, name: IssTableName, attempt: number): Prom
   } catch (error) {
     let problem: MoexRequestError;
     if (controller.signal.aborted) {
-      problem = new MoexRequestError('MOEX ISS не ответила за 10 секунд.', true);
+      problem = new MoexRequestError(`MOEX ISS не ответила за ${attemptTimeout / 1000} секунд.`, true);
     } else if (error instanceof MoexRequestError) {
       problem = error;
     } else if (error instanceof TypeError) {
@@ -112,12 +130,20 @@ async function requestTable(url: URL, name: IssTableName, attempt: number): Prom
   }
 }
 
-export async function fetchTable(url: URL, name: IssTableName): Promise<IssTable> {
+export async function fetchTable(url: URL, name: IssTableName, policy?: MoexRetryPolicy): Promise<IssTable> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await requestTable(url, name, attempt);
+      const table = await requestTable(url, name, attempt, policy?.timeoutMs(attempt) ?? timeoutMs);
+      if (attempt > 1) policy?.onRecovery?.({ url, table: name, attempt });
+      return table;
     } catch (error) {
       if (!(error instanceof MoexRequestError) || !error.retryable || attempt >= maxAttempts) throw error;
+      if (policy) {
+        const delay = policy.delayMs(attempt, error.retryAfterMs);
+        if (delay === null) throw error;
+        policy.onRetry?.({ url, table: name, attempt, delayMs: delay, reason: error.message });
+        await (policy.sleep ? policy.sleep(delay) : new Promise<void>(resolve => setTimeout(resolve, delay)));
+      }
     }
   }
 }
@@ -163,6 +189,7 @@ export async function getCandles(
   market: 'shares' | 'forts' | 'index' = 'shares',
   onInvalid?: (time: unknown, reason: string) => void,
   acceptCandle?: (candle: MoexCandle) => boolean,
+  policy?: MoexRetryPolicy,
 ): Promise<MoexCandle[]> {
   const symbol = ticker.trim().toUpperCase();
   if (!symbol || symbol === '.' || symbol === '..') throw new Error('Укажите тикер MOEX.');
@@ -177,7 +204,7 @@ export async function getCandles(
 
   while (true) {
     url.searchParams.set('start', String(start));
-    const table = await fetchTable(url, 'candles');
+    const table = await fetchTable(url, 'candles', policy);
     if (table.data.length === 0) break;
     const signature = JSON.stringify(table.data);
     if (pagesSeen.has(signature)) {
