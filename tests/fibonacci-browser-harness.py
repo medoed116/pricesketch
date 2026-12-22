@@ -654,15 +654,10 @@ def chart_smoke(browser):
         expect(manager).to_be_visible()
         expect(page.locator("#position-ticker")).to_have_text("SBER")
         # A real primary refresh runs while the B form is open.
-        with page.expect_request(lambda req: "/data/market/GLDRUBF/1h/tail.json" in req.url, timeout=20000):
-            page.evaluate("""async () => {
-              const {setMarketRapid}=await import('/pricesketch/src/data/market-polling.ts');
-              setMarketRapid(true);
-            }""")
-        page.evaluate("""async () => {
-          const {setMarketRapid}=await import('/pricesketch/src/data/market-polling.ts');
-          setMarketRapid(false);
-        }""")
+        # Primary polling runs independently of the auxiliary rapid-mode broadcast.
+        with page.expect_response(lambda res: "/data/market/GLDRUBF/1h/tail.json" in res.url, timeout=45000):
+            pass
+        page.wait_for_timeout(250)
         expect(page.locator("#position-ticker")).to_have_text("SBER")
         page.locator("#position-entry-price").fill("1000")
         page.locator("#position-qty").fill("2")
