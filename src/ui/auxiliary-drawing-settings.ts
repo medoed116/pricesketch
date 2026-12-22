@@ -2,6 +2,12 @@ import { drawingTools } from '../drawings/model';
 import type { Drawing, DrawingPoint, LineStyle } from '../drawings/model';
 import { displayDateTimeLocal, displayDateTimeToUnix, displayTimezone, displayTimezoneTag } from '../chart/display-time';
 import type { AuxiliaryEditCommand } from '../drawings/auxiliary-commands';
+import { degrees } from '../drawings/degree';
+import { isWave } from '../drawings/elliott';
+import { fibonacciLevels, isFibonacci, parseLevels } from '../drawings/fibonacci';
+import { installFibonacciEditor } from '../drawings/fibonacci-editor';
+import { timeframes } from '../data/instruments';
+import type { Appearance } from '../drawings/appearance';
 
 type Scope = {pane:string; line:Drawing; valid:()=>boolean; commit:(command:AuxiliaryEditCommand)=>void;
   points:(points:DrawingPoint[])=>DrawingPoint[]|undefined};
@@ -22,6 +28,51 @@ export function installAuxiliaryDrawingSettings() {
   let scope:Scope|undefined;
   let coordinateZone=displayTimezone();
   let originals: {time:string;price:string}[]=[];
+  const check=(id:string)=>$<HTMLInputElement>(id);
+  const select=(id:string)=>$<HTMLSelectElement>(id);
+  const levelText=$<HTMLTextAreaElement>('workspace-fib-levels');
+  const advancedStatus=$('workspace-advanced-status');
+  const degree=select('workspace-wave-degree');
+  for(const [i,name] of degrees.entries())degree.add(new Option(name,String(i)));
+  const frameChecks=timeframes.map(frame=>{
+    const el=document.createElement('input');el.type='checkbox';el.value=frame;
+    const label=document.createElement('label');label.append(el,frame);$('workspace-appearance-frames').append(label);return el;
+  });
+  function applyAdvanced(command:AuxiliaryEditCommand,allowLocked=false){
+    const selected=scope;
+    if(!selected||!selected.valid()||!styleDialog.open||(!allowLocked&&selected.line.locked))return;
+    close(selected.pane);selected.commit(command);
+  }
+  const renderFib=installFibonacciEditor(options=>{
+    if(scope)applyAdvanced({kind:'fibonacci',expected:scope.line,options});
+  },'workspace-fib');
+  $('workspace-lock').onclick=()=>{
+    if(scope)applyAdvanced({kind:'lock',expected:scope.line,locked:!scope.line.locked},true);
+  };
+  $('workspace-appearance-save').onclick=()=>{
+    if(!scope)return;
+    const frames=timeframes.filter((_,i)=>frameChecks[i].checked);
+    if(!frames.length){advancedStatus.textContent='Выберите хотя бы один таймфрейм.';return;}
+    const appearance:Appearance={prices:check('workspace-appearance-prices').checked,fontSize:Number(select('workspace-appearance-font').value),
+      textAlign:select('workspace-appearance-align').value as Appearance['textAlign'],frames:frames.length===timeframes.length?undefined:frames};
+    applyAdvanced({kind:'appearance',expected:scope.line,appearance});
+  };
+  $('workspace-wave-save').onclick=()=>{
+    if(scope)applyAdvanced({kind:'wave',expected:scope.line,degree:degree.value===''?undefined:Number(degree.value),
+      connectingLines:check('workspace-wave-lines').checked});
+  };
+  $('workspace-extensions-save').onclick=()=>{
+    if(scope)applyAdvanced({kind:'extension',expected:scope.line,extendStart:check('workspace-extend-start').checked,extendEnd:check('workspace-extend-end').checked});
+  };
+  $('workspace-fib-levels-save').onclick=()=>{
+    if(!scope)return;
+    const levels=parseLevels(levelText.value);
+    if(!levels){advancedStatus.textContent='Укажите от 1 до 100 допустимых чисел.';return;}
+    applyAdvanced({kind:'levels',expected:scope.line,levels});
+  };
+  $('workspace-fib-levels-default').onclick=()=>{
+    if(scope)applyAdvanced({kind:'levels',expected:scope.line,levels:fibonacciLevels({...scope.line,levels:undefined})});
+  };
   function close(pane:string) {
     if(scope?.pane!==pane)return;
     scope=undefined;
@@ -34,7 +85,7 @@ export function installAuxiliaryDrawingSettings() {
   styleForm.onsubmit=event=>{
     event.preventDefault();
     const selected=scope;
-    if(!selected||!selected.valid()||!styleDialog.open)return;
+    if(!selected||!selected.valid()||!styleDialog.open||selected.line.locked)return;
     const style:LineStyle={color:color.value,width:Number(width.value),dash:dash.value as LineStyle['dash']};
     close(selected.pane);
     selected.commit({kind:'style',expected:selected.line,style,label:label.value});
@@ -42,7 +93,7 @@ export function installAuxiliaryDrawingSettings() {
   coordinateForm.onsubmit=event=>{
     event.preventDefault();
     const selected=scope;
-    if(!selected||!selected.valid()||!coordinateDialog.open)return;
+    if(!selected||!selected.valid()||!coordinateDialog.open||selected.line.locked)return;
     try{
       if(displayTimezone()!==coordinateZone)throw Error('Часовой пояс изменился. Откройте координаты заново.');
       const points=Array.from(fields.querySelectorAll('fieldset'),(row,i)=>{
@@ -61,7 +112,7 @@ export function installAuxiliaryDrawingSettings() {
   };
   $('workspace-style-coordinates').onclick=()=>{
     const selected=scope;
-    if(!selected||!selected.valid()||selected.line.type==='brush')return;
+    if(!selected||!selected.valid()||selected.line.type==='brush'||selected.line.locked)return;
     coordinateZone=displayTimezone();
     fields.replaceChildren();status.textContent='';originals=[];
     $('workspace-coordinates-title').textContent=drawingTools[selected.line.type]+' · Координаты';
@@ -85,7 +136,28 @@ export function installAuxiliaryDrawingSettings() {
       $('workspace-style-title').textContent=drawingTools[value.line.type]+' · Настройки';
       color.value=value.line.style.color;width.value=String(value.line.style.width);
       dash.value=value.line.style.dash;label.value=value.line.label??'';
-      $('workspace-style-coordinates').hidden=value.line.type==='brush';
+      const line=value.line,locked=line.locked;
+      const advanced=$('workspace-advanced-settings');
+      for(const item of styleForm.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLButtonElement|HTMLTextAreaElement>('input,select,button,textarea'))item.disabled=locked;
+      $('workspace-lock').textContent=locked?'Разблокировать':'Заблокировать';
+      $<HTMLButtonElement>('workspace-lock').disabled=false;
+      $('workspace-style-coordinates').hidden=line.type==='brush';
+      $('workspace-extensions-settings').hidden=line.type!=='trend-line';
+      check('workspace-extend-start').checked=!!line.extendStart;
+      check('workspace-extend-end').checked=!!line.extendEnd;
+      $('workspace-wave-settings').hidden=!isWave(line.type);
+      degree.value=line.degree===undefined||line.degree<0?'':String(line.degree);
+      check('workspace-wave-lines').checked=line.connectingLines!==false;
+      const a=line.appearance;
+      check('workspace-appearance-prices').checked=!!a?.prices;
+      select('workspace-appearance-font').value=String(a?.fontSize??12);
+      select('workspace-appearance-align').value=a?.textAlign??'start';
+      frameChecks.forEach((el,i)=>{el.checked=a?.frames?.includes(timeframes[i])??true;});
+      $('workspace-fib-settings').hidden=!isFibonacci(line);
+      levelText.value=isFibonacci(line)?fibonacciLevels(line).join('\n'):'';
+      advancedStatus.textContent='';
+      for(const details of advanced.querySelectorAll('details'))details.open=false;
+      renderFib(line);
       styleDialog.showModal();
     }
   };

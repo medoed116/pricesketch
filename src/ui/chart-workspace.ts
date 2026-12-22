@@ -337,7 +337,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     function drawingHint() {
       if(captureSelection) return message ?? (captureSelection.tool==='capture-three'?'Коснитесь центральной свечи':captureSelection.firstTime===undefined?'Коснитесь первой свечи':'Коснитесь последней свечи');
       if(captured) return message ?? ('OHLC · свечей: '+captured.bars.length);
-      return tool ? steps[tool][tool === 'path' ? 0 : anchors.length] : message ?? (editingDrawing ? (selectedDrawing ? 'Перетащите рисунок' : 'Выберите рисунок') : undefined);
+      return tool ? steps[tool][tool === 'path' ? 0 : anchors.length] : message ?? (editingDrawing ? (selectedDrawing ? (selectedDrawing.locked ? 'Рисунок заблокирован' : 'Перетащите рисунок') : 'Выберите рисунок') : undefined);
     }
     function updateDrawingHint() {
       if (!active) return;
@@ -345,8 +345,8 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       auxDrawing.setAttribute('aria-pressed', String(!!tool || editingDrawing || !!captureSelection));
       editStrip.hidden = !editingDrawing && tool !== 'path' && !captureSelection && !captured;
       deleteDrawing.hidden = !editingDrawing;
-      deleteDrawing.disabled = !selectedDrawing || saving;
-      editText.hidden = !editingDrawing || !selectedDrawing || !isAnnotation(selectedDrawing.type);
+      deleteDrawing.disabled = !selectedDrawing || selectedDrawing.locked || saving;
+      editText.hidden = !editingDrawing || !selectedDrawing || selectedDrawing.locked || !isAnnotation(selectedDrawing.type);
       editStyle.hidden = !editingDrawing;
       editStyle.disabled = !selectedDrawing || saving;
       finishEdit.textContent = tool === 'path' ? 'Завершить' : captured ? 'Убрать' : captureSelection ? 'Отмена' : 'Готово';
@@ -427,7 +427,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
       });
     }
     function deleteSelected() {
-      if (editingDrawing && selectedDrawing) applyEdit({kind:'delete',expected:selectedDrawing});
+      if (editingDrawing && selectedDrawing && !selectedDrawing.locked) applyEdit({kind:'delete',expected:selectedDrawing});
     }
     function finishDrawing() {
       if (tool === 'path') {
@@ -452,7 +452,7 @@ export function installChartWorkspace(owner: Pick<ReturnType<typeof mountChart>,
     }
     function editSelectedText() {
       const line=selectedDrawing;
-      if (!editingDrawing || !line || !('text' in line) || !canDraw()) return;
+      if (!editingDrawing || !line || line.locked || !('text' in line) || !canDraw()) return;
       openNote(id, auxiliaryTools[line.type], line.text, text => {
         if (editingDrawing && selectedDrawing === line) applyEdit({kind:'text',expected:line,text});
       });
