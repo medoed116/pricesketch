@@ -122,6 +122,5 @@ if(report.nativeDaily.rows.length){
   };
  }
 }
-await writeFile(root+'/report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify(report,null,2));
-if(report.instruments.every(x=>!x.count)||report.officialDailyOpenCheck.status!=='confirmed')process.exitCode=1;
+if(report.instruments.every(x=>!x.count)||report.officialDailyOpenCheck.status!=='confirmed'||report.historicalReconciliation.status!=='confirmed')process.exitCode=1;
