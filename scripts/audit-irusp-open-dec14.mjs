@@ -27,6 +27,11 @@ for(const symbol of ['MMZ6','MMH7','MMM7','IMOEXF']){
   }
   all.sort((a,b)=>a.begin.localeCompare(b.begin));
   item.count=all.length;item.first=all.slice(0,15);
+  item.sessionBoundaries=Object.fromEntries(['2026-12-12','2026-12-13','2026-12-14'].map(date=>{
+   const day=all.filter(x=>x.begin.startsWith(date));
+   return [date,{count:day.length,first:day.slice(0,5),last:day.slice(-3),
+    selected:day.filter(x=>/ (06:59|07:00|09:59|10:00|10:01|10:02):00$/.test(x.begin))}];
+  }));
   item.matches2219=all.filter(x=>['open','high','low','close'].some(k=>x[k]===2219)).slice(0,30);
   item.matches2222=all.filter(x=>['open','high','low','close'].some(k=>x[k]===2222)).slice(0,30);
   await writeFile(root+'/'+symbol+'.json',JSON.stringify(all));
