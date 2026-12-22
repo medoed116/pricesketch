@@ -27,6 +27,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
+      - name: Check audit script syntax
+        run: node --check scripts/audit-moex-futures-calendar.mjs
       - name: Unit tests for offline calendar decoder
         run: bun test tests/moex-futures-calendar.test.ts tests/settlement-coverage.test.ts tests/settlement-projection.test.ts
       - name: Audit real MOEX ISS response
