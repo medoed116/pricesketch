@@ -1,3 +1,4 @@
+import { normaliseDrawingExtras } from './model';
 import type { Drawing, DrawingPoint, InfoLineDrawing } from './model';
 import type { PositionRecord } from '../position-engine/index';
 import type { TradeJournalEntry } from '../storage/position-portfolio';
@@ -42,8 +43,17 @@ export function isEditablePortfolioLine(line:Drawing):line is InfoLineDrawing{
   return line.type==='info-line'&&line.positionLink?.projectionOwner==='portfolio'&&
     line.positionLink.role==='active'&&line.positionLink.lots>0&&!line.locked&&!line.alert&&line.points.length===2;
 }
+function persistedDrawingKey(line: Drawing): string {
+  // IndexedDB добавляет значения по умолчанию и нормализует связь позиции.
+  // Порядок полей объекта не влияет на смысл сохранённого документа.
+  return JSON.stringify(normaliseDrawingExtras(line), (_key, value: unknown) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
+  });
+}
 export function matchesEditablePortfolioLine(current:Drawing|undefined,expected:Drawing):current is InfoLineDrawing{
-  return !!current&&isEditablePortfolioLine(current)&&isEditablePortfolioLine(expected)&&JSON.stringify(current)===JSON.stringify(expected);
+  return !!current&&isEditablePortfolioLine(current)&&isEditablePortfolioLine(expected)&&
+    persistedDrawingKey(current)===persistedDrawingKey(expected);
 }
 export function validFinancialAnchor(point:DrawingPoint):boolean{
   return Number.isFinite(point.time)&&point.time>=0&&Number.isFinite(point.price)&&point.price>0;

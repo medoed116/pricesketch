@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
 import {resolveFinancialSelection,isPromotableLine,matchesPromotableLine,isEditablePortfolioLine,matchesEditablePortfolioLine,financialEndEdit} from '../src/drawings/financial-selection';
-import {createDrawing} from '../src/drawings/model';
+import {createDrawing,normaliseDrawingExtras} from '../src/drawings/model';
 import type {InfoLineDrawing} from '../src/drawings/model';
 import type {PositionRecord} from '../src/position-engine/index';
 import type {TradeJournalEntry} from '../src/storage/position-portfolio';
@@ -51,4 +51,13 @@ test('active financial handle editing preserves identity and protects slices and
   expect(financialEndEdit({...line,locked:true},end)).toBeUndefined();
   expect(financialEndEdit(line,{time:NaN,price:27})).toBeUndefined();
   expect(financialEndEdit(line,points[0])).toBeUndefined();
+});
+
+test('financial stale check compares the persisted representation and rejects real changes',()=>{
+  const current:InfoLineDrawing={...line,positionLink:{...line.positionLink!,initialLots:2,autoFollow:false}};
+  const stored=normaliseDrawingExtras(current);
+  expect(matchesEditablePortfolioLine(current,stored)).toBe(true);
+  expect(matchesEditablePortfolioLine(current,{...stored,points:[{time:101,price:20},points[1]]})).toBe(false);
+  expect(matchesEditablePortfolioLine(current,{...stored,positionLink:{...(stored as InfoLineDrawing).positionLink!,lots:3}})).toBe(false);
+  expect(matchesEditablePortfolioLine(current,{...stored,style:{...stored.style,color:'#000000'}})).toBe(false);
 });
