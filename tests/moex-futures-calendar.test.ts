@@ -48,3 +48,7 @@ test('2027 New Year weekend sessions deduplicate to their assigned trading dates
  assert.deepEqual(expectedMarketTradingDates(decoded),['2027-01-04','2027-01-05','2027-01-06','2027-01-08','2027-01-11']);
  assert.deepEqual(decoded.slice(7,11).map(r=>r.assignedTradeDate),['2027-01-08','2027-01-08','2027-01-11','2027-01-11']);
 });
+
+test('non-trading weekend-session records are rejected',()=>{
+ assert.throws(()=>decode(rows.map((r,i)=>i===0?[r[0],0,r[2],'W',r[4]]:r)));
+});
