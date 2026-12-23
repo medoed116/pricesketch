@@ -22,7 +22,8 @@ describe('Горыныч: опубликованная история PriceSketc
  });
  test('Не принимает свечи за доказанной границей закрытия',()=>{
   expect(()=>assemblePublishedHistory([page([100,200]),page([300,400])],300)).toThrow();
-  expect(assemblePublishedHistory([page([100,200]),page([300,400])],400).candles).toHaveLength(4);
+  expect(()=>assemblePublishedHistory([page([100,200]),page([300,400])],400)).toThrow();
+  expect(assemblePublishedHistory([page([100,200]),page([300,400])],401).candles).toHaveLength(4);
   expect(()=>assemblePublishedHistory([page([100],1)],NaN)).toThrow();
  });
  test('Не принимает повреждённые свечи',()=>{
