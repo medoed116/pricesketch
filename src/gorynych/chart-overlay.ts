@@ -1,5 +1,5 @@
 import {LineSeries,createSeriesMarkers} from 'lightweight-charts';
-import type {IChartApi,ISeriesApi,UTCTimestamp} from 'lightweight-charts';
+import type {IChartApi,ISeriesApi,UTCTimestamp,Logical} from 'lightweight-charts';
 import type {MoexCandle} from '../data/moex';
 import {scanFixedRadius} from './scan-fixed-radius';
 import {priceAt,PRICE_FACTORS,rectangularZone,ZONES,curvedBand} from './math';
@@ -19,7 +19,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  function positionZones(){
   for(let i=0;i<zoneModels.length;i++){
    const z=zoneModels[i],box=zoneBoxes[i];
-   const x1=chart.timeScale().logicalToCoordinate(z.leftIndex),x2=chart.timeScale().logicalToCoordinate(z.rightIndex);
+   const x1=chart.timeScale().logicalToCoordinate(z.leftIndex as Logical),x2=chart.timeScale().logicalToCoordinate(z.rightIndex as Logical);
    const y1=candles.priceToCoordinate(z.upper),y2=candles.priceToCoordinate(z.lower);
    if(x1===null||x2===null||y1===null||y2===null){box.style.display='none';continue;}
    const plotWidth=chart.timeScale().width();
@@ -88,7 +88,6 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   // Подпись всей закрытой истории: исправления старых OHLC тоже обновляют геометрию.
   const renderKey=data.slice(0,-1).map(c=>`${c.time}/${c.high}/${c.low}`).join('|');
   if(renderKey===lastRenderKey)return;
-  lastCandleCount=data.length-1;
   clear();
   lastRenderKey=renderKey;
   // Последняя свеча может быть незавершённой; исключаем её из поиска.
