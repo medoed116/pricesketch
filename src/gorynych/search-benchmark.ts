@@ -38,8 +38,11 @@ export function benchmarkSearchMethods(
     {method:'confirmed-zigzag',patterns:zigzag.patterns},
     ...scales.map(s=>({method:'multiscale-radius-'+s.radius,patterns:s.patterns})),
   ];
-  // Один и тот же fixed-radius алгоритм на одинаковом радиусе не является независимым голосом.
-  const independentSources=sources.filter(s=>s.method!=='multiscale-radius-'+config.fixedRadius);
+  // Методы одной семьи не считаем независимыми подтверждениями.
+  // ATR-поиск при том же радиусе — подмножество fixed-radius;
+  // multiscale — повторный запуск fixed-radius на другом радиусе.
+  // Для строгого консенсуса оставляем одну фиксированную семью и ZigZag.
+  const independentSources=sources.filter(s=>s.method==='fixed-radius' || s.method==='confirmed-zigzag');
   const consensus=combineConfirmedABC(independentSources,config.minimumAgreement);
   const counts=[fixed.pivots.length,adaptive.pivots.length,zigzag.pivots.length,...scales.map(s=>s.confirmedPivotCount)];
   const rows=sources.map((source,i):SearchBenchmarkRow=>({
