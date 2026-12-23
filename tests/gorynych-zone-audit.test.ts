@@ -16,6 +16,12 @@ describe('Горыныч: причинный аудит зон',()=>{
   expect(rows.every(r=>r.firstTouchIndex===null)).toBe(true);
   expect(rows.every(r=>!r.eligible)).toBe(true);
  });
+ test('Частично прошедшее до подтверждения окно не считается полноценным наблюдением',()=>{
+  const rows=evaluateHistoricalZones(bars,1);
+  const partial=rows.filter(r=>r.exclusionReason==='window-start-before-confirmation');
+  expect(partial.length).toBeGreaterThan(0);
+  expect(partial.every(r=>!r.eligible&&r.firstTouchIndex===null)).toBe(true);
+ });
  test('Сводка не делит на ноль и исключает неполные окна',()=>{
   const rows=evaluateHistoricalZones(bars.slice(0,7),1);
   expect(summarizeHistoricalZones(rows).map(r=>r.rate)).toEqual([null,null,null]);
