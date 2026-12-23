@@ -211,3 +211,13 @@ dialog.menu-sheet {
 #indicators details.indicator-group[open] > summary {border-bottom:1px solid #414145;}
 #indicators details.indicator-group > .indicator-row {margin:0 8px;}
 #indicators .indicator-preset-note {font-size:11px;color:#aaaab3;padding:0 8px;}
+
+/* Управление Горынычем находится в меню, а не поверх свечей. */
+#indicators .gorynych-indicator-controls {
+ display:flex;flex-direction:column;align-items:stretch;gap:6px;
+ margin:8px;padding:8px;border:1px solid #414145;border-radius:10px;
+}
+#indicators .gorynych-indicator-controls button {
+ min-height:44px;width:100%;padding:8px 12px;
+ font-size:14px;text-align:left;cursor:pointer;
+}
