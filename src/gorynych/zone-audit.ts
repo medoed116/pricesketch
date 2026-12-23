@@ -25,7 +25,9 @@ export function evaluateHistoricalZones(bars:readonly ZoneBar[],radius=2):readon
   for(let zi=0;zi<ZONES.length;zi++){
    const z=ZONES[zi];
    const fromIndex=Math.ceil(indexAt(anchors,z.from));
-   const toIndex=Math.floor(indexAt(anchors,z.to));
+   // Общая граница принадлежит следующей зоне, как в rectangularZone().
+   const toIndex=zi===ZONES.length-1?Math.floor(indexAt(anchors,z.to)):
+    Math.ceil(indexAt(anchors,z.to))-1;
    const lower=Math.min(priceAt(anchors,z.lowK),priceAt(anchors,z.highK));
    const upper=Math.max(priceAt(anchors,z.lowK),priceAt(anchors,z.highK));
    const start=Math.max(model.firstDecisionIndex,fromIndex);
