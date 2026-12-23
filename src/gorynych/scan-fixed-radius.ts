@@ -37,12 +37,7 @@ export function scanFixedRadius(bars: readonly PivotBar[], radius: number): Fixe
     const kind = high ? 'high' : 'low';
     const price = high ? center.high : center.low;
     const last = pivots[pivots.length - 1];
-    // При повторении типа сохраняем последнюю, более выраженную вершину;
-    // это поведение исходного HTML-прототипа, а не доказанное правило автора.
-    if (last?.kind === kind) {
-      if (high ? price <= last.price : price >= last.price) continue;
-      pivots.pop();
-    }
+    // Подтверждённые вершины не заменяем задним числом: это удаляло ранее известные ABC.
     const confirmation = bars[i + radius];
     pivots.push({
       id: JSON.stringify(['fixed-radius',radius,center.index,kind]),
