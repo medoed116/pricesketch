@@ -7,6 +7,7 @@ export interface ZoneObservation {
  readonly modelId:string;readonly zone:1|2|3;readonly direction:'bullish'|'bearish';
  readonly decisionIndex:number;readonly fromIndex:number;readonly toIndex:number;
  readonly lower:number;readonly upper:number;readonly eligible:boolean;
+ readonly exclusionReason:'window-before-confirmation'|'incomplete-history'|null;
  readonly firstTouchIndex:number|null;readonly adverseBeforeTouch:number|null;
 }
 export function evaluateHistoricalZones(bars:readonly ZoneBar[],radius=2):readonly ZoneObservation[] {
@@ -29,7 +30,8 @@ export function evaluateHistoricalZones(bars:readonly ZoneBar[],radius=2):readon
    const upper=Math.max(priceAt(anchors,z.lowK),priceAt(anchors,z.highK));
    const start=Math.max(model.firstDecisionIndex,fromIndex);
    // Неполные будущие окна исключены из знаменателя, а не записаны в неудачи.
-   const eligible=start<=toIndex&&toIndex<bars.length;
+   const exclusionReason=start>toIndex?'window-before-confirmation':toIndex>=bars.length?'incomplete-history':null;
+   const eligible=exclusionReason===null;
    let firstTouchIndex:number|null=null,adverseBeforeTouch:number|null=null;
    if(eligible){
     const reference=bars[model.confirmedIndex];
@@ -37,13 +39,15 @@ export function evaluateHistoricalZones(bars:readonly ZoneBar[],radius=2):readon
     for(let i=start;i<=toIndex;i++){
      const bar=bars[i];
      // Экскурсия относительно диапазона подтверждающей свечи, НЕ торговый MAE.
-     worst=Math.max(worst,anchors.direction==='bullish'?reference.high-bar.low:bar.high-reference.low,0);
+     // На свече касания порядок High/Low неизвестен: не приписываем
+     // неблагоприятную экскурсию до касания по её полному диапазону.
      if(bar.high>=lower&&bar.low<=upper){firstTouchIndex=i;break;}
+     worst=Math.max(worst,anchors.direction==='bullish'?reference.high-bar.low:bar.high-reference.low,0);
     }
     adverseBeforeTouch=worst;
    }
    observations.push({modelId:model.id,zone:(zi+1) as 1|2|3,direction:anchors.direction,
-    decisionIndex:model.firstDecisionIndex,fromIndex,toIndex,lower,upper,eligible,
+    decisionIndex:model.firstDecisionIndex,fromIndex,toIndex,lower,upper,eligible,exclusionReason,
     firstTouchIndex,adverseBeforeTouch});
   }
  }
