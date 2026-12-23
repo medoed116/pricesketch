@@ -19,6 +19,9 @@ export interface PublishedResearchInput {
 }
 export function researchFromPublishedPages(input:PublishedResearchInput) {
  const history=assemblePublishedHistory(input.pages);
+ const publicationTime=Math.floor(Date.parse(history.updatedAt)/1000);
+ if(!Number.isSafeInteger(input.observationTime) || input.observationTime>publicationTime)
+  throw new RangeError('Момент наблюдения позднее публикации снимка: закрытие свечей не доказано');
  const result=runGorynychResearchPipeline({
   candles:history.candles,intervals:input.verifiedIntervals,
   observationTime:input.observationTime,sourceId:input.sourceId,
