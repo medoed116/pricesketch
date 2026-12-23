@@ -17,15 +17,21 @@ export function splitConfirmedModels(
   startIndex: number,
   endIndexExclusive: number,
 ): ModelSplit {
-  const periods:ResearchPeriod[]=models.map(model=>{
+  const outside:string[]=[];
+  const periods:ResearchPeriod[]=models.flatMap(model=>{
     if(!model.id || !Number.isSafeInteger(model.firstDecisionIndex)
       || !Number.isSafeInteger(model.confirmedIndex)
       || model.firstDecisionIndex<=model.confirmedIndex)
       throw new RangeError('Некорректная модель или момент подтверждения');
-    return {id:model.id,entryIndex:model.confirmedIndex,exitIndex:model.firstDecisionIndex};
+    // Модель, подтверждённая на последней свече, ещё не могла дать решение
+    // внутри исследуемой истории. Не переносим её в финальную выборку.
+    if(model.confirmedIndex<startIndex || model.firstDecisionIndex>=endIndexExclusive){
+      outside.push(model.id);return [];
+    }
+    return [{id:model.id,entryIndex:model.confirmedIndex,exitIndex:model.firstDecisionIndex}];
   });
   const result:ChronologicalSplit=chronologicalSplit(periods,startIndex,endIndexExclusive);
   return {development:result.development.map(x=>x.id),
     validation:result.validation.map(x=>x.id),final:result.final.map(x=>x.id),
-    excluded:result.excluded.map(x=>x.id),boundaries:result.boundaries};
+    excluded:[...result.excluded.map(x=>x.id),...outside],boundaries:result.boundaries};
 }
