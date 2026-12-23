@@ -13,6 +13,11 @@ describe('Горыныч: хронологическое разделение п
   expect(x.final).toEqual(['final']);
   expect(x.excluded).toEqual(['cross','cross2']);
  });
+ test('Модель на последней свече исключается: будущей свечи решения нет',()=>{
+  const x=splitConfirmedModels([model('last',99,100),model('valid',90,91)],0,100);
+  expect(x.excluded).toContain('last');
+  expect(x.final).toContain('valid');
+ });
  test('Запрещены повторные ID и невозможные моменты подтверждения',()=>{
   expect(()=>splitConfirmedModels([model('a',10),model('a',20)],0,100)).toThrow();
   expect(()=>splitConfirmedModels([model('x',10,10)],0,100)).toThrow();
