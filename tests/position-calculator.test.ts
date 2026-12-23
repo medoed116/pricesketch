@@ -218,7 +218,7 @@ test('MMU7: позиции и журнал — расчётный PnL, част�
     id:'mmu7-open',ticker:'MMU7',direction:'short',lots:4,entryPrice:2300,
     entryFee:0,openedAtTime:1,spec,
   });
-  expect(evaluateOpenPosition(opened,2290,spec).grossPnL).toBeCloseTo(400);
+  expect(evaluateOpenPosition(opened,2290,spec).grossUnrealizedPnL).toBeCloseTo(400);
   const first=applyPartialClose(opened,2,2290,spec,2,'mmu7-close-1');
   expect(first.closedSlice.netPnL).toBeCloseTo(200);
   expect(first.position.openLots).toBe(2);
