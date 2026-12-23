@@ -12,6 +12,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  const lines:ISeriesApi<'Line'>[]=[];
  let enabled=false;
  let current:readonly MoexCandle[]=[];
+ let lastRenderKey='';
  const toggle=document.createElement('button');
  toggle.type='button';toggle.textContent='Горыныч: выкл';
  toggle.setAttribute('aria-pressed','false');
@@ -21,12 +22,19 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  container.append(toggle);
  function clear(){
   markerApi.setMarkers([]);
+  lastRenderKey='';
   for(const line of lines)chart.removeSeries(line);
   lines.length=0;
  }
  function update(data:readonly MoexCandle[]){
-  current=data;clear();
-  if(!enabled||data.length<12)return;
+  current=data;
+  if(!enabled||data.length<12){if(lines.length)clear();return;}
+  // На тиковом обновлении незакрытой свечи расчётная история не меняется.
+  const lastClosed=data[data.length-2];
+  const renderKey=`${data.length}:${lastClosed.time}:${lastClosed.high}:${lastClosed.low}`;
+  if(renderKey===lastRenderKey)return;
+  clear();
+  lastRenderKey=renderKey;
   // Последняя свеча может быть незавершённой; исключаем её из поиска.
   const closed=data.slice(0,-1);
   const bars=closed.map((c,index)=>({index,high:c.high,low:c.low,closed:true as const,availableAt:c.time}));
@@ -83,7 +91,13 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
     lines.push(line);
    }
   }
-  markerApi.setMarkers(marks.sort((a,b)=>Number(a.time)-Number(b.time)));
+  // Lightweight Charts ожидает не более одного маркера на одну свечу.
+  const unique=new Map<number,(typeof marks)[number]>();
+  for(const mark of marks.sort((a,b)=>Number(a.time)-Number(b.time))) {
+   const time=Number(mark.time);
+   if(!unique.has(time))unique.set(time,mark);
+  }
+  markerApi.setMarkers([...unique.values()]);
  }
  toggle.addEventListener('click',()=>{
   enabled=!enabled;toggle.textContent=enabled?'Горыныч: вкл':'Горыныч: выкл';
