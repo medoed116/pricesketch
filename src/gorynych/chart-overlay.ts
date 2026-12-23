@@ -30,6 +30,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
 
  const zoneModels:{leftIndex:number;rightIndex:number;lower:number;upper:number}[]=[];
  const zoneLayer=document.createElement('div');
+ zoneLayer.setAttribute('aria-hidden','true');
  Object.assign(zoneLayer.style,{position:'absolute',inset:'0',pointerEvents:'none',overflow:'hidden',zIndex:'2'});
  container.append(zoneLayer);
  function positionZones(){
@@ -39,10 +40,13 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
    const y1=candles.priceToCoordinate(z.upper),y2=candles.priceToCoordinate(z.lower);
    if(x1===null||x2===null||y1===null||y2===null){box.style.display='none';continue;}
    const plotWidth=chart.timeScale().width();
-   if(Math.max(x1,x2)<0||Math.min(x1,x2)>plotWidth){box.style.display='none';continue;}
+   const plotHeight=container.clientHeight;
+   const left=Math.max(0,Math.min(x1,x2)),right=Math.min(plotWidth,Math.max(x1,x2));
+   const top=Math.max(0,Math.min(y1,y2)),bottom=Math.min(plotHeight,Math.max(y1,y2));
+   if(right<=left||bottom<=top){box.style.display='none';continue;}
    box.style.display='block';
-   Object.assign(box.style,{left:`${Math.min(x1,x2)}px`,top:`${Math.min(y1,y2)}px`,
-    width:`${Math.max(1,Math.abs(x2-x1))}px`,height:`${Math.max(1,Math.abs(y2-y1))}px`});
+   Object.assign(box.style,{left:`${left}px`,top:`${top}px`,
+    width:`${right-left}px`,height:`${bottom-top}px`});
   }
  }
  chart.timeScale().subscribeVisibleLogicalRangeChange(positionZones);
@@ -153,6 +157,14 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
     if(q<0.382||q>1.618)continue;
     const point=curvedBand(p.anchors,q);
     curvePoints.push({time:closed[i].time as UTCTimestamp,green:point.green,red:point.red});
+   }
+   // При редком семплировании включаем крайнюю доступную точку без повторов.
+   if(showCurves&&curveStep>1&&end>start){
+    const q=(end-p.anchors.c.index)/span;
+    if(q>=0.382&&q<=1.618&&curvePoints[curvePoints.length-1]?.time!==closed[end].time){
+     const point=curvedBand(p.anchors,q);
+     curvePoints.push({time:closed[end].time as UTCTimestamp,green:point.green,red:point.red});
+    }
    }
    if(showCurves&&curvePoints.length>=2){
     for(const [key,color] of [['green','#36c8a5'],['red','#ef7083']] as const){
