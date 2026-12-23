@@ -71,4 +71,21 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
+      - name: Diagnose MOEX network connectivity
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import socket, urllib.request
+          host = 'iss.moex.com'
+          try:
+              print('DNS:', socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM))
+          except Exception as exc:
+              print('DNS failure:', repr(exc))
+          for url in ('https://iss.moex.com/iss/index.json', 'https://iss.moex.com/iss/engines/futures/markets/forts/boards/RFUD/securities/MMU7/candles.json?interval=24&from=2026-12-01&till=2026-12-23'):
+              try:
+                  with urllib.request.urlopen(url, timeout=12) as response:
+                      print('HTTP:', response.status, 'URL:', url, 'bytes:', len(response.read()))
+              except Exception as exc:
+                  print('HTTP failure:', url, repr(exc))
+          PY
       - run: bun scripts/check-mmu7-live.ts
