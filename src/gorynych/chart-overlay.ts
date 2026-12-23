@@ -6,8 +6,8 @@ import {priceAt,PRICE_FACTORS} from './math';
 
 const colors=['#e6b65e','#7bcaee','#ad9bff','#e88fa8'];
 /** Первый видимый слой: подтверждённые ABC и уровни, без торговых сигналов. */
-export function mountGorynychOverlay(chart:IChartApi,container:HTMLElement){
- const markerApi=createSeriesMarkers(chart.panes()[0].getSeries()[0] as ISeriesApi<'Candlestick'>,[]);
+export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candlestick'>,container:HTMLElement){
+ const markerApi=createSeriesMarkers(candles,[]);
  const lines:ISeriesApi<'Line'>[]=[];
  let enabled=false;
  let current:readonly MoexCandle[]=[];
