@@ -17,7 +17,7 @@ describe('Змей Горыныч: касания закрытых свечей'
     const bars = [bar(24, 60, 110)];
     expect(zoneSnapshot(abc, bars, 24, 1400).firstTouch).toBeNull();
     const snap = zoneSnapshot(abc, bars, 24, 1440);
-    expect(snap.state).toBe('touched');
+    expect(snap.state).toBe('in-zone');
     expect(snap.firstTouch?.barIndex).toBe(24);
     expect(snap.firstTouch?.zone).toBe(1);
   });
@@ -33,6 +33,16 @@ describe('Змей Горыныч: касания закрытых свечей'
   });
   test('Будущая свеча не раскрывается историческому префиксу', () => {
     expect(zoneSnapshot(abc, [bar(24, 200, 220), bar(25, 60, 110)], 24, 3000).firstTouch).toBeNull();
+  });
+  test('После выхода цены из зоны сохраняется первое касание', () => {
+    const snap = zoneSnapshot(abc, [bar(24, 60, 110), bar(25, 200, 220)], 25, 3000);
+    expect(snap.state).toBe('touched');
+    expect(snap.firstTouch?.barIndex).toBe(24);
+  });
+  test('Временная граница и ценовое пересечение необходимы одновременно', () => {
+    const snap = zoneSnapshot(abc, [bar(23, 60, 110), bar(24, 200, 220)], 24, 3000);
+    expect(snap.state).toBe('waiting');
+    expect(snap.firstTouch).toBeNull();
   });
   test('Неверный OHLC и порядок отвергаются', () => {
     expect(() => zoneSnapshot(abc, [bar(25, 90, 80)], 25, 3000)).toThrow();
