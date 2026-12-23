@@ -40,11 +40,7 @@ export function scanATRAdaptive(
     const low = lowProminence > 0 && lowProminence >= threshold;
     if (high === low) continue;
     const kind = high ? 'high' : 'low', price = high ? center.high : center.low;
-    const previousPivot = pivots[pivots.length - 1];
-    if (previousPivot?.kind === kind) {
-      if (high ? price <= previousPivot.price : price >= previousPivot.price) continue;
-      pivots.pop();
-    }
+    // Подтверждённые вершины сохраняются неизменными для причинного воспроизведения.
     pivots.push({
       id: JSON.stringify(['atr-adaptive',radius,minProminenceATR,center.index,kind]),
       kind,index:center.index,price,confirmationIndex:confirmation.index,
