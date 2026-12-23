@@ -101,6 +101,25 @@ def chart_smoke(browser):
 
         page.goto(BASE, wait_until="domcontentloaded")
         ready()
+        # EMA is one toggle with four plotted periods; the old SMA and separate EMA toggles are gone.
+        assert page.locator('#indicators .indicator-row[data-kind="EMA"]').count() == 1
+        for removed in ('SMA', 'EMA20', 'EMA50', 'EMA100', 'EMA200'):
+            assert page.locator(f'#indicators .indicator-row[data-kind="{removed}"]').count() == 0
+        page.locator("#indicators-toggle").click()
+        trend = page.locator('#indicators details.indicator-group[aria-label="Трендовые"]')
+        trend.locator(":scope > summary").click()
+        ema_toggle = trend.locator('.indicator-row[data-kind="EMA"] input[type="checkbox"]')
+        ema_toggle.check()
+        assert page.evaluate("""() => JSON.parse(localStorage.getItem('pricesketch.indicators.enabled.v1')).EMA.enabled""")
+        page.locator("#indicators .debug-close").click()
+        page.reload(wait_until="domcontentloaded")
+        ready()
+        page.locator("#indicators-toggle").click()
+        trend = page.locator('#indicators details.indicator-group[aria-label="Трендовые"]')
+        expect(trend).to_have_attribute("open", "")
+        expect(trend.locator('.indicator-row[data-kind="EMA"] input[type="checkbox"]')).to_be_checked()
+        page.locator("#indicators .debug-close").click()
+        print("PASS EMA bundle persistence and removed duplicates", flush=True)
         # The existing About disclosure retains all three attribution/license links.
         page.locator("#about-toggle").click()
         about = page.locator("#about-dialog")
