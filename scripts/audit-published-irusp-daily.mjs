@@ -27,8 +27,10 @@ const loadFrame = async frame => {
   // Publisher writes page 0 as the newest 500 candles; reverse page order,
   // retaining chronological order within each page.
   const candles = pages.reverse().flatMap(page => page.candles);
-  if (!candles.length || candles.some((c, i) => !Number.isFinite(c.time) ||
-    fields.some(k => !Number.isFinite(c[k])) || (i > 0 && c.time <= candles[i - 1].time)))
+  if (!candles.length || candles.some((c, i) => !Number.isSafeInteger(c.time) ||
+    fields.some(k => !Number.isFinite(c[k])) || c.high < Math.max(c.open, c.close, c.low) ||
+    c.low > Math.min(c.open, c.close, c.high) || c.volume < 0 ||
+    (i > 0 && c.time <= candles[i - 1].time)))
     throw Error(`${frame}: invalid or unordered candles`);
   return { updatedAt: first.updatedAt, candles, pages: first.pages };
 };
@@ -53,6 +55,8 @@ const rollup = rows => ({
 });
 const compare = (actual, expected) => fields.filter(k => actual[k] !== expected[k]);
 const [daily, weekly, monthly] = await Promise.all(['D', 'W', 'M'].map(loadFrame));
+if (new Set([daily.updatedAt, weekly.updatedAt, monthly.updatedAt]).size !== 1)
+  throw Error('D/W/M publication timestamps differ: mixed snapshots');
 const query = new URL(iss);
 for (const [key, value] of Object.entries({ from: dates[0], till: dates.at(-1), interval: '24', 'iss.meta': 'off' }))
   query.searchParams.set(key, value);
@@ -82,8 +86,7 @@ for (const [frame, published] of [['W', weekly], ['M', monthly]]) {
     buckets.get(key).push(candle);
   }
   const parent = new Map(published.candles.map(c => [keyOf(dateOf(c), frame), c]));
-  for (const date of dates) {
-    const key = keyOf(date, frame);
+  for (const key of new Set(dates.map(date => keyOf(date, frame)))) {
     const rows = buckets.get(key);
     const observed = parent.get(key);
     if (!rows?.length || !observed) throw Error(`Missing ${frame} bucket ${key}`);
