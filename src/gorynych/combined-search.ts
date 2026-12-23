@@ -49,3 +49,13 @@ export function combineConfirmedABC(
       confirmedIndex,firstDecisionIndex,availableAt:Math.max(...v.patterns.map(p=>p.availableAt))};
   }).sort((a,b)=>a.firstDecisionIndex-b.firstDecisionIndex||a.id.localeCompare(b.id));
 }
+
+/** Отображать консенсус разрешено только после подтверждения всех источников. */
+export function availableCombinedABC(
+  models: readonly CombinedABC[], decisionIndex: number, asOf: number,
+): CombinedABC[] {
+  if (!Number.isSafeInteger(decisionIndex) || !Number.isFinite(asOf))
+    throw new RangeError('Некорректный момент принятия решения');
+  return models.filter(model =>
+    model.firstDecisionIndex <= decisionIndex && model.availableAt <= asOf);
+}
