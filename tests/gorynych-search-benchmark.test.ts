@@ -24,3 +24,13 @@ describe('Горыныч: честное сравнение вариантов �
   expect(()=>benchmarkSearchMethods(bars,{...config,minimumAgreement:99})).toThrow();
  });
 });
+
+describe('Горыныч: защита от псевдонезависимых голосов',()=>{
+ test('ATR и многомасштабные радиусы не создают консенсус без ZigZag',()=>{
+  const result=benchmarkSearchMethods(bars,{...config,zigzagReversal:1e9,minimumAgreement:2});
+  expect(result.consensus).toHaveLength(0);
+ });
+ test('Три голоса недоступны при двух независимых семьях',()=>{
+  expect(()=>benchmarkSearchMethods(bars,{...config,minimumAgreement:3})).toThrow();
+ });
+});
