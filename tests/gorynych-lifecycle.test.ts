@@ -26,7 +26,7 @@ describe('Змей Горыныч: касания закрытых свечей'
     expect(snap.firstTouch?.barIndex).toBe(24);
   });
   test('Нет касания при непересечении диапазонов', () => {
-    expect(zoneSnapshot(abc, [bar(24, 200, 220)], 24, 2000).state).toBe('in-zone');
+    expect(zoneSnapshot(abc, [bar(24, 200, 220)], 24, 2000).state).toBe('waiting');
   });
   test('Истечение без касания и без выдуманных баров', () => {
     expect(zoneSnapshot(abc, [], 37, 3000).state).toBe('expired');
