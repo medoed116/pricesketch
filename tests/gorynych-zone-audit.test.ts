@@ -76,6 +76,11 @@ describe('Горыныч: независимый эталонный ABC без �
   expect(rows[0].eligible).toBe(false);
   expect(rows[0].exclusionReason).toBe('window-start-before-confirmation');
  });
+ test('Недопустимые ручные ABC и преждевременная доступность отклоняются',()=>{
+  expect(()=>evaluateConfirmedHistoricalZones(history,[{...model,anchors:{...model.anchors,c:{index:20,price:120}}}])).toThrow();
+  expect(()=>evaluateConfirmedHistoricalZones(history,[{...model,confirmedIndex:19,firstDecisionIndex:20}])).toThrow();
+  expect(()=>evaluateConfirmedHistoricalZones(history,[{...model,availableAt:1000}])).toThrow();
+ });
  test('Нельзя проверять ABC с несуществующим индексом подтверждения',()=>{
   expect(()=>evaluateConfirmedHistoricalZones(history,[{...model,confirmedIndex:99,firstDecisionIndex:100}])).toThrow();
  });
