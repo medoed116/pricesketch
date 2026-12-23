@@ -1,0 +1,36 @@
+import { requireAuditedOHLCV } from './historical-data-audit';
+import type { HistoricalCandle } from './historical-data-audit';
+import { benchmarkSearchMethods } from './search-benchmark';
+import type { SearchBenchmarkConfig, SearchBenchmarkResult } from './search-benchmark';
+import type { ATRBar } from './atr-adaptive';
+/** Чистый read-only адаптер. Ни сеть, ни storage, ни торговый календарь не изменяются.
+ * ATR предоставляется вызывающей стороной только из причинно рассчитанного ряда.
+ */
+export interface ResearchSnapshot {
+  readonly candles: readonly HistoricalCandle[];
+  readonly atr: readonly (number | null)[];
+  readonly sourceId: string;
+  readonly timeframe: string;
+}
+export interface ResearchRun {
+  readonly sourceId: string;
+  readonly timeframe: string;
+  readonly candleCount: number;
+  readonly benchmark: SearchBenchmarkResult;
+}
+export function runGorynychResearch(
+  snapshot: ResearchSnapshot, config: SearchBenchmarkConfig,
+): ResearchRun {
+  if(!snapshot.sourceId.trim() || !snapshot.timeframe.trim())
+    throw new RangeError('Не указан источник или таймфрейм');
+  const candles=requireAuditedOHLCV(snapshot.candles);
+  if(snapshot.atr.length!==candles.length) throw new RangeError('ATR не совпадает с историей');
+  const bars:ATRBar[]=candles.map((c,i)=>{
+    const atr=snapshot.atr[i];
+    if(atr!==null && (!Number.isFinite(atr) || atr<=0))
+      throw new RangeError('Некорректное значение ATR');
+    return {index:c.index,high:c.high,low:c.low,closed:true,availableAt:c.time,atr};
+  });
+  return {sourceId:snapshot.sourceId,timeframe:snapshot.timeframe,
+    candleCount:candles.length,benchmark:benchmarkSearchMethods(bars,config)};
+}
