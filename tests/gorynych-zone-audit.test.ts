@@ -1,4 +1,5 @@
 import {describe,expect,test} from 'bun:test';
+import {scanFixedRadius} from '../src/gorynych/scan-fixed-radius';
 import {evaluateHistoricalZones,evaluateConfirmedHistoricalZones,summarizeHistoricalZones} from '../src/gorynych/zone-audit';
 
 const highs=[5,10,7,6,7,9,8,7,8,7,6,5,4,3,2];
@@ -77,5 +78,22 @@ describe('Горыныч: независимый эталонный ABC без �
  });
  test('Нельзя проверять ABC с несуществующим индексом подтверждения',()=>{
   expect(()=>evaluateConfirmedHistoricalZones(history,[{...model,confirmedIndex:99,firstDecisionIndex:100}])).toThrow();
+ });
+});
+
+describe('Горыныч: отсутствие перерисовки подтверждённых моделей',()=>{
+ test('При добавлении закрытых свечей старые ABC сохраняют идентификатор и геометрию',()=>{
+  const highs=[5,10,7,6,7,9,8,7,8,7,6,5,4,3,2,3,4,5,6,7];
+  const lows =[4, 8,5,1,5,7,6,5,6,5,4,3,2,1,0,1,2,3,4,5];
+  const history=highs.map((high,i)=>({time:i+1,high,low:lows[i]}));
+  let previously=new Map<string,string>();
+  for(let n=3;n<=history.length;n++){
+   const models=scanFixedRadius(history.slice(0,n).map((b,index)=>({
+    ...b,index,closed:true as const,availableAt:b.time
+   })),1).patterns;
+   const current=new Map(models.map(m=>[m.id,JSON.stringify(m)]));
+   for(const [id,value] of previously)expect(current.get(id)).toBe(value);
+   previously=current;
+  }
  });
 });
