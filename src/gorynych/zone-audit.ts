@@ -1,5 +1,5 @@
 import {scanFixedRadius} from './scan-fixed-radius';
-import {ZONES,priceAt,indexAt} from './math';
+import {ZONES,priceAt,indexAt,validateABC} from './math';
 import type {ConfirmedABC} from './abc';
 
 /** Исследовательский тест достижения зоны, НЕ тест доходности сделки. */
@@ -27,7 +27,9 @@ export function evaluateConfirmedHistoricalZones(bars:readonly ZoneBar[],pattern
  }
  const observations:ZoneObservation[]=[];
  for(const model of patterns){
-  if(!Number.isSafeInteger(model.confirmedIndex)||model.confirmedIndex<0||
+  validateABC(model.anchors);
+  if(!Number.isSafeInteger(model.confirmedIndex)||model.confirmedIndex<model.anchors.c.index||
+   !Number.isFinite(model.availableAt)||model.availableAt>bars[model.confirmedIndex]?.time||
    model.confirmedIndex>=bars.length||model.firstDecisionIndex!==model.confirmedIndex+1)
    throw new RangeError('Некорректный момент подтверждения ABC');
   const anchors=model.anchors;
