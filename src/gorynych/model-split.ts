@@ -18,11 +18,13 @@ export function splitConfirmedModels(
   endIndexExclusive: number,
 ): ModelSplit {
   const outside:string[]=[];
+  const seenIds=new Set<string>();
   const periods:ResearchPeriod[]=models.flatMap(model=>{
-    if(!model.id || !Number.isSafeInteger(model.firstDecisionIndex)
+    if(!model.id || seenIds.has(model.id) || !Number.isSafeInteger(model.firstDecisionIndex)
       || !Number.isSafeInteger(model.confirmedIndex)
       || model.firstDecisionIndex<=model.confirmedIndex)
       throw new RangeError('Некорректная модель или момент подтверждения');
+    seenIds.add(model.id);
     // Модель, подтверждённая на последней свече, ещё не могла дать решение
     // внутри исследуемой истории. Не переносим её в финальную выборку.
     if(model.confirmedIndex<startIndex || model.firstDecisionIndex>=endIndexExclusive){
