@@ -37,6 +37,12 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   color:'#dce5f0',fontSize:'10px',pointerEvents:'none',display:'none'});
  container.append(legend);
  let enabled=false;
+ let showThree=false;
+ const scope=document.createElement('button');
+ scope.type='button';scope.textContent='ABC: последняя';scope.title='Переключить между одной и тремя подтверждёнными моделями';
+ Object.assign(scope.style,{position:'absolute',top:'84px',right:'8px',zIndex:'8',padding:'6px 9px',
+  border:'1px solid #61708a',borderRadius:'8px',background:'#192536',color:'#e8edf6',fontSize:'11px',display:'none'});
+ container.append(scope);
  let current:readonly MoexCandle[]=[];
  let lastRenderKey='';
  const toggle=document.createElement('button');
@@ -57,6 +63,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  }
  function update(data:readonly MoexCandle[]){
   current=data;
+  scope.style.display=enabled?'block':'none';
   if(!enabled||data.length<12){clear();legend.style.display='none';return;}
   // На тиковом обновлении незакрытой свечи расчётная история не меняется.
   // Подпись всей закрытой истории: исправления старых OHLC тоже обновляют геометрию.
@@ -67,7 +74,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   // Последняя свеча может быть незавершённой; исключаем её из поиска.
   const closed=data.slice(0,-1);
   const bars=closed.map((c,index)=>({index,high:c.high,low:c.low,closed:true as const,availableAt:c.time}));
-  const patterns=scanFixedRadius(bars,2).patterns.filter(p=>p.firstDecisionIndex<closed.length).slice(-3);
+  const patterns=scanFixedRadius(bars,2).patterns.filter(p=>p.firstDecisionIndex<closed.length).slice(showThree?-3:-1);
   legend.style.display=patterns.length?'block':'none';
   toggle.title=patterns.length?`Подтверждённых ABC на экране расчёта: ${patterns.length}`:'Подтверждённые ABC не найдены';
   const marks: {time:UTCTimestamp;position:'aboveBar'|'belowBar';color:string;shape:'circle';text:string}[]=[];
@@ -134,9 +141,14 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   positionZones();
   toggle.textContent=`Горыныч: вкл (${patterns.length})`;
  }
+ scope.addEventListener('click',()=>{
+  showThree=!showThree;
+  scope.textContent=showThree?'ABC: последние 3':'ABC: последняя';
+  lastRenderKey='';update(current);
+ });
  toggle.addEventListener('click',()=>{
   enabled=!enabled;toggle.textContent=enabled?'Горыныч: вкл':'Горыныч: выкл';
-  toggle.setAttribute('aria-pressed',String(enabled));update(current);
+  toggle.setAttribute('aria-pressed',String(enabled));scope.style.display=enabled?'block':'none';update(current);
  });
  return {setData:update};
 }
