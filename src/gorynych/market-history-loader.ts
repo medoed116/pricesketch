@@ -20,5 +20,5 @@ export async function loadGorynychPublishedPages(
  }
  const versionAfter=await loadDataVersion(signal);
  if(versionAfter!==version) throw new RangeError('Версия истории изменилась во время загрузки');
- return pages;
+ // Сборщик fetch-market.ts публикует page 0 как НОВЕЙШУЮ страницу.\n // Исследовательская история обязана идти от старых свечей к новым.\n return pages.reverse();
 }
