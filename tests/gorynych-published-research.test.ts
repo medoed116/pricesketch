@@ -19,6 +19,10 @@ describe('Горыныч: сквозная загрузка опубликова
   expect(()=>researchFromPublishedPages({...input,pages:[pages[0]]})).toThrow();
   expect(()=>researchFromPublishedPages({...input,observationTime:1299})).toThrow();
  });
+ test('Не принимает наблюдение позже публикации исторического снимка',()=>{
+  const published=Math.floor(Date.parse(pages[0].updatedAt)/1000);
+  expect(()=>researchFromPublishedPages({...input,observationTime:published+1})).toThrow();
+ });
  test('Не выдумывает торговый календарь',()=>{
   expect(()=>researchFromPublishedPages({...input,verifiedIntervals:[]})).toThrow();
  });
