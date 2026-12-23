@@ -38,6 +38,13 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  container.append(legend);
  let enabled=false;
  let showThree=false;
+ let showCurves=true;
+ const curvesButton=document.createElement('button');
+ curvesButton.type='button';curvesButton.textContent='Кривые: вкл';
+ curvesButton.title='Включить или скрыть исследовательские кривые';
+ Object.assign(curvesButton.style,{position:'absolute',top:'118px',right:'8px',zIndex:'8',padding:'6px 9px',
+  border:'1px solid #61708a',borderRadius:'8px',background:'#192536',color:'#e8edf6',fontSize:'11px',display:'none'});
+ container.append(curvesButton);
  const scope=document.createElement('button');
  scope.type='button';scope.textContent='ABC: последняя';scope.title='Переключить между одной и тремя подтверждёнными моделями';
  Object.assign(scope.style,{position:'absolute',top:'84px',right:'8px',zIndex:'8',padding:'6px 9px',
@@ -64,6 +71,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  function update(data:readonly MoexCandle[]){
   current=data;
   scope.style.display=enabled?'block':'none';
+  curvesButton.style.display=enabled?'block':'none';
   if(!enabled||data.length<12){clear();legend.style.display='none';toggle.textContent=enabled?'Горыныч: вкл (0)':'Горыныч: выкл';return;}
   // На тиковом обновлении незакрытой свечи расчётная история не меняется.
   // Подпись всей закрытой истории: исправления старых OHLC тоже обновляют геометрию.
@@ -76,6 +84,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   const bars=closed.map((c,index)=>({index,high:c.high,low:c.low,closed:true as const,availableAt:c.time}));
   const patterns=scanFixedRadius(bars,2).patterns.filter(p=>p.firstDecisionIndex<closed.length).slice(showThree?-3:-1);
   legend.style.display=patterns.length?'block':'none';
+  legend.textContent=showCurves?'Зоны 1/2/3: зелёная / голубая / фиолетовая · кривые: зелёная / красная · исследовательский расчёт':'Зоны 1/2/3: зелёная / голубая / фиолетовая · кривые скрыты';
   toggle.title=patterns.length?`Подтверждённых ABC на экране расчёта: ${patterns.length}`:'Подтверждённые ABC не найдены';
   const marks: {time:UTCTimestamp;position:'aboveBar'|'belowBar';color:string;shape:'circle';text:string}[]=[];
   for(const [pi,p] of patterns.entries()){
@@ -113,7 +122,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
     const point=curvedBand(p.anchors,q);
     curvePoints.push({time:closed[i].time as UTCTimestamp,green:point.green,red:point.red});
    }
-   if(curvePoints.length>=2){
+   if(showCurves&&curvePoints.length>=2){
     for(const [key,color] of [['green','#36c8a5'],['red','#ef7083']] as const){
      const line=chart.addSeries(LineSeries,{color,lineWidth:2,priceLineVisible:false,
       lastValueVisible:false,crosshairMarkerVisible:false});
@@ -140,6 +149,12 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   positionZones();
   toggle.textContent=`Горыныч: вкл (${patterns.length})`;
  }
+ curvesButton.addEventListener('click',()=>{
+  showCurves=!showCurves;
+  curvesButton.textContent=showCurves?'Кривые: вкл':'Кривые: выкл';
+  curvesButton.setAttribute('aria-pressed',String(showCurves));
+  lastRenderKey='';update(current);
+ });
  scope.addEventListener('click',()=>{
   showThree=!showThree;
   scope.textContent=showThree?'ABC: последние 3':'ABC: последняя';
@@ -147,7 +162,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  });
  toggle.addEventListener('click',()=>{
   enabled=!enabled;toggle.textContent=enabled?'Горыныч: вкл':'Горыныч: выкл';
-  toggle.setAttribute('aria-pressed',String(enabled));scope.style.display=enabled?'block':'none';update(current);
+  toggle.setAttribute('aria-pressed',String(enabled));scope.style.display=enabled?'block':'none';curvesButton.style.display=enabled?'block':'none';update(current);
  });
  return {setData:update};
 }
