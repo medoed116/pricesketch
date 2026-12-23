@@ -133,3 +133,33 @@ describe('Горыныч: неопределённость доли касани
   expect(()=>wilsonTouchInterval(0,1.5)).toThrow();
  });
 });
+
+describe('Горыныч: зеркальная проверка бычьих зон',()=>{
+ test('Отражение цен сохраняет индексы и касания, но меняет направление',()=>{
+  const bearish=Array.from({length:45},(_,i)=>({
+   time:i+1,high:i===0?110:i===20?105:102,low:i===10?90:98
+  }));
+  bearish[25]={time:26,high:100,low:80};
+  bearish[28]={time:29,high:100,low:86};
+  const bullish=bearish.map(b=>({time:b.time,high:200-b.low,low:200-b.high}));
+  const bearModel={
+   id:'bear',anchors:{a:{index:0,price:110},b:{index:10,price:90},
+    c:{index:20,price:105},direction:'bearish' as const},
+   confirmedIndex:21,firstDecisionIndex:22,availableAt:22
+  };
+  const bullModel={...bearModel,id:'bull',anchors:{
+   a:{index:0,price:90},b:{index:10,price:110},
+   c:{index:20,price:95},direction:'bullish' as const
+  }};
+  const a=evaluateConfirmedHistoricalZones(bearish,[bearModel]);
+  const b=evaluateConfirmedHistoricalZones(bullish,[bullModel]);
+  expect(a.map(x=>x.firstTouchIndex)).toEqual([25,28,null]);
+  expect(b.map(x=>x.firstTouchIndex)).toEqual(a.map(x=>x.firstTouchIndex));
+  expect(b.map(x=>[x.fromIndex,x.toIndex])).toEqual(a.map(x=>[x.fromIndex,x.toIndex]));
+  for(let i=0;i<3;i++){
+   expect(b[i].lower).toBeCloseTo(200-a[i].upper,8);
+   expect(b[i].upper).toBeCloseTo(200-a[i].lower,8);
+   expect(b[i].direction).toBe('bullish');
+  }
+ });
+});
