@@ -10,6 +10,12 @@ const zoneColors=['#36c8a5','#7bcaee','#ad9bff'];
 export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candlestick'>,container:HTMLElement){
  const markerApi=createSeriesMarkers(candles,[]);
  const lines:ISeriesApi<'Line'>[]=[];
+ const legend=document.createElement('div');
+ legend.textContent='Зоны 1/2/3: зелёная / голубая / фиолетовая · кривые: зелёная / красная · исследовательский расчёт';
+ Object.assign(legend.style,{position:'absolute',left:'8px',bottom:'26px',zIndex:'8',
+  maxWidth:'min(76%, 360px)',padding:'4px 7px',borderRadius:'5px',background:'#192536d9',
+  color:'#dce5f0',fontSize:'10px',pointerEvents:'none',display:'none'});
+ container.append(legend);
  let enabled=false;
  let current:readonly MoexCandle[]=[];
  let lastRenderKey='';
@@ -28,7 +34,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  }
  function update(data:readonly MoexCandle[]){
   current=data;
-  if(!enabled||data.length<12){if(lines.length)clear();return;}
+  if(!enabled||data.length<12){clear();legend.style.display='none';return;}
   // На тиковом обновлении незакрытой свечи расчётная история не меняется.
   // Подпись всей закрытой истории: исправления старых OHLC тоже обновляют геометрию.
   const renderKey=data.slice(0,-1).map(c=>`${c.time}/${c.high}/${c.low}`).join('|');
@@ -39,6 +45,8 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   const closed=data.slice(0,-1);
   const bars=closed.map((c,index)=>({index,high:c.high,low:c.low,closed:true as const,availableAt:c.time}));
   const patterns=scanFixedRadius(bars,2).patterns.filter(p=>p.firstDecisionIndex<closed.length).slice(-3);
+  legend.style.display=patterns.length?'block':'none';
+  toggle.title=patterns.length?`Подтверждённых ABC на экране расчёта: ${patterns.length}`:'Подтверждённые ABC не найдены';
   const marks: {time:UTCTimestamp;position:'aboveBar'|'belowBar';color:string;shape:'circle';text:string}[]=[];
   for(const [pi,p] of patterns.entries()){
    for(const [label,a] of [['A',p.anchors.a],['B',p.anchors.b],['C',p.anchors.c]] as const){
@@ -98,6 +106,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
    if(!unique.has(time))unique.set(time,mark);
   }
   markerApi.setMarkers([...unique.values()]);
+  toggle.textContent=`Горыныч: вкл (${patterns.length})`;
  }
  toggle.addEventListener('click',()=>{
   enabled=!enabled;toggle.textContent=enabled?'Горыныч: вкл':'Горыныч: выкл';
