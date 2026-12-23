@@ -58,6 +58,45 @@ jobs:
       - run: python -m playwright install --with-deps chromium webkit
       - run: python tests/fibonacci-browser-harness.py
 
+
+  moex-tls-origin:
+    name: moex-tls-origin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Identify certificate issuer and proxy influence (diagnostic only)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, ssl, socket, urllib.request, subprocess, tempfile
+          from urllib.parse import urlsplit
+          host='iss.moex.com'
+          for name in ('HTTPS_PROXY','HTTP_PROXY','ALL_PROXY','NO_PROXY','SSL_CERT_FILE','NODE_EXTRA_CA_CERTS'):
+              print(name, 'configured' if os.environ.get(name) else 'unset')
+          print('OpenSSL:', ssl.OPENSSL_VERSION)
+          print('DNS:', sorted({item[4][0] for item in socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)}))
+          def inspect(label, url, opener):
+              try:
+                  with opener.open(url,timeout=12) as response:
+                      print(label, 'verified HTTPS status',response.status)
+              except Exception as e:
+                  print(label, 'verified HTTPS failure',type(e).__name__,str(e)[:400])
+          url='https://iss.moex.com/iss/index.json'
+          inspect('environment proxy',url,urllib.request.build_opener())
+          inspect('proxy bypass',url,urllib.request.build_opener(urllib.request.ProxyHandler({})))
+          # Unverified TLS is used ONLY to inspect the peer certificate, never to fetch market data.
+          try:
+              with socket.create_connection((host,443),timeout=12) as sock:
+                  with ssl._create_unverified_context().wrap_socket(sock,server_hostname=host) as tls:
+                      der=tls.getpeercert(binary_form=True)
+              with tempfile.NamedTemporaryFile(suffix='.der') as cert:
+                  cert.write(der);cert.flush()
+                  result=subprocess.run(['openssl','x509','-inform','DER','-in',cert.name,'-noout','-subject','-issuer','-dates','-fingerprint','-sha256'],capture_output=True,text=True,timeout=5)
+                  print('DIRECT TLS PEER CERTIFICATE (inspection only):',result.stdout.strip() or result.stderr.strip())
+          except Exception as e:
+              print('DIRECT TLS INSPECTION FAILURE:',type(e).__name__,str(e)[:400])
+          PY
+
   mmu7-live-iss:
     name: mmu7-live-iss
     if: github.event_name == 'workflow_dispatch'
