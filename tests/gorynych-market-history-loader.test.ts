@@ -16,7 +16,7 @@ function install(pages:number,versionAfter=7,changedDate=false){
   const i=match?Number(match[1]):-1;
   if(i<0||i>=pages)return new Response('',{status:404});
   return new Response(JSON.stringify({dataVersion:7,updatedAt:changedDate&&i===1?'2026-12-22T00:00:00Z':'2026-12-23T00:00:00Z',
-   pages,candles:[candle(100+i*60)]}),{status:200});
+   pages,candles:[candle(100+(pages-1-i)*60)]}),{status:200});
  }) as typeof fetch;
 }
 describe('Горыныч: чтение опубликованной истории',()=>{
@@ -24,7 +24,7 @@ describe('Горыныч: чтение опубликованной истори
   install(3);
   const x=await loadGorynychPublishedPages(instruments[0],'1m');
   expect(x).toHaveLength(3);
-  expect(x[2].candles[0].time).toBe(220);
+  expect(x.map(p=>p.candles[0].time)).toEqual([100,160,220]);
  });
  test('Отвергает смену версии посреди загрузки',async()=>{
   install(2,8);
