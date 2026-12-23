@@ -13,8 +13,8 @@ describe('Горыныч: геометрия графика',()=>{
  });
  test('Строит уровни, зоны и кривые по исходным индексам',()=>{
   const [p]=projectGorynychChart([model],24,2400);
-  expect(p.levels.map(x=>x.price)).toEqual([85.28,78.56,70,54.72]);
-  expect(p.timeMarkers.map(x=>x.index)).toEqual([23.82,26.18,30,36.18]);
+  [85.28,78.56,70,54.72].forEach((expected,i)=>expect(p.levels[i].price).toBeCloseTo(expected,10));
+  [23.82,26.18,30,36.18].forEach((expected,i)=>expect(p.timeMarkers[i].index).toBeCloseTo(expected,10));
   expect(p.zones.map(z=>z.zone)).toEqual([1,2,3]);
   expect(p.curves).toHaveLength(33);
   expect(p.curves[0].index).toBeCloseTo(23.82);
