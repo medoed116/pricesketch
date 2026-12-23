@@ -1,0 +1,58 @@
+import {scanFixedRadius} from './scan-fixed-radius';
+import {ZONES,priceAt,indexAt} from './math';
+
+/** Исследовательский тест достижения зоны, НЕ тест доходности сделки. */
+export interface ZoneBar {readonly time:number;readonly high:number;readonly low:number}
+export interface ZoneObservation {
+ readonly modelId:string;readonly zone:1|2|3;readonly direction:'bullish'|'bearish';
+ readonly decisionIndex:number;readonly fromIndex:number;readonly toIndex:number;
+ readonly lower:number;readonly upper:number;readonly eligible:boolean;
+ readonly firstTouchIndex:number|null;readonly adverseBeforeTouch:number|null;
+}
+export function evaluateHistoricalZones(bars:readonly ZoneBar[],radius=2):readonly ZoneObservation[] {
+ for(let i=0;i<bars.length;i++){
+  const b=bars[i];
+  if(!Number.isFinite(b.time)||!Number.isFinite(b.high)||!Number.isFinite(b.low)||b.low>b.high||
+   (i>0&&b.time<=bars[i-1].time))throw new RangeError('Некорректная история OHLC');
+ }
+ const patterns=scanFixedRadius(bars.map((b,index)=>({
+  index,high:b.high,low:b.low,closed:true as const,availableAt:b.time
+ })),radius).patterns;
+ const observations:ZoneObservation[]=[];
+ for(const model of patterns){
+  const anchors=model.anchors;
+  for(let zi=0;zi<ZONES.length;zi++){
+   const z=ZONES[zi];
+   const fromIndex=Math.ceil(indexAt(anchors,z.from));
+   const toIndex=Math.floor(indexAt(anchors,z.to));
+   const lower=Math.min(priceAt(anchors,z.lowK),priceAt(anchors,z.highK));
+   const upper=Math.max(priceAt(anchors,z.lowK),priceAt(anchors,z.highK));
+   const start=Math.max(model.firstDecisionIndex,fromIndex);
+   // Неполные будущие окна исключены из знаменателя, а не записаны в неудачи.
+   const eligible=start<=toIndex&&toIndex<bars.length;
+   let firstTouchIndex:number|null=null,adverseBeforeTouch:number|null=null;
+   if(eligible){
+    const reference=bars[model.confirmedIndex];
+    let worst=0;
+    for(let i=start;i<=toIndex;i++){
+     const bar=bars[i];
+     // Экскурсия относительно диапазона подтверждающей свечи, НЕ торговый MAE.
+     worst=Math.max(worst,anchors.direction==='bullish'?reference.high-bar.low:bar.high-reference.low,0);
+     if(bar.high>=lower&&bar.low<=upper){firstTouchIndex=i;break;}
+    }
+    adverseBeforeTouch=worst;
+   }
+   observations.push({modelId:model.id,zone:(zi+1) as 1|2|3,direction:anchors.direction,
+    decisionIndex:model.firstDecisionIndex,fromIndex,toIndex,lower,upper,eligible,
+    firstTouchIndex,adverseBeforeTouch});
+  }
+ }
+ return observations;
+}
+export function summarizeHistoricalZones(rows:readonly ZoneObservation[]){
+ return ([1,2,3] as const).map(zone=>{
+  const eligible=rows.filter(x=>x.zone===zone&&x.eligible);
+  const reached=eligible.filter(x=>x.firstTouchIndex!==null).length;
+  return {zone,eligible:eligible.length,reached,rate:eligible.length?reached/eligible.length:null};
+ });
+}
