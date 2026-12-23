@@ -11,6 +11,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  const markerApi=createSeriesMarkers(candles,[]);
  const lines:ISeriesApi<'Line'>[]=[];
  const zoneBoxes:HTMLDivElement[]=[];
+
  const zoneModels:{leftIndex:number;rightIndex:number;lower:number;upper:number}[]=[];
  const zoneLayer=document.createElement('div');
  Object.assign(zoneLayer.style,{position:'absolute',inset:'0',pointerEvents:'none',overflow:'hidden',zIndex:'2'});
@@ -21,6 +22,8 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
    const x1=chart.timeScale().logicalToCoordinate(z.leftIndex),x2=chart.timeScale().logicalToCoordinate(z.rightIndex);
    const y1=candles.priceToCoordinate(z.upper),y2=candles.priceToCoordinate(z.lower);
    if(x1===null||x2===null||y1===null||y2===null){box.style.display='none';continue;}
+   const plotWidth=chart.timeScale().width();
+   if(Math.max(x1,x2)<0||Math.min(x1,x2)>plotWidth){box.style.display='none';continue;}
    box.style.display='block';
    Object.assign(box.style,{left:`${Math.min(x1,x2)}px`,top:`${Math.min(y1,y2)}px`,
     width:`${Math.max(1,Math.abs(x2-x1))}px`,height:`${Math.max(1,Math.abs(y2-y1))}px`});
@@ -77,6 +80,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   // Подпись всей закрытой истории: исправления старых OHLC тоже обновляют геометрию.
   const renderKey=data.slice(0,-1).map(c=>`${c.time}/${c.high}/${c.low}`).join('|');
   if(renderKey===lastRenderKey)return;
+  lastCandleCount=data.length-1;
   clear();
   lastRenderKey=renderKey;
   // Последняя свеча может быть незавершённой; исключаем её из поиска.
@@ -115,8 +119,11 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
    }
    // Реконструированные кривые: только подтверждённая история, без экстраполяции будущих баров.
    const span=p.anchors.b.index-p.anchors.a.index;
+   if(span<=0)continue;
    const curvePoints:{time:UTCTimestamp;green:number;red:number}[]=[];
-   for(let i=start;i<=end;i++){
+   // Не создаём тысячи точек/серий при большом масштабе истории.
+   const curveStep=Math.max(1,Math.ceil((end-start)/160));
+   for(let i=start;i<=end;i+=curveStep){
     const q=(i-p.anchors.c.index)/span;
     if(q<0.382||q>1.618)continue;
     const point=curvedBand(p.anchors,q);
