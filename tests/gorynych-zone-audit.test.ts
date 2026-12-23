@@ -1,6 +1,6 @@
 import {describe,expect,test} from 'bun:test';
 import {scanFixedRadius} from '../src/gorynych/scan-fixed-radius';
-import {evaluateHistoricalZones,evaluateConfirmedHistoricalZones,summarizeHistoricalZones} from '../src/gorynych/zone-audit';
+import {evaluateHistoricalZones,evaluateConfirmedHistoricalZones,summarizeHistoricalZones,wilsonTouchInterval} from '../src/gorynych/zone-audit';
 
 const highs=[5,10,7,6,7,9,8,7,8,7,6,5,4,3,2];
 const lows =[4, 8,5,1,5,7,6,5,6,5,4,3,2,1,0];
@@ -108,5 +108,28 @@ describe('Горыныч: отсутствие перерисовки подтв
    previously=current;
   }
   expect(confirmedSeen).toBeGreaterThan(0);
+ });
+});
+
+describe('Горыныч: неопределённость доли касаний',()=>{
+ test('Пустая выборка не получает вымышленную вероятность',()=>{
+  expect(wilsonTouchInterval(0,0)).toBeNull();
+  expect(summarizeHistoricalZones([]).every(r=>r.touchInterval95===null)).toBe(true);
+ });
+ test('95% Wilson для 0/10, 5/10 и 10/10',()=>{
+  const a=wilsonTouchInterval(0,10)!;
+  const b=wilsonTouchInterval(5,10)!;
+  const c=wilsonTouchInterval(10,10)!;
+  expect(a[0]).toBe(0);
+  expect(a[1]).toBeCloseTo(0.27753,4);
+  expect(b[0]).toBeCloseTo(0.23659,4);
+  expect(b[1]).toBeCloseTo(0.76341,4);
+  expect(c[0]).toBeCloseTo(0.72247,4);
+  expect(c[1]).toBe(1);
+ });
+ test('Некорректные счётчики отклоняются',()=>{
+  expect(()=>wilsonTouchInterval(2,1)).toThrow();
+  expect(()=>wilsonTouchInterval(-1,10)).toThrow();
+  expect(()=>wilsonTouchInterval(0,1.5)).toThrow();
  });
 });
