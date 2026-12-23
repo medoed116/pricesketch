@@ -1,5 +1,6 @@
 import {scanFixedRadius} from './scan-fixed-radius';
 import {ZONES,priceAt,indexAt} from './math';
+import type {ConfirmedABC} from './abc';
 
 /** Исследовательский тест достижения зоны, НЕ тест доходности сделки. */
 export interface ZoneBar {readonly time:number;readonly high:number;readonly low:number}
@@ -11,16 +12,24 @@ export interface ZoneObservation {
  readonly firstTouchIndex:number|null;readonly adverseBeforeTouch:number|null;
 }
 export function evaluateHistoricalZones(bars:readonly ZoneBar[],radius=2):readonly ZoneObservation[] {
+ const patterns=scanFixedRadius(bars.map((b,index)=>({
+  index,high:b.high,low:b.low,closed:true as const,availableAt:b.time
+ })),radius).patterns;
+ return evaluateConfirmedHistoricalZones(bars,patterns);
+}
+/** Позволяет отдельно проверить геометрию/касания на заранее размеченных ABC,
+ * не подменяя качество детектора качеством расчёта зон. */
+export function evaluateConfirmedHistoricalZones(bars:readonly ZoneBar[],patterns:readonly ConfirmedABC[]):readonly ZoneObservation[] {
  for(let i=0;i<bars.length;i++){
   const b=bars[i];
   if(!Number.isFinite(b.time)||!Number.isFinite(b.high)||!Number.isFinite(b.low)||b.low>b.high||
    (i>0&&b.time<=bars[i-1].time))throw new RangeError('Некорректная история OHLC');
  }
- const patterns=scanFixedRadius(bars.map((b,index)=>({
-  index,high:b.high,low:b.low,closed:true as const,availableAt:b.time
- })),radius).patterns;
  const observations:ZoneObservation[]=[];
  for(const model of patterns){
+  if(!Number.isSafeInteger(model.confirmedIndex)||model.confirmedIndex<0||
+   model.confirmedIndex>=bars.length||model.firstDecisionIndex!==model.confirmedIndex+1)
+   throw new RangeError('Некорректный момент подтверждения ABC');
   const anchors=model.anchors;
   for(let zi=0;zi<ZONES.length;zi++){
    const z=ZONES[zi];
