@@ -70,6 +70,17 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
+      - name: Inspect MOEX TLS certificate chain and proxy settings
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          for key in ('HTTPS_PROXY','HTTP_PROXY','ALL_PROXY','NO_PROXY','NODE_EXTRA_CA_CERTS','SSL_CERT_FILE'):
+              value=os.environ.get(key)
+              print(key, 'configured' if value else 'unset')
+          PY
+          echo 'Certificate chain (without disabling validation):'
+          timeout 15 openssl s_client -connect iss.moex.com:443 -servername iss.moex.com -showcerts </dev/null 2>&1 | grep -E '^(depth=|verify error:|verify return:|subject=|issuer=|Verify return code:)' || true
       - name: Diagnose MOEX network connectivity
         shell: bash
         run: |
