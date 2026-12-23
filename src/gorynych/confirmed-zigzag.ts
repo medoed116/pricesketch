@@ -35,9 +35,9 @@ export function scanConfirmedZigZag(bars: readonly PivotBar[], reversal: number)
       if(b.high>high.high) high=b;
       if(b.low<low.low) low=b;
       // Не выводим первую вершину из свечи, которая сама ещё образует экстремум.
-      if(b.index>high.index && high.high-b.low>=reversal && high.index< b.index){
+      if(b.index>high.index && high.high-b.low>=reversal && high.index< b.index && high.index>bars[0].index){
         confirm('high',high,b); mode='seekLow'; low=b;
-      } else if(b.index>low.index && b.high-low.low>=reversal && low.index<b.index){
+      } else if(b.index>low.index && b.high-low.low>=reversal && low.index<b.index && low.index>bars[0].index){
         confirm('low',low,b); mode='seekHigh'; high=b;
       }
     }else if(mode==='seekHigh'){
