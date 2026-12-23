@@ -26,6 +26,15 @@ describe('Горыныч: причинный аудит зон',()=>{
   const rows=evaluateHistoricalZones(bars.slice(0,7),1);
   expect(summarizeHistoricalZones(rows).map(r=>r.rate)).toEqual([null,null,null]);
  });
+ test('Общие границы временных окон не учитываются дважды',()=>{
+  const rows=evaluateHistoricalZones(bars,1);
+  for(const id of new Set(rows.map(r=>r.modelId))){
+   const model=rows.filter(r=>r.modelId===id);
+   expect(model).toHaveLength(3);
+   expect(model[0].toIndex).toBeLessThan(model[1].fromIndex);
+   expect(model[1].toIndex).toBeLessThan(model[2].fromIndex);
+  }
+ });
  test('Неправильный OHLC и дубли времени отклоняются',()=>{
   expect(()=>evaluateHistoricalZones([{time:1,high:1,low:2}])).toThrow();
   expect(()=>evaluateHistoricalZones([{time:1,high:2,low:1},{time:1,high:3,low:2}])).toThrow();
