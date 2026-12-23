@@ -107,7 +107,8 @@ def chart_smoke(browser):
             assert page.locator(f'#indicators .indicator-row[data-kind="{removed}"]').count() == 0
         page.locator("#indicators-toggle").click()
         trend = page.locator('#indicators details.indicator-group[aria-label="Трендовые"]')
-        trend.locator(":scope > summary").click()
+        if trend.get_attribute("open") is None:
+            trend.locator(":scope > summary").click()
         ema_toggle = trend.locator('.indicator-row[data-kind="EMA"] input[type="checkbox"]')
         ema_toggle.check()
         assert page.evaluate("""() => JSON.parse(localStorage.getItem('pricesketch.indicators.enabled.v1')).EMA.enabled""")
