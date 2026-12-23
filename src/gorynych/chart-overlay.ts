@@ -11,14 +11,14 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  const markerApi=createSeriesMarkers(candles,[]);
  const lines:ISeriesApi<'Line'>[]=[];
  const zoneBoxes:HTMLDivElement[]=[];
- const zoneModels:{left:UTCTimestamp;right:UTCTimestamp;lower:number;upper:number;color:string;label:string}[]=[];
+ const zoneModels:{leftIndex:number;rightIndex:number;lower:number;upper:number}[]=[];
  const zoneLayer=document.createElement('div');
  Object.assign(zoneLayer.style,{position:'absolute',inset:'0',pointerEvents:'none',overflow:'hidden',zIndex:'2'});
  container.append(zoneLayer);
  function positionZones(){
   for(let i=0;i<zoneModels.length;i++){
    const z=zoneModels[i],box=zoneBoxes[i];
-   const x1=chart.timeScale().timeToCoordinate(z.left),x2=chart.timeScale().timeToCoordinate(z.right);
+   const x1=chart.timeScale().logicalToCoordinate(z.leftIndex),x2=chart.timeScale().logicalToCoordinate(z.rightIndex);
    const y1=candles.priceToCoordinate(z.upper),y2=candles.priceToCoordinate(z.lower);
    if(x1===null||x2===null||y1===null||y2===null){box.style.display='none';continue;}
    box.style.display='block';
@@ -64,7 +64,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  function update(data:readonly MoexCandle[]){
   current=data;
   scope.style.display=enabled?'block':'none';
-  if(!enabled||data.length<12){clear();legend.style.display='none';return;}
+  if(!enabled||data.length<12){clear();legend.style.display='none';toggle.textContent=enabled?'Горыныч: вкл (0)':'Горыныч: выкл';return;}
   // На тиковом обновлении незакрытой свечи расчётная история не меняется.
   // Подпись всей закрытой истории: исправления старых OHLC тоже обновляют геометрию.
   const renderKey=data.slice(0,-1).map(c=>`${c.time}/${c.high}/${c.low}`).join('|');
@@ -87,13 +87,13 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
    const start=Math.max(p.firstDecisionIndex,p.anchors.c.index);
    const end=Math.min(closed.length-1,Math.ceil(p.anchors.c.index+1.618*(p.anchors.b.index-p.anchors.a.index)));
    if(start>=end)continue;
-   // Зоны рисуем только на существующих свечах и не раньше подтверждения C.
-   // Каждая зона — пара горизонтальных границ в собственном временном окне.
+   // Дробные координаты временных уровней сохраняем: округление до свечи искажает Фибоначчи.
+   // Правая граница ограничена последней известной свечой; будущие бары не выдумываем.
    for(const [zi,z] of ZONES.entries()){
     const zone=rectangularZone(p.anchors,(z.from+z.to)/2);
     if(!zone)continue;
-    const left=Math.max(start,Math.ceil(zone.fromIndex));
-    const right=Math.min(closed.length-1,Math.floor(zone.toIndex));
+    const left=Math.max(start,zone.fromIndex);
+    const right=Math.min(closed.length-1,zone.toIndex);
     if(right<=left)continue;
     const box=document.createElement('div');
     box.textContent=`Зона ${zi+1}`;
@@ -102,8 +102,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
      padding:'2px',overflow:'hidden',whiteSpace:'nowrap',pointerEvents:'none'});
     zoneLayer.append(box);
     zoneBoxes.push(box);
-    zoneModels.push({left:closed[left].time as UTCTimestamp,right:closed[right].time as UTCTimestamp,
-     lower:zone.lower,upper:zone.upper,color:zoneColors[zi],label:`Зона ${zi+1}`});
+    zoneModels.push({leftIndex:left,rightIndex:right,lower:zone.lower,upper:zone.upper});
    }
    // Реконструированные кривые: только подтверждённая история, без экстраполяции будущих баров.
    const span=p.anchors.b.index-p.anchors.a.index;
