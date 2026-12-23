@@ -13,7 +13,7 @@ describe('Горыныч: независимые масштабы ABC',()=>{
   test('До подтверждения C модель недоступна',()=>{
     const scales=scanMultipleScales(bars,[1]);
     const p=scales[0].patterns[0];
-    expect(availableAtDecision(scales,p.firstDecisionIndex-1,Infinity)[0].patterns).toHaveLength(0);
+    expect(availableAtDecision(scales,p.firstDecisionIndex-1,1e9)[0].patterns).toHaveLength(0);
     expect(availableAtDecision(scales,p.firstDecisionIndex,p.availableAt)[0].patterns.some(x=>x.id===p.id)).toBe(true);
   });
   test('Повторные и некорректные масштабы отвергаются',()=>{
