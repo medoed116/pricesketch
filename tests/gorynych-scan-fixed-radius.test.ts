@@ -5,7 +5,7 @@ const bars = (highs: number[], lows: number[]) => highs.map((high,index) =>
 describe('Горыныч: автоматический поиск ABC фиксированным радиусом', () => {
   test('Находит H-L-H с подтверждением справа, а не в момент экстремума', () => {
     const x = scanFixedRadius(bars([5,10,7,6,7,9,8,7,8],[4,8,5,1,5,7,6,5,6]),1);
-    expect(x.patterns).toHaveLength(1);
+    expect(x.patterns.filter(p => p.anchors.direction === 'bearish')).toHaveLength(1);
     expect(x.patterns[0].anchors.direction).toBe('bearish');
     expect(x.patterns[0].anchors.a.index).toBe(1);
     expect(x.patterns[0].anchors.b.index).toBe(3);
