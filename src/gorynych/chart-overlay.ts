@@ -24,6 +24,10 @@ function savePrefs(prefs:DisplayPrefs){try{localStorage.setItem(STORAGE_KEY,JSON
 /** Первый видимый слой: подтверждённые ABC и уровни, без торговых сигналов. */
 export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candlestick'>,container:HTMLElement){
  const prefs=loadPrefs();
+ const toolbar=document.createElement('div');
+ Object.assign(toolbar.style,{position:'absolute',top:'48px',right:'8px',zIndex:'9',
+  display:'flex',flexDirection:'column',alignItems:'flex-end',gap:'4px',maxWidth:'min(55%, 190px)'});
+ container.append(toolbar);
  const markerApi=createSeriesMarkers(candles,[]);
  const lines:ISeriesApi<'Line'>[]=[];
  const zoneBoxes:HTMLDivElement[]=[];
@@ -65,21 +69,21 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  const zonesButton=document.createElement('button');
  zonesButton.type='button';zonesButton.textContent=showZones?'Зоны: вкл':'Зоны: выкл';
  zonesButton.title='Показать или скрыть временно-ценовые зоны';
- Object.assign(zonesButton.style,{position:'absolute',top:'152px',right:'8px',zIndex:'8',padding:'6px 9px',
+ Object.assign(zonesButton.style,{padding:'6px 9px',
   border:'1px solid #61708a',borderRadius:'8px',background:'#192536',color:'#e8edf6',fontSize:'11px',display:'none'});
- container.append(zonesButton);
+ toolbar.append(zonesButton);
  let showCurves=prefs.showCurves;
  const curvesButton=document.createElement('button');
  curvesButton.type='button';curvesButton.textContent=showCurves?'Кривые: вкл':'Кривые: выкл';
  curvesButton.title='Включить или скрыть исследовательские кривые';
- Object.assign(curvesButton.style,{position:'absolute',top:'118px',right:'8px',zIndex:'8',padding:'6px 9px',
+ Object.assign(curvesButton.style,{padding:'6px 9px',
   border:'1px solid #61708a',borderRadius:'8px',background:'#192536',color:'#e8edf6',fontSize:'11px',display:'none'});
- container.append(curvesButton);
+ toolbar.append(curvesButton);
  const scope=document.createElement('button');
  scope.type='button';scope.textContent=showThree?'ABC: последние 3':'ABC: последняя';scope.title='Переключить между одной и тремя подтверждёнными моделями';
- Object.assign(scope.style,{position:'absolute',top:'84px',right:'8px',zIndex:'8',padding:'6px 9px',
+ Object.assign(scope.style,{padding:'6px 9px',
   border:'1px solid #61708a',borderRadius:'8px',background:'#192536',color:'#e8edf6',fontSize:'11px',display:'none'});
- container.append(scope);
+ toolbar.append(scope);
  function persist(){savePrefs({enabled,showThree,showZones,showCurves});}
  let current:readonly MoexCandle[]=[];
  let lastRenderKey='';
@@ -87,9 +91,9 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  toggle.type='button';toggle.textContent=enabled?'Горыныч: вкл':'Горыныч: выкл';
  toggle.setAttribute('aria-pressed',String(enabled));
  toggle.title='Показать подтверждённые ABC и расчётные уровни';
- Object.assign(toggle.style,{position:'absolute',top:'48px',right:'8px',zIndex:'8',padding:'7px 10px',
+ Object.assign(toggle.style,{padding:'7px 10px',
   border:'1px solid #61708a',borderRadius:'8px',background:'#192536',color:'#e8edf6',fontSize:'12px'});
- container.append(toggle);
+ toolbar.prepend(toggle);
  function clear(){
   markerApi.setMarkers([]);
   lastRenderKey='';
@@ -152,7 +156,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
    const curvePoints:{time:UTCTimestamp;green:number;red:number}[]=[];
    // Не создаём тысячи точек/серий при большом масштабе истории.
    const curveStep=Math.max(1,Math.ceil((end-start)/160));
-   for(let i=start;i<=end;i+=curveStep){
+   if(showCurves)for(let i=start;i<=end;i+=curveStep){
     const q=(i-p.anchors.c.index)/span;
     if(q<0.382||q>1.618)continue;
     const point=curvedBand(p.anchors,q);
