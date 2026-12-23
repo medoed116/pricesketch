@@ -58,6 +58,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  const resizeObserver=typeof ResizeObserver==='undefined'?null:new ResizeObserver(positionZones);
  resizeObserver?.observe(container);
  const legend=document.createElement('div');
+ legend.setAttribute('aria-live','off');
  legend.textContent='Зоны 1/2/3: зелёная / голубая / фиолетовая · кривые: зелёная / красная · исследовательский расчёт';
  Object.assign(legend.style,{position:'absolute',left:'8px',bottom:'26px',zIndex:'8',
   maxWidth:'min(76%, 360px)',padding:'4px 7px',borderRadius:'5px',background:'#192536d9',
@@ -111,6 +112,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   if(!enabled||data.length<12){clear();legend.style.display='none';toggle.textContent=enabled?'Горыныч: вкл (0)':'Горыныч: выкл';return;}
   // На тиковом обновлении незакрытой свечи расчётная история не меняется.
   // Подпись всей закрытой истории: исправления старых OHLC тоже обновляют геометрию.
+  // В ключе учитываем время и экстремумы: исправления исторических OHLC перерисуют слой.
   const renderKey=data.slice(0,-1).map(c=>`${c.time}/${c.high}/${c.low}`).join('|');
   if(renderKey===lastRenderKey)return;
   clear();
@@ -187,7 +189,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
     lines.push(line);
    }
   }
-  // Lightweight Charts ожидает не более одного маркера на одну свечу.
+  // Не рисуем повторяющиеся маркеры на одном времени, включая перекрывающиеся ABC.
   const unique=new Map<number,(typeof marks)[number]>();
   for(const mark of marks.sort((a,b)=>Number(a.time)-Number(b.time))) {
    const time=Number(mark.time);
