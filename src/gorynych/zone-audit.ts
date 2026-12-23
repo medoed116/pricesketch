@@ -70,6 +70,21 @@ export function evaluateConfirmedHistoricalZones(bars:readonly ZoneBar[],pattern
  }
  return observations;
 }
+/** Интервал Уилсона 95% для доли касаний (не для вероятности прибыли).
+ * null при отсутствии наблюдений; применим к биномиальной оценке только
+ * при достаточной независимости моделей, которую нужно проверять отдельно.
+ */
+export function wilsonTouchInterval(reached:number,total:number):readonly [number,number]|null {
+ if(!Number.isSafeInteger(total)||total<0||!Number.isSafeInteger(reached)||reached<0||reached>total)
+  throw new RangeError('Некорректный размер выборки касаний');
+ if(total===0)return null;
+ const z=1.959963984540054;
+ const p=reached/total;
+ const d=1+z*z/total;
+ const center=(p+z*z/(2*total))/d;
+ const half=z*Math.sqrt(p*(1-p)/total+z*z/(4*total*total))/d;
+ return [Math.max(0,center-half),Math.min(1,center+half)];
+}
 export function summarizeHistoricalZones(rows:readonly ZoneObservation[]){
  return ([1,2,3] as const).map(zone=>{
   const eligible=rows.filter(x=>x.zone===zone&&x.eligible);
@@ -81,6 +96,7 @@ export function summarizeHistoricalZones(rows:readonly ZoneObservation[]){
   return {zone,total:rows.filter(x=>x.zone===zone).length,eligible:eligible.length,reached,
    missed:eligible.length-reached,excluded:excluded.length,excludedBeforeConfirmation,
    excludedPartialWindow,excludedIncompleteHistory,
-   rate:eligible.length?reached/eligible.length:null};
+   rate:eligible.length?reached/eligible.length:null,
+   touchInterval95:wilsonTouchInterval(reached,eligible.length)};
  });
 }
