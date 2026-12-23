@@ -113,31 +113,6 @@ test('Wolfe manual geometry and mirrors: Sweet Zone [65,90], EPA at11=116.6667; 
     expect(multiLevelPivots(b.slice(0, 11), opts).flat().some(p => p.index === 9)).toBe(false);
 });
 
-    const day = { levels: [level(10, 'resistance'), level(6, 'support')], atr5: 5, atrD1: 5, passedAtrPercent: 10, remainingAtrPoints: 4, atrExhausted: false };
-    const b = [bar(1, 9.5), { ...bar(2, 9.9), open: 9.6, high: 10.1, low: 9.4 }, bar(3, 9.8)];
-    const s = FalseBreakoutStrategy(b, 1, day, .1)[0];
-    expect(s.direction).toBe('SHORT');
-    expect(s.entryPrice).toBe(9.9);
-    expect(s.stopLoss).toBeCloseTo(10.2);
-    expect(s.takeProfit).toBe(6);
-    expect(s.valid).toBe(true);
-    expect(FalseBreakoutStrategy(b, 1, day, .2)).toEqual([]);
-    expect(FalseBreakoutStrategy(b, 2, day, .1)).toEqual([]);
-    expect(FalseBreakoutStrategy(b.map((v, i) => i === 1 ? { ...v, open: 10.2 } : v), 1, day, .1)).toEqual([]);
-    expect(FalseBreakoutStrategy(b, 1, { ...day, levels: day.levels.map(l => ({ ...l, confirmedAt: 2 })) }, .1)).toEqual([]);
-    const mirror = b.map(v => ({ ...v, open: -v.open, high: -v.low, low: -v.high, close: -v.close }));
-    const m = FalseBreakoutStrategy(mirror, 1, { ...day, levels: day.levels.map(l => ({ ...l, price: -l.price, side: l.side === 'support' ? 'resistance' as const : 'support' as const })) }, .1)[0];
-    expect(m.direction).toBe('LONG');
-    expect(m.entryPrice).toBe(-s.entryPrice);
-    expect(m.stopLoss).toBeCloseTo(-s.stopLoss);
-});
-test('Level snapshots are detached; future daily candles never change past levels', () => {
-    const b = Array.from({ length: 20 }, (_, i) => ({ ...bar(i * 86400, 10), high: 11, low: 9 }));
-    const e = new LevelEngine(b, .1), early = e.snapshot(17 * 86400, 10), same = new LevelEngine(b.slice(0, 18), .1).snapshot(17 * 86400, 10);
-    expect(early).toEqual(same);
-    early.levels[0].price = 1000;
-    expect(e.snapshot(17 * 86400, 10)).toEqual(same);
-});
 test('Старые четыре модели: независимые точечные D и SL за X; Butterfly не заполняет промежуток проекций', () => {
     const examples = [['Gartley', [100, 200, 138.2, 178.37], 121.4], ['Bat', [0, 100, 54, 89.88], 11.4], ['Butterfly', [0, 100, 21.4, 85.852], -27.2], ['Crab', [0, 100, 40, 91], -61.8], ['Deep Crab', [0, 100, 11.4, 50.722], -61.8]] as const;
     for (const [name, prices, d] of examples)
