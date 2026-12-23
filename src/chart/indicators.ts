@@ -33,6 +33,20 @@ export function mountIndicators(chart: IChartApi, candles: ISeriesApi<'Candlesti
   try { const saved=JSON.parse(localStorage.getItem('pricesketch.wolfe.settings')??'{}'); for(const input of wolfeInputs) if(saved[input.name]!==undefined){if(input instanceof HTMLInputElement&&input.type==='checkbox')input.checked=Boolean(saved[input.name]);else input.value=String(saved[input.name]);} } catch { /* Используются настройки по умолчанию. */ }
   wolfeForm.onchange=()=>{try{localStorage.setItem('pricesketch.wolfe.settings',JSON.stringify(Object.fromEntries(wolfeInputs.map(i=>[i.name,i instanceof HTMLInputElement&&i.type==='checkbox'?i.checked:i.value]))));}catch{/* Настройки остаются до закрытия страницы. */}render();};
   const configs = new Map<Kind, number>();
+  const groupStorageKey='pricesketch.indicators.groups.v1';
+  const groups=Array.from(document.querySelectorAll<HTMLDetailsElement>('#indicators details.indicator-group'));
+  let groupState:Record<string,boolean>={};
+  try{const saved=JSON.parse(localStorage.getItem(groupStorageKey)??'{}');
+    if(saved&&typeof saved==='object'&&!Array.isArray(saved))groupState=saved;
+  }catch{/* При ошибке хранилища группы закрыты. */}
+  for(const group of groups){
+    const key=group.id||group.getAttribute('aria-label')||'';
+    group.open=groupState[key]===true;
+    group.addEventListener('toggle',()=>{
+      groupState[key]=group.open;
+      try{localStorage.setItem(groupStorageKey,JSON.stringify(groupState));}catch{/* Без сохранения. */}
+    });
+  }
   const indicatorStorageKey='pricesketch.indicators.enabled.v1';
   const indicatorRows=Array.from(document.querySelectorAll<HTMLElement>('#indicators .indicator-row[data-kind]'));
   const periodFor=(kind:Kind,row:HTMLElement)=>{
