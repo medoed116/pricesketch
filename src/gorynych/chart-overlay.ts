@@ -58,9 +58,11 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  const resizeObserver=typeof ResizeObserver==='undefined'?null:new ResizeObserver(positionZones);
  resizeObserver?.observe(container);
  const details=document.createElement('div');
+ let detailsOpen=false;
  Object.assign(details.style,{position:'absolute',left:'8px',top:'8px',zIndex:'8',maxWidth:'min(65%, 285px)',
   padding:'7px 9px',borderRadius:'6px',background:'#192536e8',color:'#dce5f0',fontSize:'11px',
-  lineHeight:'1.5',whiteSpace:'pre-line',pointerEvents:'none',display:'none'});
+  lineHeight:'1.5',whiteSpace:'pre-line',pointerEvents:'none',display:'none',
+  maxHeight:'min(44%, 300px)',overflowY:'auto'});
  container.append(details);
  const legend=document.createElement('div');
  legend.setAttribute('aria-live','off');
@@ -70,7 +72,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   color:'#dce5f0',fontSize:'10px',pointerEvents:'none',display:'none'});
  container.append(legend);
  let enabled=prefs.enabled;
- let showThree=false; // Одна модель по умолчанию, история доступна в настройках.
+ let showThree=prefs.showThree; // Сохраняем явный выбор пользователя.
  let showZones=prefs.showZones;
  const zonesButton=document.createElement('button');
  zonesButton.type='button';zonesButton.textContent=showZones?'Зоны: вкл':'Зоны: выкл';
@@ -93,6 +95,17 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  function persist(){savePrefs({enabled,showThree,showZones,showCurves});}
  let current:readonly MoexCandle[]=[];
  let lastRenderKey='';
+ const detailsButton=document.createElement('button');
+ detailsButton.type='button';detailsButton.textContent='ABC: сведения';
+ detailsButton.setAttribute('aria-expanded','false');
+ Object.assign(detailsButton.style,{padding:'6px 9px',border:'1px solid #61708a',borderRadius:'8px',
+  background:'#192536',color:'#e8edf6',fontSize:'11px',display:'none'});
+ detailsButton.addEventListener('click',()=>{
+  detailsOpen=!detailsOpen;
+  detailsButton.setAttribute('aria-expanded',String(detailsOpen));
+  details.style.display=detailsOpen&&enabled?'block':'none';
+ });
+ toolbar.append(detailsButton);
  const menu=document.createElement('button');
  menu.type='button';menu.textContent='⚙';menu.title='Показать настройки Горыныча';
  menu.setAttribute('aria-expanded','false');
@@ -104,6 +117,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   scope.style.display=menuOpen&&enabled?'block':'none';
   curvesButton.style.display=menuOpen&&enabled?'block':'none';
   zonesButton.style.display=menuOpen&&enabled?'block':'none';
+  detailsButton.style.display=menuOpen&&enabled?'block':'none';
  });
  toolbar.append(menu);
  const toggle=document.createElement('button');
@@ -127,6 +141,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   scope.style.display=enabled&&menuOpen?'block':'none';
   curvesButton.style.display=enabled&&menuOpen?'block':'none';
   zonesButton.style.display=enabled&&menuOpen?'block':'none';
+  detailsButton.style.display=enabled&&menuOpen?'block':'none';
   if(!enabled||data.length<12){clear();details.style.display='none';legend.style.display='none';toggle.textContent=enabled?'Горыныч: вкл (0)':'Горыныч: выкл';return;}
   // На тиковом обновлении незакрытой свечи расчётная история не меняется.
   // Подпись всей закрытой истории: исправления старых OHLC тоже обновляют геометрию.
@@ -140,7 +155,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   const bars=closed.map((c,index)=>({index,high:c.high,low:c.low,closed:true as const,availableAt:c.time}));
   const patterns=scanFixedRadius(bars,2).patterns.filter(p=>p.firstDecisionIndex<closed.length).slice(showThree?-3:-1);
   legend.style.display=patterns.length?'block':'none';
-  details.style.display=patterns.length?'block':'none';
+  details.style.display=detailsOpen&&patterns.length?'block':'none';
   const active=patterns[patterns.length-1];
   if(active){
    const fmt=(index:number,price:number)=>`${price.toLocaleString('ru-RU',{maximumFractionDigits:5})} · ${new Date(Number(closed[index].time)*1000).toLocaleDateString('ru-RU')}`;
@@ -253,7 +268,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  });
  toggle.addEventListener('click',()=>{
   enabled=!enabled;persist();toggle.textContent=enabled?'Горыныч: вкл':'Горыныч: выкл';
-  toggle.setAttribute('aria-pressed',String(enabled));scope.style.display=enabled&&menuOpen?'block':'none';curvesButton.style.display=enabled&&menuOpen?'block':'none';zonesButton.style.display=enabled&&menuOpen?'block':'none';update(current);
+  toggle.setAttribute('aria-pressed',String(enabled));scope.style.display=enabled&&menuOpen?'block':'none';curvesButton.style.display=enabled&&menuOpen?'block':'none';zonesButton.style.display=enabled&&menuOpen?'block':'none';detailsButton.style.display=enabled&&menuOpen?'block':'none';update(current);
  });
  return {setData:update};
 }
