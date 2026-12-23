@@ -29,7 +29,8 @@ export function projectGorynychChart(
   const zones=[0.5,0.8,1.3].map(q=>rectangularZone(m.geometry,q));
   if(zones.some(z=>!z))throw new RangeError('Отсутствует расчётная зона');
   const curves=Array.from({length:curveSamples},(_,i)=>{
-   const q=0.382+(1.618-0.382)*i/(curveSamples-1);
+   // Концы задаём точно: накопленная ошибка IEEE-754 не должна выходить за область кривых.
+   const q=i===0?0.382:i===curveSamples-1?1.618:0.382+(1.618-0.382)*i/(curveSamples-1);
    const p=curvedBand(m.geometry,q);
    return {index:p.index,green:p.green,red:p.red};
   });
