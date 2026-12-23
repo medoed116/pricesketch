@@ -66,7 +66,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Confirm checked-out revision
+        run: |
+          echo "Checked out $(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
@@ -79,6 +84,12 @@ jobs:
           for key in ('HTTPS_PROXY','HTTP_PROXY','ALL_PROXY','NO_PROXY','NODE_EXTRA_CA_CERTS','SSL_CERT_FILE'):
               value=os.environ.get(key)
               print(key, 'configured' if value else 'unset')
+          PY
+          echo 'System trust-store details:'
+          python3 - <<'PY'
+          import ssl
+          print('OpenSSL:', ssl.OPENSSL_VERSION)
+          print('Default CA paths:', ssl.get_default_verify_paths())
           PY
           echo 'Certificate chain (without disabling validation):'
           timeout 15 openssl s_client -connect iss.moex.com:443 -servername iss.moex.com -showcerts </dev/null 2>&1 | grep -E '^(depth=|verify error:|verify return:|subject=|issuer=|Verify return code:)' || true
