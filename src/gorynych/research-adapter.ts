@@ -1,4 +1,5 @@
 import { requireAuditedOHLCV } from './historical-data-audit';
+import { causalWilderATR } from './causal-atr';
 import type { HistoricalCandle } from './historical-data-audit';
 import { benchmarkSearchMethods } from './search-benchmark';
 import type { SearchBenchmarkConfig, SearchBenchmarkResult } from './search-benchmark';
@@ -33,4 +34,16 @@ export function runGorynychResearch(
   });
   return {sourceId:snapshot.sourceId,timeframe:snapshot.timeframe,
     candleCount:candles.length,benchmark:benchmarkSearchMethods(bars,config)};
+}
+
+/** Безопасный исследовательский вход: ATR вычисляется локально из OHLCV,
+ * а не принимается как недоказанный внешний ряд.
+ */
+export function runGorynychResearchWithCausalATR(
+  snapshot: Omit<ResearchSnapshot,'atr'>,
+  config: SearchBenchmarkConfig,
+  atrPeriod: number,
+): ResearchRun {
+  const atr=causalWilderATR(snapshot.candles,atrPeriod);
+  return runGorynychResearch({...snapshot,atr},config);
 }
