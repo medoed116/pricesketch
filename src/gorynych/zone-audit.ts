@@ -63,6 +63,13 @@ export function summarizeHistoricalZones(rows:readonly ZoneObservation[]){
  return ([1,2,3] as const).map(zone=>{
   const eligible=rows.filter(x=>x.zone===zone&&x.eligible);
   const reached=eligible.filter(x=>x.firstTouchIndex!==null).length;
-  return {zone,eligible:eligible.length,reached,rate:eligible.length?reached/eligible.length:null};
+  const excluded=rows.filter(x=>x.zone===zone&&!x.eligible);
+  const excludedBeforeConfirmation=excluded.filter(x=>x.exclusionReason==='window-before-confirmation').length;
+  const excludedPartialWindow=excluded.filter(x=>x.exclusionReason==='window-start-before-confirmation').length;
+  const excludedIncompleteHistory=excluded.filter(x=>x.exclusionReason==='incomplete-history').length;
+  return {zone,total:rows.filter(x=>x.zone===zone).length,eligible:eligible.length,reached,
+   missed:eligible.length-reached,excluded:excluded.length,excludedBeforeConfirmation,
+   excludedPartialWindow,excludedIncompleteHistory,
+   rate:eligible.length?reached/eligible.length:null};
  });
 }
