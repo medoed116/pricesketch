@@ -13,6 +13,9 @@ describe('Горыныч: единый исследовательский про
   expect(result.benchmark.rows).toHaveLength(5);
   expect(result.split.boundaries).toEqual([12,16]);
   expect(result.tradingMetricsAvailable).toBe(false);
+  for(const model of result.benchmark.consensus){
+   expect(model.availableAt).toBeGreaterThan(candles[model.confirmedIndex].time);
+  }
   expect(JSON.stringify(input)).toBe(before);
  });
  test('Не запускает исследование с открытой свечой',()=>{
