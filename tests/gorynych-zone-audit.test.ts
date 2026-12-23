@@ -43,6 +43,9 @@ describe('Горыныч: причинный аудит зон',()=>{
   const summary=summarizeHistoricalZones(evaluateHistoricalZones(bars,1));
   for(const row of summary){
    expect(row.reached).toBeLessThanOrEqual(row.eligible);
+   expect(row.total).toBe(row.eligible+row.excluded);
+   expect(row.missed+row.reached).toBe(row.eligible);
+   expect(row.excluded).toBe(row.excludedBeforeConfirmation+row.excludedPartialWindow+row.excludedIncompleteHistory);
    if(row.rate!==null){expect(row.rate).toBeGreaterThanOrEqual(0);expect(row.rate).toBeLessThanOrEqual(1);}
   }
  });
