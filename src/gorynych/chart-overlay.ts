@@ -30,8 +30,8 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   current=data;
   if(!enabled||data.length<12){if(lines.length)clear();return;}
   // На тиковом обновлении незакрытой свечи расчётная история не меняется.
-  const lastClosed=data[data.length-2];
-  const renderKey=`${data.length}:${lastClosed.time}:${lastClosed.high}:${lastClosed.low}`;
+  // Подпись всей закрытой истории: исправления старых OHLC тоже обновляют геометрию.
+  const renderKey=data.slice(0,-1).map(c=>`${c.time}/${c.high}/${c.low}`).join('|');
   if(renderKey===lastRenderKey)return;
   clear();
   lastRenderKey=renderKey;
