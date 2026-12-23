@@ -11,7 +11,7 @@ import { wolfeDefaults } from './wolfe-waves';
 import { priceStep } from '../drawings/price-labels';
 import { ema, macd as calculateMacd, rsi as calculateRsi, sma } from '../trading-intelligence/math';
 
-type Kind = 'AO' | 'AC' | 'Alligator' | 'Fractals' | 'SMA' | 'EMA' | 'RSI' | 'MACD' | 'Профиль объёма';
+type Kind = 'EMA20' | 'EMA50' | 'EMA100' | 'EMA200' | 'AO' | 'AC' | 'Alligator' | 'Fractals' | 'SMA' | 'EMA' | 'RSI' | 'MACD' | 'Профиль объёма';
 type Point = { time: UTCTimestamp; value: number };
 const point = (c: MoexCandle, value: number): Point => ({ time: c.time as UTCTimestamp, value });
 function rsi(data: MoexCandle[], period: number): Point[] {
@@ -33,18 +33,44 @@ export function mountIndicators(chart: IChartApi, candles: ISeriesApi<'Candlesti
   try { const saved=JSON.parse(localStorage.getItem('pricesketch.wolfe.settings')??'{}'); for(const input of wolfeInputs) if(saved[input.name]!==undefined){if(input instanceof HTMLInputElement&&input.type==='checkbox')input.checked=Boolean(saved[input.name]);else input.value=String(saved[input.name]);} } catch { /* Используются настройки по умолчанию. */ }
   wolfeForm.onchange=()=>{try{localStorage.setItem('pricesketch.wolfe.settings',JSON.stringify(Object.fromEntries(wolfeInputs.map(i=>[i.name,i instanceof HTMLInputElement&&i.type==='checkbox'?i.checked:i.value]))));}catch{/* Настройки остаются до закрытия страницы. */}render();};
   const configs = new Map<Kind, number>();
+  const indicatorStorageKey='pricesketch.indicators.enabled.v1';
+  const indicatorRows=Array.from(document.querySelectorAll<HTMLElement>('#indicators .indicator-row[data-kind]'));
+  const periodFor=(kind:Kind,row:HTMLElement)=>{
+    const preset=/^EMA(20|50|100|200)$/.exec(kind);
+    if(preset)return Number(preset[1]);
+    const input=row.querySelector<HTMLInputElement>('input[type=number]');
+    return input?Math.max(2,Math.min(500,Math.floor(Number(input.value)||14))):0;
+  };
+  try {
+    const saved=JSON.parse(localStorage.getItem(indicatorStorageKey)??'null');
+    if(saved&&typeof saved==='object'&&!Array.isArray(saved))for(const row of indicatorRows){
+      const kind=row.dataset.kind as Kind;
+      const stored=saved[kind];
+      if(!stored||stored.enabled!==true)continue;
+      const input=row.querySelector<HTMLInputElement>('input[type=number]');
+      if(input&&Number.isInteger(stored.period)&&stored.period>=2&&stored.period<=500)input.value=String(stored.period);
+      const checkbox=row.querySelector<HTMLInputElement>(':scope > label input[type=checkbox]');
+      if(checkbox){checkbox.checked=true;configs.set(kind,periodFor(kind,row));}
+    }
+  }catch{/* При повреждённом хранилище используются выключенные индикаторы. */}
+  const persistIndicators=()=>{
+    try{localStorage.setItem(indicatorStorageKey,JSON.stringify(Object.fromEntries(
+      indicatorRows.map(row=>{const kind=row.dataset.kind as Kind;return [kind,{enabled:configs.has(kind),period:periodFor(kind,row)}];})
+    )));}catch{/* Недоступное хранилище не мешает работе графика. */}
+  };
   const divergenceToggles = [
     { kind: 'AO' as const, input: document.querySelector<HTMLInputElement>('#ao-divergence')!, key: 'replicatw.indicators.ao-divergence' },
     { kind: 'RSI' as const, input: document.querySelector<HTMLInputElement>('#rsi-divergence')!, key: 'replicatw.indicators.rsi-divergence' },
   ];
   for (const toggle of divergenceToggles) {
-    try { toggle.input.checked = localStorage.getItem(toggle.key) === 'true'; } catch { /* Хранилище может быть недоступно. */ }
+    try { toggle.input.checked = localStorage.getItem(toggle.key) !== 'false'; } catch { /* Хранилище может быть недоступно. */ }
     toggle.input.onchange = () => {
       try { localStorage.setItem(toggle.key, String(toggle.input.checked)); } catch { /* Настройка действует до закрытия страницы. */ }
       render();
     };
   }
   const refreshLabels = indicatorLabel(candles, () => isHidden('indicators') ? [] : [...configs].flatMap(([kind, period]) => {
+    if (/^EMA(20|50|100|200)$/.test(kind)) return [kind.replace('EMA','EMA ')];
     if (kind === 'Alligator') return ['Alligator (13, 8, 5)'];
     if (kind === 'Fractals') return ['Fractals (5)'];
     if (kind === 'SMA' || kind === 'EMA' || kind === 'Профиль объёма') return [kind + ' (' + period + ')'];
@@ -74,17 +100,27 @@ export function mountIndicators(chart: IChartApi, candles: ISeriesApi<'Candlesti
   });
   const dialog = document.querySelector<HTMLDialogElement>('#indicators')!;
   document.querySelector<HTMLButtonElement>('#indicators-toggle')!.onclick = () => dialog.showModal();
-  dialog.querySelectorAll<HTMLInputElement>('[data-kind] input').forEach(input => input.onchange = () => {
-    const row = input.closest<HTMLElement>('[data-kind]')!;
+  indicatorRows.forEach(row => { const input=row.querySelector<HTMLInputElement>(':scope > label input[type=checkbox]'); if(!input)return; input.onchange = () => {
     const kind = row.dataset.kind as Kind;
     const enabled = row.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked;
     const period = row.querySelector<HTMLInputElement>('input[type=number]')!;
     if (period) period.value = String(Math.max(2, Math.min(500, Math.floor(Number(period.value) || 14))));
-    if (enabled) configs.set(kind, period ? Number(period.value) : 0); else configs.delete(kind);
+    if (enabled) configs.set(kind, periodFor(kind,row)); else configs.delete(kind);
     const divergenceToggle = divergenceToggles.find(toggle => toggle.kind === kind);
     if (divergenceToggle) divergenceToggle.input.disabled = !enabled;
+    persistIndicators();
     render();
-  });
+  }; });
+  for(const row of indicatorRows){
+    const input=row.querySelector<HTMLInputElement>('input[type=number]');
+    if(input)input.addEventListener('change',()=>{
+      const kind=row.dataset.kind as Kind;
+      const period=periodFor(kind,row);input.value=String(period);
+      if(configs.has(kind)){configs.set(kind,period);render();}
+      persistIndicators();
+    });
+  }
+  for(const toggle of divergenceToggles)toggle.input.disabled=!configs.has(toggle.kind);
   const volumeToggle = document.querySelector<HTMLInputElement>('#volume-toggle')!;
   volumeToggle.checked = readVolumePreference();
   if (volumeToggle.checked) setVolume(true);
@@ -147,6 +183,10 @@ export function mountIndicators(chart: IChartApi, candles: ISeriesApi<'Candlesti
       }
       if (kind === 'SMA') line(sma(close, period), '#f1c65a', 0);
       if (kind === 'EMA') line(ema(close, period), '#a58bff', 0);
+      if (kind === 'EMA20') line(ema(close, 20), '#f1c65a', 0);
+      if (kind === 'EMA50') line(ema(close, 50), '#36c8a5', 0);
+      if (kind === 'EMA100') line(ema(close, 100), '#5ec8ff', 0);
+      if (kind === 'EMA200') line(ema(close, 200), '#ef7083', 0);
       if (kind === 'RSI') {
         const pane = chart.panes().length;
         line(rsi(data, period), '#bd93ff', pane);
