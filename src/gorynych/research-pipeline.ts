@@ -20,7 +20,8 @@ export interface ResearchPipelineInput {
 export function runGorynychResearchPipeline(input: ResearchPipelineInput) {
   const snapshot=sealCalendarVerifiedSnapshot(input);
   const research=runGorynychResearchWithCausalATR({
-    candles:snapshot.candles,sourceId:snapshot.sourceId,timeframe:input.timeframe,
+    candles:snapshot.candles,closedAt:input.intervals.map(i=>i.endExclusive),
+    sourceId:snapshot.sourceId,timeframe:input.timeframe,
   },input.search,input.atrPeriod);
   const models=research.benchmark.consensus;
   const start=snapshot.candles[0].index;
