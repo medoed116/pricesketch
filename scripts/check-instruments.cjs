@@ -23,7 +23,8 @@ const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwrig
     }, oldDrawing);
     await page.locator('#ticker-button').click();
     const standard = await page.locator('#ticker-results > li').evaluateAll(rows => rows.map(row => row.dataset.ticker));
-    assert.equal(standard.length, 18);
+    assert.equal(standard.length, 19);
+    assert(standard.includes('MMU7'));
     assert.match(await page.locator('li[data-ticker="IRUS.P"]').innerText(), /∞/);
     await page.getByRole('button', { name: 'Изменить порядок', exact: true }).click();
     await page.waitForTimeout(300);
