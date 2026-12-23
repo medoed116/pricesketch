@@ -31,6 +31,14 @@ jobs:
         run: node --check scripts/audit-moex-futures-calendar.mjs
       - name: Unit tests for offline calendar decoder
         run: bun test tests/moex-futures-calendar.test.ts tests/settlement-coverage.test.ts tests/settlement-projection.test.ts
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Full regression suite
+        run: bun test
+      - name: Production build
+        run: bun run build
+      - name: Isolated Worker smoke build
+        run: bun x vite build --config tests/worker-smoke/vite.config.ts
       - name: Audit real MOEX ISS response
         # External endpoint may return an HTML subscription page instead of JSON.
         # Keep manual live verification strict, but do not fail code-push tests for access denial.
