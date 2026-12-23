@@ -2,7 +2,7 @@ import {LineSeries,createSeriesMarkers} from 'lightweight-charts';
 import type {IChartApi,ISeriesApi,UTCTimestamp} from 'lightweight-charts';
 import type {MoexCandle} from '../data/moex';
 import {scanFixedRadius} from './scan-fixed-radius';
-import {priceAt,PRICE_FACTORS,rectangularZone,ZONES} from './math';
+import {priceAt,PRICE_FACTORS,rectangularZone,ZONES,curvedBand} from './math';
 
 const colors=['#e6b65e','#7bcaee','#ad9bff','#e88fa8'];
 const zoneColors=['#36c8a5','#7bcaee','#ad9bff'];
@@ -54,6 +54,23 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
       lineStyle:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
      line.setData([{time:closed[left].time as UTCTimestamp,value},
       {time:closed[right].time as UTCTimestamp,value}]);
+     lines.push(line);
+    }
+   }
+   // Реконструированные кривые: только подтверждённая история, без экстраполяции будущих баров.
+   const span=p.anchors.b.index-p.anchors.a.index;
+   const curvePoints:{time:UTCTimestamp;green:number;red:number}[]=[];
+   for(let i=start;i<=end;i++){
+    const q=(i-p.anchors.c.index)/span;
+    if(q<0.382||q>1.618)continue;
+    const point=curvedBand(p.anchors,q);
+    curvePoints.push({time:closed[i].time as UTCTimestamp,green:point.green,red:point.red});
+   }
+   if(curvePoints.length>=2){
+    for(const [key,color] of [['green','#36c8a5'],['red','#ef7083']] as const){
+     const line=chart.addSeries(LineSeries,{color,lineWidth:2,priceLineVisible:false,
+      lastValueVisible:false,crosshairMarkerVisible:false});
+     line.setData(curvePoints.map(point=>({time:point.time,value:point[key]})));
      lines.push(line);
     }
    }
