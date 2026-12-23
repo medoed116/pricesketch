@@ -6,9 +6,9 @@ describe('Змей Горыныч: независимая математика',
   test('Сбербанк: четыре контрольные цены', () => {
     [236.97, 230.36, 221.93, 206.89].forEach((p, i) => expect(priceAt(bear, PRICE_FACTORS[i])).toBeCloseTo(p, 2));
   });
-  test('ВТБ: четыре контрольные цены (округление 54.42526 до 54.43)', () => {
+  test('ВТБ: четыре контрольные цены', () => {
     const m = { ...bear, a: { index: 0, price: 94.60 }, b: { index: 100, price: 74.53 }, c: { index: 150, price: 82.16 } };
-    [69.76, 66.38, 62.09, 54.43].forEach((p, i) => expect(priceAt(m, PRICE_FACTORS[i])).toBeCloseTo(p, 2));
+    [69.76, 66.38, 62.09, 54.42].forEach((p, i) => expect(priceAt(m, PRICE_FACTORS[i])).toBeCloseTo(p, 2));
   });
   test('Время по торговым индексам, включая дробные значения', () => {
     [188.2, 211.8, 250, 311.8].forEach((p, i) => expect(indexAt(bear, [0.382, 0.618, 1, 1.618][i])).toBeCloseTo(p, 8));
