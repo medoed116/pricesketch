@@ -7,7 +7,7 @@ export interface ZoneObservation {
  readonly modelId:string;readonly zone:1|2|3;readonly direction:'bullish'|'bearish';
  readonly decisionIndex:number;readonly fromIndex:number;readonly toIndex:number;
  readonly lower:number;readonly upper:number;readonly eligible:boolean;
- readonly exclusionReason:'window-before-confirmation'|'incomplete-history'|null;
+ readonly exclusionReason:'window-before-confirmation'|'window-start-before-confirmation'|'incomplete-history'|null;
  readonly firstTouchIndex:number|null;readonly adverseBeforeTouch:number|null;
 }
 export function evaluateHistoricalZones(bars:readonly ZoneBar[],radius=2):readonly ZoneObservation[] {
@@ -30,7 +30,11 @@ export function evaluateHistoricalZones(bars:readonly ZoneBar[],radius=2):readon
    const upper=Math.max(priceAt(anchors,z.lowK),priceAt(anchors,z.highK));
    const start=Math.max(model.firstDecisionIndex,fromIndex);
    // Неполные будущие окна исключены из знаменателя, а не записаны в неудачи.
-   const exclusionReason=start>toIndex?'window-before-confirmation':toIndex>=bars.length?'incomplete-history':null;
+   // Полное окно должно быть наблюдаемо после решения: иначе ранние касания
+   // невидимы для стратегии и статистика будет смещена.
+   const exclusionReason=start>toIndex?'window-before-confirmation':
+    fromIndex<model.firstDecisionIndex?'window-start-before-confirmation':
+    toIndex>=bars.length?'incomplete-history':null;
    const eligible=exclusionReason===null;
    let firstTouchIndex:number|null=null,adverseBeforeTouch:number|null=null;
    if(eligible){
