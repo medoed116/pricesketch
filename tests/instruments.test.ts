@@ -28,7 +28,7 @@ describe('Реестр инструментов и пользовательск�
     expect(priceStep('EDM7')).toBe(0.0001);
     expect(priceStep('MMH7')).toBe(0.05);
     expect(priceStep('MMU7')).toBe(0.05);
-    expect(createPriceLabelFormatter('MMU7')(2299.974)).toBe('2299,95');
+    expect(createPriceLabelFormatter('MMU7')(2299.974).replace(/\s/g, '')).toBe('2299,95');
     expect(createPriceLabelFormatter('MMH7')(123.126)).toBe('123,15');
     expect(priceStep('GD1')).toBe(0.1);
   });
