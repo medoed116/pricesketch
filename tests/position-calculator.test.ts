@@ -1,3 +1,4 @@
+import { findInstrument } from '../src/data/instruments';
 import { describe, expect, test } from 'bun:test';
 import {
   applyPartialClose, calculateAccountSummary, calculateEntryPlan, calculateManualEntry, calculateWeightedAveragePosition,
@@ -203,4 +204,26 @@ describe('position calculator', () => {
     ];
     expect(calculateWeightedAveragePosition(mixed, future, 150)?.weightedEntryPrice).toBe(175);
   });
+});
+
+test('MMU7: позиции и журнал — расчётный PnL, частичное закрытие, снимок спецификации', () => {
+  const instrument=findInstrument('MMU7')!;
+  const spec:InstrumentSpec={
+    ticker:instrument.ticker,kind:'futures',lotSize:instrument.lotSize!,
+    tickSize:instrument.tickSize!,tickValue:instrument.tickValue!,
+    fee:{brokerPct:0,exchangeRubPerUnit:0},
+  };
+  expect(pointValue(spec)).toBe(10);
+  const opened=openPositionRecord({
+    id:'mmu7-open',ticker:'MMU7',direction:'short',lots:4,entryPrice:2300,
+    entryFee:0,openedAtTime:1,spec,
+  });
+  expect(evaluateOpenPosition(opened,2290,spec).grossPnL).toBeCloseTo(400);
+  const first=applyPartialClose(opened,2,2290,spec,2,'mmu7-close-1');
+  expect(first.closedSlice.netPnL).toBeCloseTo(200);
+  expect(first.position.openLots).toBe(2);
+  const second=applyPartialClose(first.position,2,2310,spec,3,'mmu7-close-2');
+  expect(second.closedSlice.netPnL).toBeCloseTo(-200);
+  expect(second.position.openLots).toBe(0);
+  expect(calculateAccountSummary(100000,[first.closedSlice,second.closedSlice]).cashBalance).toBeCloseTo(100000);
 });
