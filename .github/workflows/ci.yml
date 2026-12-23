@@ -60,6 +60,7 @@ jobs:
 
   mmu7-live-iss:
     name: mmu7-live-iss
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
