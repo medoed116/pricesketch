@@ -10,6 +10,26 @@ const zoneColors=['#36c8a5','#7bcaee','#ad9bff'];
 export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candlestick'>,container:HTMLElement){
  const markerApi=createSeriesMarkers(candles,[]);
  const lines:ISeriesApi<'Line'>[]=[];
+ const zoneBoxes:HTMLDivElement[]=[];
+ const zoneModels:{left:UTCTimestamp;right:UTCTimestamp;lower:number;upper:number;color:string;label:string}[]=[];
+ const zoneLayer=document.createElement('div');
+ Object.assign(zoneLayer.style,{position:'absolute',inset:'0',pointerEvents:'none',overflow:'hidden',zIndex:'2'});
+ container.append(zoneLayer);
+ function positionZones(){
+  for(let i=0;i<zoneModels.length;i++){
+   const z=zoneModels[i],box=zoneBoxes[i];
+   const x1=chart.timeScale().timeToCoordinate(z.left),x2=chart.timeScale().timeToCoordinate(z.right);
+   const y1=candles.priceToCoordinate(z.upper),y2=candles.priceToCoordinate(z.lower);
+   if(x1===null||x2===null||y1===null||y2===null){box.style.display='none';continue;}
+   box.style.display='block';
+   Object.assign(box.style,{left:`${Math.min(x1,x2)}px`,top:`${Math.min(y1,y2)}px`,
+    width:`${Math.max(1,Math.abs(x2-x1))}px`,height:`${Math.max(1,Math.abs(y2-y1))}px`});
+  }
+ }
+ chart.timeScale().subscribeVisibleLogicalRangeChange(positionZones);
+ chart.timeScale().subscribeVisibleTimeRangeChange(positionZones);
+ const resizeObserver=typeof ResizeObserver==='undefined'?null:new ResizeObserver(positionZones);
+ resizeObserver?.observe(container);
  const legend=document.createElement('div');
  legend.textContent='Зоны 1/2/3: зелёная / голубая / фиолетовая · кривые: зелёная / красная · исследовательский расчёт';
  Object.assign(legend.style,{position:'absolute',left:'8px',bottom:'26px',zIndex:'8',
@@ -31,6 +51,9 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   lastRenderKey='';
   for(const line of lines)chart.removeSeries(line);
   lines.length=0;
+  zoneModels.length=0;
+  for(const box of zoneBoxes)box.remove();
+  zoneBoxes.length=0;
  }
  function update(data:readonly MoexCandle[]){
   current=data;
@@ -65,13 +88,15 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
     const left=Math.max(start,Math.ceil(zone.fromIndex));
     const right=Math.min(closed.length-1,Math.floor(zone.toIndex));
     if(right<=left)continue;
-    for(const [edge,value] of [['верх',zone.upper],['низ',zone.lower]] as const){
-     const line=chart.addSeries(LineSeries,{title:`Змей ${zi+1} ${edge}`,color:zoneColors[zi],lineWidth:2,
-      lineStyle:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
-     line.setData([{time:closed[left].time as UTCTimestamp,value},
-      {time:closed[right].time as UTCTimestamp,value}]);
-     lines.push(line);
-    }
+    const box=document.createElement('div');
+    box.textContent=`Зона ${zi+1}`;
+    Object.assign(box.style,{position:'absolute',boxSizing:'border-box',border:`1px solid ${zoneColors[zi]}`,
+     background:`${zoneColors[zi]}22`,color:zoneColors[zi],fontSize:'10px',
+     padding:'2px',overflow:'hidden',whiteSpace:'nowrap',pointerEvents:'none'});
+    zoneLayer.append(box);
+    zoneBoxes.push(box);
+    zoneModels.push({left:closed[left].time as UTCTimestamp,right:closed[right].time as UTCTimestamp,
+     lower:zone.lower,upper:zone.upper,color:zoneColors[zi],label:`Зона ${zi+1}`});
    }
    // Реконструированные кривые: только подтверждённая история, без экстраполяции будущих баров.
    const span=p.anchors.b.index-p.anchors.a.index;
@@ -106,6 +131,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
    if(!unique.has(time))unique.set(time,mark);
   }
   markerApi.setMarkers([...unique.values()]);
+  positionZones();
   toggle.textContent=`Горыныч: вкл (${patterns.length})`;
  }
  toggle.addEventListener('click',()=>{
