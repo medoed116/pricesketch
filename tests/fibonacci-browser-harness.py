@@ -109,7 +109,7 @@ def chart_smoke(browser):
         assert controls.is_hidden()
         page.locator("#indicators-toggle").click()
         patterns = page.locator('#indicators details.indicator-group[aria-label="Паттерны"]')
-        patterns.locator("summary").click()
+        patterns.locator(":scope > summary").click()
         expect(controls).to_be_visible()
         enable = controls.get_by_role("button", name="Горыныч: выкл")
         enable.click()
