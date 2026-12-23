@@ -72,9 +72,14 @@ describe('Горыныч: независимый эталонный ABC без �
  });
  test('Касание до подтверждения не записывается как результат',()=>{
   const late={...model,confirmedIndex:25,firstDecisionIndex:26};
-  const rows=evaluateConfirmedHistoricalZones(history,[late]);
+  const earlyTouch=history.map(b=>({...b}));
+  earlyTouch[24]={time:25,high:100,low:80};
+  const rows=evaluateConfirmedHistoricalZones(earlyTouch,[late]);
   expect(rows[0].eligible).toBe(false);
   expect(rows[0].exclusionReason).toBe('window-start-before-confirmation');
+  expect(rows[0].firstTouchIndex).toBeNull();
+  expect(summarizeHistoricalZones(rows)[0].eligible).toBe(0);
+  expect(summarizeHistoricalZones(rows)[0].excludedPartialWindow).toBe(1);
  });
  test('Недопустимые ручные ABC и преждевременная доступность отклоняются',()=>{
   expect(()=>evaluateConfirmedHistoricalZones(history,[{...model,anchors:{...model.anchors,c:{index:20,price:120}}}])).toThrow();
