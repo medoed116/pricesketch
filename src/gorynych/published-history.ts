@@ -32,7 +32,7 @@ export function assemblePublishedHistory(pages: readonly MarketPage[], verifiedC
       || !Array.isArray(page.candles) || !page.candles.length)
       throw new RangeError('Несогласованные страницы снимка');
     for(const candle of page.candles){
-      if(verifiedClosedThrough!==undefined && candle.time>verifiedClosedThrough)
+      if(verifiedClosedThrough!==undefined && candle.time>=verifiedClosedThrough)
         throw new RangeError('История содержит свечу без подтверждённого закрытия');
       if(times.has(candle.time)) throw new RangeError('Дублирующаяся свеча между страницами');
       times.add(candle.time);
