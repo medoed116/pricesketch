@@ -9,9 +9,9 @@ import { readVolumePreference, saveVolumePreference } from '../storage/indicator
 import { mountWolfeOverlay } from './wolfe-overlay';
 import { wolfeDefaults } from './wolfe-waves';
 import { priceStep } from '../drawings/price-labels';
-import { ema, macd as calculateMacd, rsi as calculateRsi, sma } from '../trading-intelligence/math';
+import { ema, macd as calculateMacd, rsi as calculateRsi } from '../trading-intelligence/math';
 
-type Kind = 'EMA20' | 'EMA50' | 'EMA100' | 'EMA200' | 'AO' | 'AC' | 'Alligator' | 'Fractals' | 'SMA' | 'EMA' | 'RSI' | 'MACD' | 'Профиль объёма';
+type Kind = 'AO' | 'AC' | 'Alligator' | 'Fractals' | 'EMA' | 'RSI' | 'MACD' | 'Профиль объёма';
 type Point = { time: UTCTimestamp; value: number };
 const point = (c: MoexCandle, value: number): Point => ({ time: c.time as UTCTimestamp, value });
 function rsi(data: MoexCandle[], period: number): Point[] {
@@ -50,8 +50,6 @@ export function mountIndicators(chart: IChartApi, candles: ISeriesApi<'Candlesti
   const indicatorStorageKey='pricesketch.indicators.enabled.v1';
   const indicatorRows=Array.from(document.querySelectorAll<HTMLElement>('#indicators .indicator-row[data-kind]'));
   const periodFor=(kind:Kind,row:HTMLElement)=>{
-    const preset=/^EMA(20|50|100|200)$/.exec(kind);
-    if(preset)return Number(preset[1]);
     const input=row.querySelector<HTMLInputElement>('input[type=number]');
     return input?Math.max(2,Math.min(500,Math.floor(Number(input.value)||14))):0;
   };
@@ -59,7 +57,7 @@ export function mountIndicators(chart: IChartApi, candles: ISeriesApi<'Candlesti
     const saved=JSON.parse(localStorage.getItem(indicatorStorageKey)??'null');
     if(saved&&typeof saved==='object'&&!Array.isArray(saved))for(const row of indicatorRows){
       const kind=row.dataset.kind as Kind;
-      const stored=saved[kind];
+      const stored=kind==='EMA' ? {enabled: saved.EMA?.enabled===true || [20,50,100,200].some(p=>saved['EMA'+p]?.enabled===true),period:0} : saved[kind];
       if(!stored||stored.enabled!==true)continue;
       const input=row.querySelector<HTMLInputElement>('input[type=number]');
       if(input&&Number.isInteger(stored.period)&&stored.period>=2&&stored.period<=500)input.value=String(stored.period);
@@ -84,10 +82,10 @@ export function mountIndicators(chart: IChartApi, candles: ISeriesApi<'Candlesti
     };
   }
   const refreshLabels = indicatorLabel(candles, () => isHidden('indicators') ? [] : [...configs].flatMap(([kind, period]) => {
-    if (/^EMA(20|50|100|200)$/.test(kind)) return [kind.replace('EMA','EMA ')];
+    if (kind === 'EMA') return ['EMA 20', 'EMA 50', 'EMA 100', 'EMA 200'];
     if (kind === 'Alligator') return ['Alligator (13, 8, 5)'];
     if (kind === 'Fractals') return ['Fractals (5)'];
-    if (kind === 'SMA' || kind === 'EMA' || kind === 'Профиль объёма') return [kind + ' (' + period + ')'];
+    if (kind === 'Профиль объёма') return [kind + ' (' + period + ')'];
     return [];
   }));
   candles.attachPrimitive({
@@ -195,12 +193,12 @@ export function mountIndicators(chart: IChartApi, candles: ISeriesApi<'Candlesti
         line(alligator(data, 8, 5), '#ef7083', 0);
         line(alligator(data, 5, 3), '#36c8a5', 0);
       }
-      if (kind === 'SMA') line(sma(close, period), '#f1c65a', 0);
-      if (kind === 'EMA') line(ema(close, period), '#a58bff', 0);
-      if (kind === 'EMA20') line(ema(close, 20), '#f1c65a', 0);
-      if (kind === 'EMA50') line(ema(close, 50), '#36c8a5', 0);
-      if (kind === 'EMA100') line(ema(close, 100), '#5ec8ff', 0);
-      if (kind === 'EMA200') line(ema(close, 200), '#ef7083', 0);
+      if (kind === 'EMA') {
+        line(ema(close, 20), '#f1c65a', 0);
+        line(ema(close, 50), '#36c8a5', 0);
+        line(ema(close, 100), '#5ec8ff', 0);
+        line(ema(close, 200), '#ef7083', 0);
+      }
       if (kind === 'RSI') {
         const pane = chart.panes().length;
         line(rsi(data, period), '#bd93ff', pane);
