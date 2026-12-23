@@ -101,6 +101,46 @@ def chart_smoke(browser):
 
         page.goto(BASE, wait_until="domcontentloaded")
         ready()
+        # Gorynych controls belong to Indicators > Patterns, never the chart overlay.
+        controls = page.locator("#indicators .gorynych-indicator-controls")
+        assert controls.count() == 1
+        assert page.locator(".gorynych-indicator-controls").count() == 1
+        assert page.locator("#chart .gorynych-indicator-controls").count() == 0
+        assert controls.is_hidden()
+        page.locator("#indicators-toggle").click()
+        patterns = page.locator('#indicators details.indicator-group[aria-label="Паттерны"]')
+        patterns.locator(":scope > summary").click()
+        expect(controls).to_be_visible()
+        enable = controls.get_by_role("button", name="Горыныч: выкл")
+        enable.click()
+        expect(controls.locator("button[aria-pressed=true]")).not_to_have_count(0)
+        controls.get_by_role("button", name="Параметры Горыныча").click()
+        zones = controls.get_by_role("button", name="Зоны: вкл")
+        zones.click()
+        expect(controls.get_by_role("button", name="Зоны: выкл")).to_be_visible()
+        controls.get_by_role("button", name="Кривые: вкл").click()
+        expect(controls.get_by_role("button", name="Кривые: выкл")).to_be_visible()
+        controls.get_by_role("button", name="ABC: последняя").click()
+        expect(controls.get_by_role("button", name="ABC: последние 3")).to_be_visible()
+        assert page.evaluate("""() => {
+          const p=JSON.parse(localStorage.getItem('pricesketch:gorynych:display:v1'));
+          return p.enabled && !p.showZones && !p.showCurves && p.showThree;
+        }""")
+        page.locator("#indicators > .debug-heading .debug-close").click()
+        page.reload(wait_until="domcontentloaded")
+        ready()
+        assert page.locator(".gorynych-indicator-controls").count() == 1
+        assert page.locator("#chart .gorynych-indicator-controls").count() == 0
+        page.locator("#indicators-toggle").click()
+        patterns = page.locator('#indicators details.indicator-group[aria-label="Паттерны"]')
+        expect(patterns).to_have_attribute("open", "")
+        controls = patterns.locator(".gorynych-indicator-controls")
+        expect(controls.get_by_role("button", name="Горыныч: вкл", exact=False)).to_be_visible()
+        controls.get_by_role("button", name="Параметры Горыныча").click()
+        expect(controls.get_by_role("button", name="Зоны: выкл")).to_be_visible()
+        expect(controls.get_by_role("button", name="Кривые: выкл")).to_be_visible()
+        expect(controls.get_by_role("button", name="ABC: последние 3")).to_be_visible()
+        page.locator("#indicators > .debug-heading .debug-close").click()
         # The existing About disclosure retains all three attribution/license links.
         page.locator("#about-toggle").click()
         about = page.locator("#about-dialog")
