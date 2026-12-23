@@ -151,4 +151,30 @@ jobs:
               except Exception as exc:
                   print('HTTP failure:', url, repr(exc))
           PY
+      - name: Prepare isolated MOEX CA trust (official HTTPS source only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/moex-ca"
+          curl --fail --show-error --silent --location --retry 2 --max-time 20 \
+            https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
+            -o "$RUNNER_TEMP/moex-ca/root.crt"
+          curl --fail --show-error --silent --location --retry 2 --max-time 20 \
+            https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt \
+            -o "$RUNNER_TEMP/moex-ca/sub.crt"
+          openssl x509 -in "$RUNNER_TEMP/moex-ca/root.crt" -noout -subject -issuer -fingerprint -sha256
+          openssl x509 -in "$RUNNER_TEMP/moex-ca/sub.crt" -noout -subject -issuer -fingerprint -sha256
+          openssl verify -CAfile "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"
+          cat /etc/ssl/certs/ca-certificates.crt "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt" > "$RUNNER_TEMP/moex-ca/bundle.pem"
+          echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
+          echo "SSL_CERT_FILE=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
+      - name: Verify MOEX HTTPS with isolated trust
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import urllib.request
+          with urllib.request.urlopen('https://iss.moex.com/iss/index.json', timeout=15) as response:
+              assert response.status == 200
+              print('MOEX HTTPS verified:', response.status)
+          PY
       - run: bun scripts/check-mmu7-live.ts
