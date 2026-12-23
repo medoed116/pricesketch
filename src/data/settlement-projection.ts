@@ -1,7 +1,6 @@
 import type { MoexCandle } from './moex';
 import { getMoscowDate, moscowTimeToUnixSeconds } from './moscow-time';
-import { aggregateCandles, candleStart } from './aggregate';
-import { verifyDailyCoverage } from './settlement-coverage';
+import { aggregateCandles } from './aggregate';
 
 /** Separate display projection; never feed into order/position pricing or overwrite raw market history. */
 export interface SettlementArchive {
@@ -99,24 +98,8 @@ export function projectSettlementHistory(
     }
     if (!confirmed) return unavailable('Нет подтверждённых закрытых дат');
     if (frame !== 'D') {
-      // A free-form source label is not proof of an independently verified contract calendar.
-      // Fail closed until authenticated contract/date provenance is wired into this boundary.
+      // A free-form source label is not independently verified contract/date provenance.
       return unavailable('Нет подтверждённого календаря конкретного контракта для W/M');
-      /* Pending verified contract-calendar provenance integration:
-      if (!coverage?.source?.trim()) return unavailable('Нет независимого календаря торговых сессий');
-      const first = daily[0], last = daily[daily.length-1];
-      const start = dateAt(candleStart(first.time,frame)*1000);
-      const lastStart = dateAt(candleStart(last.time,frame)*1000);
-      const endExclusive = frame === 'W'
-        ? new Date(Date.parse(lastStart+'T00:00:00Z') + 7*86400000).toISOString().slice(0,10)
-        : lastStart.slice(0,7) === '9999-12' ? '' : new Date(Date.UTC(Number(lastStart.slice(0,4)),Number(lastStart.slice(5,7)),1)).toISOString().slice(0,10);
-      const end = new Date(Date.parse(endExclusive+'T00:00:00Z')-86400000).toISOString().slice(0,10);
-      // Until partial-period semantics are verified, only closed calendar buckets are allowed.
-      if (end >= today) return unavailable('Период W/M ещё не завершён');
-      if (coverage.periodStart !== start || coverage.periodEnd !== end) return unavailable('Календарь не покрывает полные границы W/M');
-      const result = verifyDailyCoverage(daily.map(c=>dateAt(c.time*1000)),coverage.expectedTradingDates,start,end);
-      if (!result.complete) return unavailable('Неполная история торговых сессий: '+result.reason);
-      */
     }
     return {status:'ready', candles: frame === 'D' ? daily : aggregateCandles(daily, frame), provisionalRaw};
   } catch {
