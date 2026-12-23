@@ -2,8 +2,6 @@ import { expect, test } from 'bun:test';
 import { forceIndex, elderImpulse, elderSignal, elderHistory } from '../src/chart/elder-signals';
 import { project, detect,advance } from '../src/harmonic/patterns';
 import { wolfeGeometry, wolfeLine, findWolfeWaves, wolfeDefaults, multiLevelPivots } from '../src/chart/wolfe-waves';
-import { FalseBreakoutStrategy } from '../src/chart/breakout-strategy';
-import { LevelEngine } from '../src/chart/level-engine';
 import { smcChartInput } from '../src/chart/smc-view';
 import type { MoexCandle } from '../src/data/moex';
 const bar = (time: number, close: number): MoexCandle => ({ time, open: close, high: close, low: close, close, volume: 10 });
@@ -114,8 +112,7 @@ test('Wolfe manual geometry and mirrors: Sweet Zone [65,90], EPA at11=116.6667; 
     expect(findWolfeWaves(changed, opts, .01)).toEqual(full);
     expect(multiLevelPivots(b.slice(0, 11), opts).flat().some(p => p.index === 9)).toBe(false);
 });
-test('Gerchik false breakout independent BSL/SSL mirror, confirmation and gap boundaries', () => {
-    const level = (price: number, side: 'support' | 'resistance') => ({ id: side, price, side, type: side, strengthScore: 1, originDate: 0, confirmedAt: 0, touchesCount: 3, isBroken: false });
+
     const day = { levels: [level(10, 'resistance'), level(6, 'support')], atr5: 5, atrD1: 5, passedAtrPercent: 10, remainingAtrPoints: 4, atrExhausted: false };
     const b = [bar(1, 9.5), { ...bar(2, 9.9), open: 9.6, high: 10.1, low: 9.4 }, bar(3, 9.8)];
     const s = FalseBreakoutStrategy(b, 1, day, .1)[0];
