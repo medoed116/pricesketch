@@ -29,5 +29,5 @@ export function verifyClosedCandleIntervals(
       throw new RangeError('Свеча не подтверждена закрытым торговым интервалом');
     lastEnd=interval.endExclusive;
   }
-  return {verifiedClosedThrough:candles[candles.length-1].time,candleCount:candles.length};
+  return {verifiedClosedThrough:lastEnd,candleCount:candles.length};
 }
