@@ -48,6 +48,10 @@ test('MMU7: фиксированный шаг и стоимость для По�
   const instrument=findInstrument('MMU7')!;
   expect(instrument.name).toBe('MXI-9.27');
   expect(instrument.secid).toBe('MMU7');
+  expect(instrument.contract).toBe('MMU7');
+  expect(instrument.series).toBeUndefined(); // Прямой FORTS SECID, не склейка серии.
+  expect(instrument.type).toBe('future');
+  expect(instrument.source).toContain('MMU7');
   expect(instrument.underlying).toBe('IMOEX');
   expect(instrument.expiration).toBe('2027-09-16');
   expect(instrument.lotSize).toBe(1);
