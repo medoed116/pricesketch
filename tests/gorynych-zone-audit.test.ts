@@ -97,13 +97,16 @@ describe('Горыныч: отсутствие перерисовки подтв
   const lows =[4, 8,5,1,5,7,6,5,6,5,4,3,2,1,0,1,2,3,4,5];
   const history=highs.map((high,i)=>({time:i+1,high,low:lows[i]}));
   let previously=new Map<string,string>();
+  let confirmedSeen=0;
   for(let n=3;n<=history.length;n++){
    const models=scanFixedRadius(history.slice(0,n).map((b,index)=>({
     ...b,index,closed:true as const,availableAt:b.time
    })),1).patterns;
    const current=new Map(models.map(m=>[m.id,JSON.stringify(m)]));
+   confirmedSeen+=models.length;
    for(const [id,value] of previously)expect(current.get(id)).toBe(value);
    previously=current;
   }
+  expect(confirmedSeen).toBeGreaterThan(0);
  });
 });
