@@ -19,6 +19,9 @@ describe('Горыныч: геометрия графика',()=>{
   expect(p.curves).toHaveLength(33);
   expect(p.curves[0].index).toBeCloseTo(23.82);
   expect(p.curves.at(-1)!.index).toBeCloseTo(36.18);
+  for(const point of p.curves)expect(Number.isFinite(point.green)&&Number.isFinite(point.red)).toBe(true);
+  expect(projectGorynychChart([model],24,2400,2)[0].curves).toHaveLength(2);
+  expect(projectGorynychChart([model],24,2400,256)[0].curves).toHaveLength(256);
  });
  test('Не мутирует вход и отклоняет дубли и неверную дискретизацию',()=>{
   const before=JSON.stringify(model);
