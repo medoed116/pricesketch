@@ -1,5 +1,5 @@
 import {describe,expect,test} from 'bun:test';
-import {evaluateHistoricalZones,summarizeHistoricalZones} from '../src/gorynych/zone-audit';
+import {evaluateHistoricalZones,evaluateConfirmedHistoricalZones,summarizeHistoricalZones} from '../src/gorynych/zone-audit';
 
 const highs=[5,10,7,6,7,9,8,7,8,7,6,5,4,3,2];
 const lows =[4, 8,5,1,5,7,6,5,6,5,4,3,2,1,0];
@@ -48,5 +48,33 @@ describe('Горыныч: причинный аудит зон',()=>{
    expect(row.excluded).toBe(row.excludedBeforeConfirmation+row.excludedPartialWindow+row.excludedIncompleteHistory);
    if(row.rate!==null){expect(row.rate).toBeGreaterThanOrEqual(0);expect(row.rate).toBeLessThanOrEqual(1);}
   }
+ });
+});
+
+describe('Горыныч: независимый эталонный ABC без подбора pivot',()=>{
+ const history=Array.from({length:45},(_,i)=>({time:i+1,high:102,low:98}));
+ const model={
+  id:'manual-abc',anchors:{a:{index:0,price:110},b:{index:10,price:90},
+   c:{index:20,price:105},direction:'bearish' as const},
+  confirmedIndex:21,firstDecisionIndex:22,availableAt:22
+ };
+ test('Достижение зоны 1 и 2, отсутствие касания зоны 3',()=>{
+  const fixture=history.map(b=>({...b}));
+  fixture[25]={time:26,high:100,low:80};
+  fixture[28]={time:29,high:100,low:86};
+  const rows=evaluateConfirmedHistoricalZones(fixture,[model]);
+  expect(rows.map(r=>[r.fromIndex,r.toIndex])).toEqual([[24,26],[27,29],[30,36]]);
+  expect(rows.map(r=>r.firstTouchIndex)).toEqual([25,28,null]);
+  expect(rows.every(r=>r.eligible)).toBe(true);
+  expect(summarizeHistoricalZones(rows).map(r=>r.rate)).toEqual([1,1,0]);
+ });
+ test('Касание до подтверждения не записывается как результат',()=>{
+  const late={...model,confirmedIndex:25,firstDecisionIndex:26};
+  const rows=evaluateConfirmedHistoricalZones(history,[late]);
+  expect(rows[0].eligible).toBe(false);
+  expect(rows[0].exclusionReason).toBe('window-start-before-confirmation');
+ });
+ test('Нельзя проверять ABC с несуществующим индексом подтверждения',()=>{
+  expect(()=>evaluateConfirmedHistoricalZones(history,[{...model,confirmedIndex:99,firstDecisionIndex:100}])).toThrow();
  });
 });
