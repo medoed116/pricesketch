@@ -12,7 +12,7 @@ function install(){
   const page=match?Number(match[1]):-1;
   if(page<0||page>1)return new Response('',{status:404});
   return new Response(JSON.stringify({dataVersion:11,updatedAt:'2026-12-23T00:00:00Z',pages:2,
-   candles:values.slice(page*10,page*10+10).map((v,i)=>({time:100+(page*10+i)*60,open:v,high:v+1,low:v-1,close:v,volume:1}))}),{status:200});
+   candles:values.slice((1-page)*10,(2-page)*10).map((v,i)=>({time:100+((1-page)*10+i)*60,open:v,high:v+1,low:v-1,close:v,volume:1}))}),{status:200});
  }) as typeof fetch;
 }
 const search={fixedRadius:1,adaptiveRadius:1,minimumProminenceATR:0.5,zigzagReversal:4,scaleRadii:[1,2],minimumAgreement:2};
