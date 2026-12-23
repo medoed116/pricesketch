@@ -2,9 +2,10 @@ import {LineSeries,createSeriesMarkers} from 'lightweight-charts';
 import type {IChartApi,ISeriesApi,UTCTimestamp} from 'lightweight-charts';
 import type {MoexCandle} from '../data/moex';
 import {scanFixedRadius} from './scan-fixed-radius';
-import {priceAt,PRICE_FACTORS} from './math';
+import {priceAt,PRICE_FACTORS,rectangularZone,ZONES} from './math';
 
 const colors=['#e6b65e','#7bcaee','#ad9bff','#e88fa8'];
+const zoneColors=['#36c8a5','#7bcaee','#ad9bff'];
 /** Первый видимый слой: подтверждённые ABC и уровни, без торговых сигналов. */
 export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candlestick'>,container:HTMLElement){
  const markerApi=createSeriesMarkers(candles,[]);
@@ -40,6 +41,22 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
    const start=Math.max(p.firstDecisionIndex,p.anchors.c.index);
    const end=Math.min(closed.length-1,Math.ceil(p.anchors.c.index+1.618*(p.anchors.b.index-p.anchors.a.index)));
    if(start>=end)continue;
+   // Зоны рисуем только на существующих свечах и не раньше подтверждения C.
+   // Каждая зона — пара горизонтальных границ в собственном временном окне.
+   for(const [zi,z] of ZONES.entries()){
+    const zone=rectangularZone(p.anchors,(z.from+z.to)/2);
+    if(!zone)continue;
+    const left=Math.max(start,Math.ceil(zone.fromIndex));
+    const right=Math.min(closed.length-1,Math.floor(zone.toIndex));
+    if(right<=left)continue;
+    for(const [edge,value] of [['верх',zone.upper],['низ',zone.lower]] as const){
+     const line=chart.addSeries(LineSeries,{title:`Змей ${zi+1} ${edge}`,color:zoneColors[zi],lineWidth:2,
+      lineStyle:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+     line.setData([{time:closed[left].time as UTCTimestamp,value},
+      {time:closed[right].time as UTCTimestamp,value}]);
+     lines.push(line);
+    }
+   }
    for(const [ki,k] of PRICE_FACTORS.entries()){
     const level=priceAt(p.anchors,k);
     const line=chart.addSeries(LineSeries,{color:colors[ki],lineWidth:1,lineStyle:2,
