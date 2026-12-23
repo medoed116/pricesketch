@@ -52,7 +52,8 @@ describe('Горыныч: причинный аудит зон',()=>{
 });
 
 describe('Горыныч: независимый эталонный ABC без подбора pivot',()=>{
- const history=Array.from({length:45},(_,i)=>({time:i+1,high:102,low:98}));
+ const history=Array.from({length:45},(_,i)=>({time:i+1,
+  high:i===0?110:i===20?105:102,low:i===10?90:98}));
  const model={
   id:'manual-abc',anchors:{a:{index:0,price:110},b:{index:10,price:90},
    c:{index:20,price:105},direction:'bearish' as const},
