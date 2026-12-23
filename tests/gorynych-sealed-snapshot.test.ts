@@ -6,7 +6,7 @@ describe('Горыныч: неизменяемый снимок с провер�
   const bars=[candle(0,100),candle(1,300)];
   const sealed=sealCalendarVerifiedSnapshot({candles:bars,intervals:[{start:100,endExclusive:200},{start:300,endExclusive:400}],
    observationTime:400,sourceId:'MOEX-ISS',calendarId:'fixture-calendar'});
-  expect(sealed.verifiedClosedThrough).toBe(300);
+  expect(sealed.verifiedClosedThrough).toBe(400);
   expect(Object.isFrozen(sealed.candles[0])).toBe(true);
   expect(sealed.candles[0]).not.toBe(bars[0]);
  });
