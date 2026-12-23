@@ -1,0 +1,34 @@
+import {describe,expect,test} from 'bun:test';
+import {evaluateHistoricalZones,summarizeHistoricalZones} from '../src/gorynych/zone-audit';
+
+const highs=[5,10,7,6,7,9,8,7,8,7,6,5,4,3,2];
+const lows =[4, 8,5,1,5,7,6,5,6,5,4,3,2,1,0];
+const bars=highs.map((high,i)=>({time:i+1,high,low:lows[i]}));
+describe('Горыныч: причинный аудит зон',()=>{
+ test('До подтверждения C модель не допускается к проверке',()=>{
+  const rows=evaluateHistoricalZones(bars,1);
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows.every(r=>r.firstTouchIndex===null||r.firstTouchIndex>=r.decisionIndex)).toBe(true);
+  expect(rows.filter(r=>r.exclusionReason==='window-before-confirmation').every(r=>!r.eligible)).toBe(true);
+ });
+ test('Обрезанная история не становится неудачей',()=>{
+  const rows=evaluateHistoricalZones(bars.slice(0,7),1);
+  expect(rows.every(r=>r.firstTouchIndex===null)).toBe(true);
+  expect(rows.every(r=>!r.eligible)).toBe(true);
+ });
+ test('Сводка не делит на ноль и исключает неполные окна',()=>{
+  const rows=evaluateHistoricalZones(bars.slice(0,7),1);
+  expect(summarizeHistoricalZones(rows).map(r=>r.rate)).toEqual([null,null,null]);
+ });
+ test('Неправильный OHLC и дубли времени отклоняются',()=>{
+  expect(()=>evaluateHistoricalZones([{time:1,high:1,low:2}])).toThrow();
+  expect(()=>evaluateHistoricalZones([{time:1,high:2,low:1},{time:1,high:3,low:2}])).toThrow();
+ });
+ test('Статистика касаний ограничена числом допустимых наблюдений',()=>{
+  const summary=summarizeHistoricalZones(evaluateHistoricalZones(bars,1));
+  for(const row of summary){
+   expect(row.reached).toBeLessThanOrEqual(row.eligible);
+   if(row.rate!==null){expect(row.rate).toBeGreaterThanOrEqual(0);expect(row.rate).toBeLessThanOrEqual(1);}
+  }
+ });
+});
