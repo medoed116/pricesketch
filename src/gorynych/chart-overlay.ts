@@ -70,7 +70,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   color:'#dce5f0',fontSize:'10px',pointerEvents:'none',display:'none'});
  container.append(legend);
  let enabled=prefs.enabled;
- let showThree=false;
+ let showThree=false; // Одна модель по умолчанию, история доступна в настройках.
  let showZones=prefs.showZones;
  const zonesButton=document.createElement('button');
  zonesButton.type='button';zonesButton.textContent=showZones?'Зоны: вкл':'Зоны: выкл';
@@ -146,11 +146,14 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
    const fmt=(index:number,price:number)=>`${price.toLocaleString('ru-RU',{maximumFractionDigits:5})} · ${new Date(Number(closed[index].time)*1000).toLocaleDateString('ru-RU')}`;
    const last=closed.length-1;
    const elapsed=last-active.firstDecisionIndex;
+   const span=active.anchors.b.index-active.anchors.a.index;
    const names=['Зона 1','Зона 2','Зона 3'];
    const statuses=ZONES.map((z,i)=>{
-    const from=active.anchors.c.index+z.from*(active.anchors.b.index-active.anchors.a.index);
-    const to=active.anchors.c.index+z.to*(active.anchors.b.index-active.anchors.a.index);
-    return `${names[i]}: ${last<from?'впереди':last<=to?'текущая':'пройдена'}`;
+    const from=active.anchors.c.index+z.from*span;
+    const to=active.anchors.c.index+z.to*span;
+    const p1=priceAt(active.anchors,z.lowK),p2=priceAt(active.anchors,z.highK);
+    const range=`${Math.min(p1,p2).toLocaleString('ru-RU',{maximumFractionDigits:4})}–${Math.max(p1,p2).toLocaleString('ru-RU',{maximumFractionDigits:4})}`;
+    return `${names[i]} ${range}: ${last<from?'впереди':last<=to?'текущая':'пройдена'}`;
    });
    details.textContent=`ABC · ${active.anchors.direction==='bullish'?'восходящая':'нисходящая'} модель\nA: ${fmt(active.anchors.a.index,active.anchors.a.price)}\nB: ${fmt(active.anchors.b.index,active.anchors.b.price)}\nC: ${fmt(active.anchors.c.index,active.anchors.c.price)}\nПодтверждена: ${new Date(Number(closed[active.firstDecisionIndex].time)*1000).toLocaleDateString('ru-RU')} · ${elapsed} баров назад\n${statuses.join(' · ')}\nИсследовательская модель, не сигнал`;
   }
