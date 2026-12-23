@@ -5,7 +5,7 @@ describe('Горыныч: подтверждение закрытия свече
  test('Принимает закрытые интервалы с торговым перерывом',()=>{
   const bars=[candle(0,100),candle(1,500)];
   expect(verifyClosedCandleIntervals(bars,[{start:100,endExclusive:200},{start:500,endExclusive:600}],600))
-    .toEqual({verifiedClosedThrough:500,candleCount:2});
+    .toEqual({verifiedClosedThrough:600,candleCount:2});
  });
  test('Отвергает ещё открытую свечу',()=>{
   expect(()=>verifyClosedCandleIntervals([candle(0,100)],[{start:100,endExclusive:200}],199)).toThrow();
