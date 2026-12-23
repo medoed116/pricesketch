@@ -6,14 +6,35 @@ import {priceAt,PRICE_FACTORS,rectangularZone,ZONES,curvedBand} from './math';
 
 const colors=['#e6b65e','#7bcaee','#ad9bff','#e88fa8'];
 const zoneColors=['#36c8a5','#7bcaee','#ad9bff'];
+const STORAGE_KEY='pricesketch:gorynych:display:v1';
+interface DisplayPrefs { enabled:boolean; showThree:boolean; showZones:boolean; showCurves:boolean }
+function loadPrefs():DisplayPrefs {
+ const defaults={enabled:false,showThree:false,showZones:true,showCurves:true};
+ try { const raw=localStorage.getItem(STORAGE_KEY);if(!raw)return defaults;
+  const value:unknown=JSON.parse(raw);if(!value||typeof value!=='object')return defaults;
+  const obj=value as Record<string,unknown>;
+  return {enabled:typeof obj.enabled==='boolean'?obj.enabled:false,
+   showThree:typeof obj.showThree==='boolean'?obj.showThree:false,
+   showZones:typeof obj.showZones==='boolean'?obj.showZones:true,
+   showCurves:typeof obj.showCurves==='boolean'?obj.showCurves:true};
+ }catch{return defaults;}
+}
+function savePrefs(prefs:DisplayPrefs){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(prefs));}catch{/* storage disabled */}}
+
 /** Первый видимый слой: подтверждённые ABC и уровни, без торговых сигналов. */
 export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candlestick'>,container:HTMLElement){
+ const prefs=loadPrefs();
+ const toolbar=document.createElement('div');
+ Object.assign(toolbar.style,{position:'absolute',top:'48px',right:'8px',zIndex:'9',
+  display:'flex',flexDirection:'column',alignItems:'flex-end',gap:'4px',maxWidth:'min(55%, 190px)'});
+ container.append(toolbar);
  const markerApi=createSeriesMarkers(candles,[]);
  const lines:ISeriesApi<'Line'>[]=[];
  const zoneBoxes:HTMLDivElement[]=[];
 
  const zoneModels:{leftIndex:number;rightIndex:number;lower:number;upper:number}[]=[];
  const zoneLayer=document.createElement('div');
+ zoneLayer.setAttribute('aria-hidden','true');
  Object.assign(zoneLayer.style,{position:'absolute',inset:'0',pointerEvents:'none',overflow:'hidden',zIndex:'2'});
  container.append(zoneLayer);
  function positionZones(){
@@ -23,10 +44,13 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
    const y1=candles.priceToCoordinate(z.upper),y2=candles.priceToCoordinate(z.lower);
    if(x1===null||x2===null||y1===null||y2===null){box.style.display='none';continue;}
    const plotWidth=chart.timeScale().width();
-   if(Math.max(x1,x2)<0||Math.min(x1,x2)>plotWidth){box.style.display='none';continue;}
+   const plotHeight=container.clientHeight;
+   const left=Math.max(0,Math.min(x1,x2)),right=Math.min(plotWidth,Math.max(x1,x2));
+   const top=Math.max(0,Math.min(y1,y2)),bottom=Math.min(plotHeight,Math.max(y1,y2));
+   if(right<=left||bottom<=top){box.style.display='none';continue;}
    box.style.display='block';
-   Object.assign(box.style,{left:`${Math.min(x1,x2)}px`,top:`${Math.min(y1,y2)}px`,
-    width:`${Math.max(1,Math.abs(x2-x1))}px`,height:`${Math.max(1,Math.abs(y2-y1))}px`});
+   Object.assign(box.style,{left:`${left}px`,top:`${top}px`,
+    width:`${right-left}px`,height:`${bottom-top}px`});
   }
  }
  chart.timeScale().subscribeVisibleLogicalRangeChange(positionZones);
@@ -34,41 +58,43 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  const resizeObserver=typeof ResizeObserver==='undefined'?null:new ResizeObserver(positionZones);
  resizeObserver?.observe(container);
  const legend=document.createElement('div');
+ legend.setAttribute('aria-live','off');
  legend.textContent='Зоны 1/2/3: зелёная / голубая / фиолетовая · кривые: зелёная / красная · исследовательский расчёт';
  Object.assign(legend.style,{position:'absolute',left:'8px',bottom:'26px',zIndex:'8',
   maxWidth:'min(76%, 360px)',padding:'4px 7px',borderRadius:'5px',background:'#192536d9',
   color:'#dce5f0',fontSize:'10px',pointerEvents:'none',display:'none'});
  container.append(legend);
- let enabled=false;
- let showThree=false;
- let showZones=true;
+ let enabled=prefs.enabled;
+ let showThree=prefs.showThree;
+ let showZones=prefs.showZones;
  const zonesButton=document.createElement('button');
- zonesButton.type='button';zonesButton.textContent='Зоны: вкл';
+ zonesButton.type='button';zonesButton.textContent=showZones?'Зоны: вкл':'Зоны: выкл';
  zonesButton.title='Показать или скрыть временно-ценовые зоны';
- Object.assign(zonesButton.style,{position:'absolute',top:'152px',right:'8px',zIndex:'8',padding:'6px 9px',
+ Object.assign(zonesButton.style,{padding:'6px 9px',
   border:'1px solid #61708a',borderRadius:'8px',background:'#192536',color:'#e8edf6',fontSize:'11px',display:'none'});
- container.append(zonesButton);
- let showCurves=true;
+ toolbar.append(zonesButton);
+ let showCurves=prefs.showCurves;
  const curvesButton=document.createElement('button');
- curvesButton.type='button';curvesButton.textContent='Кривые: вкл';
+ curvesButton.type='button';curvesButton.textContent=showCurves?'Кривые: вкл':'Кривые: выкл';
  curvesButton.title='Включить или скрыть исследовательские кривые';
- Object.assign(curvesButton.style,{position:'absolute',top:'118px',right:'8px',zIndex:'8',padding:'6px 9px',
+ Object.assign(curvesButton.style,{padding:'6px 9px',
   border:'1px solid #61708a',borderRadius:'8px',background:'#192536',color:'#e8edf6',fontSize:'11px',display:'none'});
- container.append(curvesButton);
+ toolbar.append(curvesButton);
  const scope=document.createElement('button');
- scope.type='button';scope.textContent='ABC: последняя';scope.title='Переключить между одной и тремя подтверждёнными моделями';
- Object.assign(scope.style,{position:'absolute',top:'84px',right:'8px',zIndex:'8',padding:'6px 9px',
+ scope.type='button';scope.textContent=showThree?'ABC: последние 3':'ABC: последняя';scope.title='Переключить между одной и тремя подтверждёнными моделями';
+ Object.assign(scope.style,{padding:'6px 9px',
   border:'1px solid #61708a',borderRadius:'8px',background:'#192536',color:'#e8edf6',fontSize:'11px',display:'none'});
- container.append(scope);
+ toolbar.append(scope);
+ function persist(){savePrefs({enabled,showThree,showZones,showCurves});}
  let current:readonly MoexCandle[]=[];
  let lastRenderKey='';
  const toggle=document.createElement('button');
- toggle.type='button';toggle.textContent='Горыныч: выкл';
- toggle.setAttribute('aria-pressed','false');
+ toggle.type='button';toggle.textContent=enabled?'Горыныч: вкл':'Горыныч: выкл';
+ toggle.setAttribute('aria-pressed',String(enabled));
  toggle.title='Показать подтверждённые ABC и расчётные уровни';
- Object.assign(toggle.style,{position:'absolute',top:'48px',right:'8px',zIndex:'8',padding:'7px 10px',
+ Object.assign(toggle.style,{padding:'7px 10px',
   border:'1px solid #61708a',borderRadius:'8px',background:'#192536',color:'#e8edf6',fontSize:'12px'});
- container.append(toggle);
+ toolbar.prepend(toggle);
  function clear(){
   markerApi.setMarkers([]);
   lastRenderKey='';
@@ -86,6 +112,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   if(!enabled||data.length<12){clear();legend.style.display='none';toggle.textContent=enabled?'Горыныч: вкл (0)':'Горыныч: выкл';return;}
   // На тиковом обновлении незакрытой свечи расчётная история не меняется.
   // Подпись всей закрытой истории: исправления старых OHLC тоже обновляют геометрию.
+  // В ключе учитываем время и экстремумы: исправления исторических OHLC перерисуют слой.
   const renderKey=data.slice(0,-1).map(c=>`${c.time}/${c.high}/${c.low}`).join('|');
   if(renderKey===lastRenderKey)return;
   clear();
@@ -131,11 +158,19 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
    const curvePoints:{time:UTCTimestamp;green:number;red:number}[]=[];
    // Не создаём тысячи точек/серий при большом масштабе истории.
    const curveStep=Math.max(1,Math.ceil((end-start)/160));
-   for(let i=start;i<=end;i+=curveStep){
+   if(showCurves)for(let i=start;i<=end;i+=curveStep){
     const q=(i-p.anchors.c.index)/span;
     if(q<0.382||q>1.618)continue;
     const point=curvedBand(p.anchors,q);
     curvePoints.push({time:closed[i].time as UTCTimestamp,green:point.green,red:point.red});
+   }
+   // При редком семплировании включаем крайнюю доступную точку без повторов.
+   if(showCurves&&curveStep>1&&end>start){
+    const q=(end-p.anchors.c.index)/span;
+    if(q>=0.382&&q<=1.618&&curvePoints[curvePoints.length-1]?.time!==closed[end].time){
+     const point=curvedBand(p.anchors,q);
+     curvePoints.push({time:closed[end].time as UTCTimestamp,green:point.green,red:point.red});
+    }
    }
    if(showCurves&&curvePoints.length>=2){
     for(const [key,color] of [['green','#36c8a5'],['red','#ef7083']] as const){
@@ -154,7 +189,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
     lines.push(line);
    }
   }
-  // Lightweight Charts ожидает не более одного маркера на одну свечу.
+  // Не рисуем повторяющиеся маркеры на одном времени, включая перекрывающиеся ABC.
   const unique=new Map<number,(typeof marks)[number]>();
   for(const mark of marks.sort((a,b)=>Number(a.time)-Number(b.time))) {
    const time=Number(mark.time);
@@ -165,24 +200,24 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
   toggle.textContent=`Горыныч: вкл (${patterns.length})`;
  }
  zonesButton.addEventListener('click',()=>{
-  showZones=!showZones;
+  showZones=!showZones;persist();
   zonesButton.textContent=showZones?'Зоны: вкл':'Зоны: выкл';
   zonesButton.setAttribute('aria-pressed',String(showZones));
   lastRenderKey='';update(current);
  });
  curvesButton.addEventListener('click',()=>{
-  showCurves=!showCurves;
+  showCurves=!showCurves;persist();
   curvesButton.textContent=showCurves?'Кривые: вкл':'Кривые: выкл';
   curvesButton.setAttribute('aria-pressed',String(showCurves));
   lastRenderKey='';update(current);
  });
  scope.addEventListener('click',()=>{
-  showThree=!showThree;
+  showThree=!showThree;persist();
   scope.textContent=showThree?'ABC: последние 3':'ABC: последняя';
   lastRenderKey='';update(current);
  });
  toggle.addEventListener('click',()=>{
-  enabled=!enabled;toggle.textContent=enabled?'Горыныч: вкл':'Горыныч: выкл';
+  enabled=!enabled;persist();toggle.textContent=enabled?'Горыныч: вкл':'Горыныч: выкл';
   toggle.setAttribute('aria-pressed',String(enabled));scope.style.display=enabled?'block':'none';curvesButton.style.display=enabled?'block':'none';zonesButton.style.display=enabled?'block':'none';update(current);
  });
  return {setData:update};
