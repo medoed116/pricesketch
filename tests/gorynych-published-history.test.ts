@@ -20,6 +20,11 @@ describe('Горыныч: опубликованная история PriceSketc
   expect(()=>assemblePublishedHistory([page([100,200]),page([200,300])])).toThrow();
   expect(()=>assemblePublishedHistory([page([300]),page([100])])).toThrow();
  });
+ test('Не принимает свечи за доказанной границей закрытия',()=>{
+  expect(()=>assemblePublishedHistory([page([100,200]),page([300,400])],300)).toThrow();
+  expect(assemblePublishedHistory([page([100,200]),page([300,400])],400).candles).toHaveLength(4);
+  expect(()=>assemblePublishedHistory([page([100],1)],NaN)).toThrow();
+ });
  test('Не принимает повреждённые свечи',()=>{
   expect(()=>assemblePublishedHistory([page([100],1)] )).not.toThrow();
   expect(()=>assemblePublishedHistory([{...page([100],1),candles:[{...candle(100),low:15}]}])).toThrow();
