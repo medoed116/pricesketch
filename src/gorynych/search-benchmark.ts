@@ -1,5 +1,3 @@
-import type { ConfirmedABC } from './abc';
-import type { PivotBar } from './scan-fixed-radius';
 import { scanFixedRadius } from './scan-fixed-radius';
 import { scanATRAdaptive } from './atr-adaptive';
 import type { ATRBar } from './atr-adaptive';
@@ -40,7 +38,9 @@ export function benchmarkSearchMethods(
     {method:'confirmed-zigzag',patterns:zigzag.patterns},
     ...scales.map(s=>({method:'multiscale-radius-'+s.radius,patterns:s.patterns})),
   ];
-  const consensus=combineConfirmedABC(sources,config.minimumAgreement);
+  // Один и тот же fixed-radius алгоритм на одинаковом радиусе не является независимым голосом.
+  const independentSources=sources.filter(s=>s.method!=='multiscale-radius-'+config.fixedRadius);
+  const consensus=combineConfirmedABC(independentSources,config.minimumAgreement);
   const counts=[fixed.pivots.length,adaptive.pivots.length,zigzag.pivots.length,...scales.map(s=>s.confirmedPivotCount)];
   const rows=sources.map((source,i):SearchBenchmarkRow=>({
     method:source.method,confirmedPivots:counts[i],
