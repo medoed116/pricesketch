@@ -78,6 +78,8 @@ export function wilsonTouchInterval(reached:number,total:number):readonly [numbe
  if(!Number.isSafeInteger(total)||total<0||!Number.isSafeInteger(reached)||reached<0||reached>total)
   throw new RangeError('Некорректный размер выборки касаний');
  if(total===0)return null;
+ if(reached===total)return [1/(1+1.959963984540054**2/total),1];
+ if(reached===0)return [0,1.959963984540054**2/(total+1.959963984540054**2)];
  const z=1.959963984540054;
  const p=reached/total;
  const d=1+z*z/total;
