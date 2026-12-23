@@ -35,6 +35,7 @@ export function zoneSnapshot(pattern: ConfirmedABC, bars: readonly ClosedBar[], 
   const end = pattern.anchors.c.index + 1.618 * span;
   if (![span, start, end].every(Number.isFinite) || span <= 0) throw new RangeError('Некорректная временная геометрия');
   let firstTouch: ZoneTouch | null = null;
+  let currentInZone = false;
   let previousIndex = -1;
   for (const bar of bars) {
     if (!Number.isSafeInteger(bar.index) || bar.index <= previousIndex) throw new RangeError('Свечи должны идти по возрастанию индексов');
@@ -46,12 +47,14 @@ export function zoneSnapshot(pattern: ConfirmedABC, bars: readonly ClosedBar[], 
     const q = (bar.index - pattern.anchors.c.index) / span;
     const zone = rectangularZone(pattern.anchors, q);
     if (!zone) continue;
-    if (!firstTouch && bar.low <= zone.upper && bar.high >= zone.lower) {
+    const intersectsPrice = bar.low <= zone.upper && bar.high >= zone.lower;
+    if (bar.index === decisionIndex) currentInZone = intersectsPrice;
+    if (!firstTouch && intersectsPrice) {
       firstTouch = { patternId: pattern.id, zone: zone.zone as 1 | 2 | 3, barIndex: bar.index, availableAt: bar.availableAt };
     }
   }
+  if (decisionIndex > end) return result('expired', firstTouch);
+  if (currentInZone) return result('in-zone', firstTouch);
   if (firstTouch) return result('touched', firstTouch);
-  if (decisionIndex > end) return result('expired');
-  // Временное попадание в окно само по себе не означает нахождения цены внутри зоны.
   return result('waiting');
 }
