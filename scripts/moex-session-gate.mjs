@@ -41,6 +41,6 @@ export function shouldCollectAt(instant) {
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href) {
   const {appendFile}=await import('node:fs/promises');
   const allowed=shouldCollectAt(new Date());
-  await appendFile(process.env.GITHUB_OUTPUT,'should_collect='+(allowed?'true':'false')+'\n');
+  if(!allowed)await appendFile('/tmp/pricesketch-market-closed','closed\n');
   console.log('MOEX trading calendar:',allowed?'collection allowed':'night/closed session, collection skipped');
 }
