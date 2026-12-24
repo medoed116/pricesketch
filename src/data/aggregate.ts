@@ -9,7 +9,8 @@ type AggregationFrame = Exclude<Timeframe, '1m' | 'D'>;
 export function candleStart(time: number, frame: Timeframe): number {
   const duration = intradaySeconds[frame];
   if (duration) {
-    // Внутридневные интервалы начинаются от полуночи в действующей зоне МСК +03:00.
+    // Minute Fibonacci frames use a continuous UTC-epoch grid, shifted to MSK.
+    // Do not reset at midnight or at session boundaries. Preserve legacy frames.
     const offset = 3 * 3600;
     return Math.floor((time + offset) / duration) * duration - offset;
   }

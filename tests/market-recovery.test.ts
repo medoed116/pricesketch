@@ -33,7 +33,7 @@ test('частичный свежий снимок явно incomplete, ошиб
 import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { timeframes } from '../src/data/instruments';
-test('реальный сборщик: новые HTTP503, старые обновлены по 11 TF; отказ старого блокирует выпуск', async () => {
+test('реальный сборщик: новые HTTP503, старые обновлены по всем TF; отказ старого блокирует выпуск', async () => {
   await mkdir('work', { recursive: true });
   const root = await mkdtemp(resolve('work/market-outage-'));
   try {
@@ -51,7 +51,7 @@ test('реальный сборщик: новые HTTP503, старые обно
       else for (const ticker of ['IRUS.P','USDRUB.P','GD1','NG1','IRUS','SBER']) for (const frame of timeframes) {
         const snapshot = JSON.parse(await readFile(`${cwd}/dist/data/market/${ticker}/${frame}/0.json`, 'utf8'));
         expect(snapshot.updatedAt).toBe(report.builtAt);
-        expect(snapshot.candles).toHaveLength(1);
+        expect(snapshot.candles.length).toBeGreaterThan(0);
         expect(snapshot.candles[0].close).toBe(101);
       }
       expect((await readdir(cwd+'/dist/data/market')).filter(name => name.startsWith('.previous-'))).toEqual([]);

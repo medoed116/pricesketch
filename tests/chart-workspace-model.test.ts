@@ -44,7 +44,7 @@ test('invalid versions, layouts, panes and settings are rejected; decoded data i
   for (const bad of [null, [], {}, { ...state, version: 2 }, { ...state, layout: 'constructor' },
     { ...state, active: 'b' }, { ...state, panes: { a: initial } },
     { ...state, panes: { ...state.panes, b: { ...initial, ticker: 'unknown' } } },
-    { ...state, panes: { ...state.panes, c: { ...initial, timeframe: '2m' } } },
+    { ...state, panes: { ...state.panes, c: { ...initial, timeframe: 'invalid-frame' } } },
     { ...state, panes: { ...state.panes, a: { ...initial, mode: 'unknown' } } }]) {
     expect(decodeWorkspace(bad)).toBeUndefined();
   }
