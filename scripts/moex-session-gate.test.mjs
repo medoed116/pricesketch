@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {sessionType,shouldCollectAt} from './moex-session-gate.mjs';
-const msk=(day,time)=>new Date(day+'T'+String(Number(time.slice(0,2))-3).padStart(2,'0')+time.slice(2)+':00Z');
+const msk=(day,time)=>new Date(Date.parse(day+'T'+time+':00Z')-3*3600000);
 test('2027 full day and overnight cutoff',()=>{
   assert.equal(shouldCollectAt(msk('2027-01-11','07:01')),true);
   assert.equal(shouldCollectAt(msk('2027-01-11','06:46')),false);
