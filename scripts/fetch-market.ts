@@ -78,7 +78,7 @@ async function collect(instrument: Instrument): Promise<{ history: History; clos
     for (const frame of minuteFrames) {
       data[frame] = ['5m', '15m', '30m'].includes(frame)
         ? aggregateCandles(data['1m'], frame)
-        : verifiedFibonacciCandles(data['1m'], data['10m'] ?? [], frame, disputes);
+        : verifiedFibonacciCandles(data['1m'], data['10m'] ?? [], frame, disputes, true);
     }
     const recovery = recoverHourlyCandles(data['1h'] ?? [], data['1m'], data['10m'] ?? []);
     const beforeCount = data['1h']?.length ?? 0;
