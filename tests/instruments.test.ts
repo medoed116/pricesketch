@@ -12,7 +12,7 @@ describe('Реестр инструментов и пользовательск�
     expect(findInstrument('USDRUB.P')?.secid).toBe('USDRUBF');
     expect(findInstrument('GD1')?.series).toBe('GOLD');
     expect(findInstrument('GDM7')?.series).toBeUndefined();
-    expect(timeframes.length).toBe(11);
+    expect(timeframes.length).toBe(24);
     for (const i of instruments) if (i.tickValueType === 'dynamic') expect(i.tickValue).toBeNull();
   });
   test('старый порядок дополняется без сброса, неизвестные и дубли исключаются', () => {
