@@ -167,12 +167,13 @@ jobs:
           openssl verify -CAfile "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"
           # Keep the extra trust bundle PEM-only and delimit each certificate.
           # Python uses an explicit context; Node/Bun use NODE_EXTRA_CA_CERTS.
-          printf '\\n' > "$RUNNER_TEMP/moex-ca/bundle.pem"
+          printf '\n' > "$RUNNER_TEMP/moex-ca/bundle.pem"
           for cert in "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"; do
             openssl x509 -in "$cert" -outform PEM >> "$RUNNER_TEMP/moex-ca/bundle.pem"
-            printf '\\n' >> "$RUNNER_TEMP/moex-ca/bundle.pem"
+            printf '\n' >> "$RUNNER_TEMP/moex-ca/bundle.pem"
           done
           openssl crl2pkcs7 -nocrl -certfile "$RUNNER_TEMP/moex-ca/bundle.pem" | openssl pkcs7 -print_certs -noout
+          test "$(grep -c -- "-----BEGIN CERTIFICATE-----" "$RUNNER_TEMP/moex-ca/bundle.pem")" -eq 2
           echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
           echo "SSL_CERT_FILE=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
       - name: Verify MOEX HTTPS with isolated trust
