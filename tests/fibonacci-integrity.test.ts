@@ -59,3 +59,23 @@ test('all new Fibonacci frames retain OHLCV totals and continuous grid across mi
     }
   }
 });
+
+
+test('active Fibonacci bar is provisional and updated from latest minute without leaking truncated first bar', () => {
+  const frames = ['2m','3m','8m','13m','21m','34m','55m','89m','144m','233m','377m','610m','987m'] as const;
+  for (const frame of frames) {
+    const t = candleStart(Date.parse('2026-12-04T14:03:00+03:00') / 1000, frame);
+    const minutes = Array.from({length: 3}, (_, i) => bar(t + i * 60, 100 + i, 1));
+    const confirmed = verifiedFibonacciCandles(minutes, [], frame);
+    const live = verifiedFibonacciCandles(minutes, [], frame, new Set(), true);
+    const duration = ({'2m':2,'3m':3,'8m':8,'13m':13,'21m':21,'34m':34,'55m':55,'89m':89,'144m':144,'233m':233,'377m':377,'610m':610,'987m':987} as const)[frame];
+    if (duration > 3) {
+      expect(confirmed).toHaveLength(0);
+      expect(live).toHaveLength(1);
+      expect(live[0].close).toBe(102);
+      expect(live[0].volume).toBe(3);
+    }
+    const truncated = verifiedFibonacciCandles(minutes.slice(1), [], frame, new Set(), true);
+    expect(truncated.every(candle => candle.time >= minutes[1].time)).toBe(true);
+  }
+});
