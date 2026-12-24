@@ -58,10 +58,15 @@ export async function preservePrevious(ticker: string, output: string, dataVersi
     let oldVersion: number | undefined;
     let closed: boolean | undefined;
     let lastMinute: number | undefined;
-    const legacyFrames = timeframes.filter(frame => !['2m','3m','8m','13m','21m','34m','55m','89m','144m','233m','377m','610m','987m'].includes(frame));
-    for (const frame of legacyFrames) {
+    const newFrames = new Set<string>(['2m','3m','8m','13m','21m','34m','55m','89m','144m','233m','377m','610m','987m']);
+    for (const frame of timeframes) {
       const base = `${encodeURIComponent(ticker)}/${frame}`;
-      const first = page(await get(`${base}/0.json`));
+      let first: MarketPage;
+      try { first = page(await get(`${base}/0.json`)); }
+      catch (error) {
+        if (newFrames.has(frame)) continue;
+        throw error;
+      }
       if (!success) {
         success = first.updatedAt;
         oldVersion = first.dataVersion;
