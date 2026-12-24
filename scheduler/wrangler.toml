@@ -1,0 +1,8 @@
+name = "pricesketch-refresh-fallback"
+main = "cloudflare-worker.mjs"
+compatibility_date = "2026-12-01"
+
+# Three minutes after GitHub's 01/16/31/46 UTC schedule.
+# This is an optional independent fallback, not a replacement for Pages.
+[triggers]
+crons = ["4,19,34,49 * * * *"]
