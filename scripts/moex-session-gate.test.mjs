@@ -28,4 +28,7 @@ test('holiday exceptions and working Saturday',()=>{
 test('unknown calendar fails open, not silently missing candles',()=>{
   assert.equal(sessionType('2028-01-01'),'unknown');
   assert.equal(shouldCollectAt(msk('2028-01-01','11:01')),true);
+  assert.equal(shouldCollectAt(msk('2028-01-01','03:01')),false);
+  assert.equal(sessionType('2026-12-26'),'unknown');
+  assert.equal(shouldCollectAt(msk('2026-12-26','11:01')),true);
 });
