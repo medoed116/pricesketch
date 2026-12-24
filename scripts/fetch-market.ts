@@ -1,6 +1,7 @@
 import manifest from '../public/data/market/manifest.json';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { aggregateCandles, aggregateConfirmedHigherCandles, recoverHourlyCandles } from '../src/data/aggregate';
+import { disputedTenMinuteWindows, verifiedFibonacciCandles } from './fibonacci-integrity';
 import { instruments, minuteFrames, minuteGridVersion, timeframes, usesMinuteGrid } from '../src/data/instruments';
 import type { Instrument, Timeframe } from '../src/data/instruments';
 import { getMoscowDate } from '../src/data/moscow-time';
@@ -72,7 +73,13 @@ async function collect(instrument: Instrument): Promise<{ history: History; clos
 
   let uncertainHours = new Set<number>();
   if (data['1m']) {
-    for (const frame of minuteFrames) data[frame] = aggregateCandles(data['1m'], frame);
+    const disputes = disputedTenMinuteWindows(data['1m'], data['10m'] ?? []);
+    if (disputes.size) console.warn(`${instrument.ticker}: ${disputes.size} интервалов 10m расходятся с минутными OHLCV`);
+    for (const frame of minuteFrames) {
+      data[frame] = ['5m', '15m', '30m'].includes(frame)
+        ? aggregateCandles(data['1m'], frame)
+        : verifiedFibonacciCandles(data['1m'], data['10m'] ?? [], frame, disputes);
+    }
     const recovery = recoverHourlyCandles(data['1h'] ?? [], data['1m'], data['10m'] ?? []);
     const beforeCount = data['1h']?.length ?? 0;
     data['1h'] = recovery.candles;
