@@ -18,4 +18,16 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
+      - name: Inspect TLS certificate and connectivity without disabling verification
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          for key in ('HTTPS_PROXY','HTTP_PROXY','ALL_PROXY','NO_PROXY','NODE_EXTRA_CA_CERTS','SSL_CERT_FILE'):
+              print(f'{key}: {"configured" if os.environ.get(key) else "unset"}')
+          PY
+          echo 'TLS peer certificate (subject, issuer, validity):'
+          timeout 12 bash -c 'echo | openssl s_client -connect iss.moex.com:443 -servername iss.moex.com 2>/dev/null | openssl x509 -noout -subject -issuer -dates' || true
+          echo 'Curl HTTPS verification:'
+          curl --silent --show-error --max-time 15 --output /dev/null --write-out 'MOEX HTTP %{http_code} TLS verify %{ssl_verify_result} remote %{remote_ip}\n' 'https://iss.moex.com/iss/index.json' || true
       - run: bun scripts/check-mmu7-dec24.ts
