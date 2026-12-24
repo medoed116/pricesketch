@@ -7,7 +7,7 @@ test('отказ всех новых инструментов не блокир�
   const published = ['IRUS.P', 'USDRUB.P', 'GD1', 'NG1', 'IRUS', 'SBER'];
   const report = await Promise.all(instruments.filter(i => !published.includes(i.ticker))
     .map(async i => ({ ticker: i.ticker, ...await recoverMarket(i.ticker, 0, unavailable) })));
-  expect(report).toHaveLength(12);
+  expect(report).toHaveLength(13);
   expect(report.every(item => item.status === 'unavailable')).toBe(true);
   expect([...published, ...report.filter(r => r.status === 'fatal').map(r => r.ticker)]).toEqual(published);
 });
@@ -45,7 +45,7 @@ test('реальный сборщик: новые HTTP503, старые обно
       const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
       expect(code, out + err).toBe(failOld ? 1 : 0);
       const report = JSON.parse(await readFile(cwd+'/dist/data/data-report.json', 'utf8'));
-      expect(report.incomplete.filter((r: {status: string}) => r.status === 'unavailable')).toHaveLength(12);
+      expect(report.incomplete.filter((r: {status: string}) => r.status === 'unavailable')).toHaveLength(13);
       expect(report.stale).toEqual([]);
       if (failOld) expect(report.incomplete.find((r: {ticker: string}) => r.ticker === 'SBER').status).toBe('fatal');
       else for (const ticker of ['IRUS.P','USDRUB.P','GD1','NG1','IRUS','SBER']) for (const frame of timeframes) {

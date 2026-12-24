@@ -7,7 +7,7 @@ describe('Реестр инструментов и пользовательск�
   test('SECID уникальны, старые ID сохранены, серия не равна контракту', () => {
     const ids = instruments.flatMap(i => i.secid ? [i.secid] : []);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(instruments.length).toBe(18);
+    expect(instruments.length).toBe(19);
     expect(findInstrument('IRUS.P')?.secid).toBe('IMOEXF');
     expect(findInstrument('USDRUB.P')?.secid).toBe('USDRUBF');
     expect(findInstrument('GD1')?.series).toBe('GOLD');
@@ -27,6 +27,8 @@ describe('Реестр инструментов и пользовательск�
   test('единый шаг цены применяется к новым и старым инструментам', () => {
     expect(priceStep('EDM7')).toBe(0.0001);
     expect(priceStep('MMH7')).toBe(0.05);
+    expect(priceStep('MMU7')).toBe(0.05);
+    expect(createPriceLabelFormatter('MMU7')(2299.974).replace(/\s/g, '')).toBe('2299,95');
     expect(createPriceLabelFormatter('MMH7')(123.126)).toBe('123,15');
     expect(priceStep('GD1')).toBe(0.1);
   });
@@ -40,4 +42,25 @@ test('экспирация: 31/30/8/7/0/-1 календарных дней и в
   expect(expirationLabel(base, new Date('2027-03-18T21:01:00Z')).text).toContain('Истёк');
   expect(expirationLabel({ ...findInstrument('IRUS.P')!, expiration: '2100-01-01' }).text).toBe('∞');
   expect(expirationLabel(findInstrument('GD1')!).text).toBe('');
+});
+
+test('MMU7: фиксированный шаг и стоимость для Позиций и Журнала', () => {
+  const instrument=findInstrument('MMU7')!;
+  expect(instrument.name).toBe('MXI-9.27');
+  expect(instrument.secid).toBe('MMU7');
+  expect(instrument.contract).toBe('MMU7');
+  expect(instrument.series).toBeUndefined(); // Прямой FORTS SECID, не склейка серии.
+  expect(instrument.type).toBe('future');
+  expect(instrument.source).toContain('MMU7');
+  expect(instrument.underlying).toBe('IMOEX');
+  expect(instrument.expiration).toBe('2027-09-16');
+  expect(instrument.lotSize).toBe(1);
+  expect(instrument.tickSize).toBe(0.05);
+  expect(instrument.tickValue).toBe(0.5);
+  expect(instrument.tickValueType).toBe('fixed');
+  expect(instrument.tickValueCurrency).toBe('RUB');
+  const pointValue=instrument.tickValue!/instrument.tickSize!;
+  expect(pointValue).toBe(10);
+  expect((2310-2300)*pointValue*4).toBe(400);
+  expect((2300-2310)*pointValue*4).toBe(-400);
 });

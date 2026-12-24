@@ -12,7 +12,7 @@ export function usesMinuteGrid(frame: Timeframe): boolean {
 
 export const categories = ['Российские индексы', 'Российские акции', 'Валюты', 'Американские индексы и ETF', 'Драгоценные металлы', 'Промышленные металлы', 'Энергоресурсы', 'Прочие'] as const;
 export interface Instrument {
-  ticker: 'IRUS' | 'IRUS.P' | 'USDRUB.P' | 'GD1' | 'NG1' | 'SBER' | 'MMH7' | 'MMM7' | 'CNYRUBF' | 'GLDRUBF' | 'EDM7' | 'NAM7' | 'SFM7' | 'GDM7' | 'SVM7' | 'PTM7' | 'PDM7' | 'CEM7';
+  ticker: 'IRUS' | 'IRUS.P' | 'USDRUB.P' | 'GD1' | 'NG1' | 'SBER' | 'MMH7' | 'MMM7' | 'MMU7' | 'CNYRUBF' | 'GLDRUBF' | 'EDM7' | 'NAM7' | 'SFM7' | 'GDM7' | 'SVM7' | 'PTM7' | 'PDM7' | 'CEM7';
   name: string;
   source: string;
   contract: string;
@@ -53,6 +53,7 @@ export const instruments: readonly Instrument[] = [
   future('IRUS.P', 'Индекс Мосбиржи', categories[0], 'IMOEX', null, 10, 0.5, 5, 'IMOEXF'),
   future('MMH7', 'MXI-3.27', categories[0], 'IMOEX', '2027-03-18', 1, 0.05, 0.5),
   future('MMM7', 'MXI-6.27', categories[0], 'IMOEX', '2027-06-17', 1, 0.05, 0.5),
+  {...future('MMU7', 'MXI-9.27', categories[0], 'IMOEX', '2027-09-16', 1, 0.05, 0.5), specificationSource:'Московская Биржа, спецификация MXI-9.27 (MMU7)', specificationAsOf:'2026-12-23'},
   legacy('SBER', 'Сбербанк', 'SBER', categories[1], 'SBER', 'share', 0.01),
   future('CNYRUBF', 'CNY/RUB', categories[2], 'CNY/RUB', null, 1000, 0.001, 1),
   future('EDM7', 'ED-6.27', categories[2], 'EUR/USD', '2027-06-17', 1000, 0.0001, null),
