@@ -1,0 +1,33 @@
+name: Fibonacci live MOEX audit
+
+on:
+  push:
+    branches: [fibonacci-minute-timeframes]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-moex:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_EXTRA_CA_CERTS: scripts/certificates/russian-trusted-root.crt
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Independent MOEX ISS minute/native-ten audit
+        run: bun scripts/audit-fibonacci-live.ts
+      - name: Upload evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fibonacci-live-moex
+          path: reports/fibonacci-live/
+          if-no-files-found: warn
