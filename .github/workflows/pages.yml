@@ -51,10 +51,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           FALLBACK_ONLY: ${{ inputs.fallback_only }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "schedule" || ( "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$FALLBACK_ONLY" == "true" ) ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" || "$FALLBACK_ONLY" == "true" ]]; then
             node scripts/moex-session-gate.mjs
-            if grep -q '^should_collect=false
-
+            if [[ -f /tmp/pricesketch-market-closed ]]; then
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$FALLBACK_ONLY" == "true" ]]; then
+            node scripts/pages-fallback-gate.mjs
+          else
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
   build:
     needs: fallback-gate
     if: needs.fallback-gate.outputs.should_run == 'true'
