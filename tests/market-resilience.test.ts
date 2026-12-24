@@ -130,3 +130,57 @@ test('Итоговая минута индекса в 23:50 сохраняетс
   expect(report).toHaveLength(1);
   expect(report[0].reason).toBe('Время вне доступного окна торгов МСК');
 });
+
+
+test('legacy 11-frame fallback refuses short history without replacing existing snapshot', async () => {
+  const output = await mkdtemp(join(tmpdir(), 'pricesketch-legacy-fallback-'));
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  try {
+    await mkdir(join(output, 'IRUS.P', '1m'), { recursive: true });
+    await writeFile(join(output, 'IRUS.P', '1m', '0.json'), 'original-snapshot');
+    const legacy = new Set(['1m','5m','10m','15m','30m','1h','3h','4h','D','W','M']);
+    await expect(preservePrevious('IRUS.P', output, 6, async path => {
+      const frame = path.split('/')[1];
+      if (!legacy.has(frame)) throw new Error('HTTP 404');
+      return historicalFixture()(path);
+    })).rejects.toThrow('Пустой интервал');
+    expect(await readFile(join(output, 'IRUS.P', '1m', '0.json'), 'utf8')).toBe('original-snapshot');
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
+});
+
+test('legacy 11-frame fallback reconstructs new Fibonacci intervals from sufficient history', async () => {
+  const output = await mkdtemp(join(tmpdir(), 'pricesketch-legacy-long-'));
+  try {
+    const legacy = new Set(['1m','5m','10m','15m','30m','1h','3h','4h','D','W','M']);
+    const t = Date.parse('2026-12-04T07:00:00+03:00') / 1000;
+    const minutes = Array.from({ length: 3000 }, (_, i) => ({
+      time: t + i * 60, open: 100, high: 100, low: 100, close: 100, volume: 1,
+    }));
+    const ten = Array.from({ length: 300 }, (_, i) => ({
+      time: t + i * 600, open: 100, high: 100, low: 100, close: 100, volume: 10,
+    }));
+    const fixture = (path: string) => {
+      const parts = path.split('/');
+      const frame = parts[1];
+      if (!legacy.has(frame)) throw new Error('HTTP 404');
+      if (path.endsWith('footprint.json')) throw new Error('Not available');
+      const source = frame === '1m' ? minutes : frame === '10m' ? ten : [valid];
+      const pages = Math.ceil(source.length / 500);
+      const pageIndex = path.endsWith('tail.json') ? -1 : Number(parts[2].replace('.json', ''));
+      const candles = pageIndex === -1 ? source.slice(-16)
+        : source.slice(Math.max(0, source.length - (pageIndex + 1) * 500), source.length - pageIndex * 500);
+      return { updatedAt: '2026-12-04T09:00:00.000Z', pages, dataVersion: 6,
+        lastMinute: minutes.at(-1)!.time, candles };
+    };
+    await preservePrevious('IRUS.P', output, 6, async path => fixture(path));
+    for (const frame of ['2m','3m','8m','13m','21m','34m','55m','89m','144m','233m','377m','610m','987m']) {
+      const saved = JSON.parse(await readFile(join(output, 'IRUS.P', frame, '0.json'), 'utf8'));
+      expect(saved.candles.length).toBeGreaterThan(0);
+      expect(saved.minuteGridVersion).toBe(2);
+    }
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
+});
