@@ -9,7 +9,8 @@ export type CandleSession = Pick<MarketPage, 'closed' | 'updatedAt' | 'lastMinut
 export function candleCloseTime(begin: number, frame: Timeframe): number {
   const day = getMoscowDate(new Date(begin * 1000));
   const duration = intradaySeconds[frame];
-  if (duration) return Math.min(begin + duration, moexScheduledClose(day));
+  if (duration) return frame.endsWith('m') && !['1m', '5m', '10m', '15m', '30m'].includes(frame)
+    ? begin + duration : Math.min(begin + duration, moexScheduledClose(day));
   if (frame === 'D') return moexScheduledClose(day);
 
   const next = new Date(day + 'T00:00:00Z');
