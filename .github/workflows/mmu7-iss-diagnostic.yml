@@ -1,0 +1,51 @@
+name: MMU7 ISS 2026-12-24 diagnostic
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/mmu7-iss-diagnostic.yml'
+      - 'scripts/check-mmu7-dec24.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Inspect TLS certificate and connectivity without disabling verification
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          for key in ('HTTPS_PROXY','HTTP_PROXY','ALL_PROXY','NO_PROXY','NODE_EXTRA_CA_CERTS','SSL_CERT_FILE'):
+              print(f'{key}: {"configured" if os.environ.get(key) else "unset"}')
+          PY
+          echo 'TLS peer certificate (subject, issuer, validity):'
+          timeout 12 bash -c 'echo | openssl s_client -connect iss.moex.com:443 -servername iss.moex.com 2>/dev/null | openssl x509 -noout -subject -issuer -dates' || true
+          echo 'Curl HTTPS verification:'
+          curl --silent --show-error --max-time 15 --output /dev/null --write-out 'MOEX HTTP %{http_code} TLS verify %{ssl_verify_result} remote %{remote_ip}\n' 'https://iss.moex.com/iss/index.json' || true
+      - name: Obtain official CA with TLS verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/moex-ca
+          curl --fail --show-error --silent --location --retry 2 --max-time 20 \
+            'https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt' \
+            -o /tmp/moex-ca/root.crt
+          openssl x509 -in /tmp/moex-ca/root.crt -noout -subject -issuer -dates -fingerprint -sha256
+          openssl verify -CAfile /tmp/moex-ca/root.crt /tmp/moex-ca/root.crt
+          echo 'Validate MOEX HTTPS with official CA:'
+          curl --fail --show-error --silent --max-time 20 --cacert /tmp/moex-ca/root.crt \
+            'https://iss.moex.com/iss/index.json' -o /tmp/moex-ca/iss.json
+          python3 -m json.tool /tmp/moex-ca/iss.json > /dev/null
+          echo 'MOEX HTTPS verified and JSON parsed'
+      - name: Query MMU7 with isolated trusted CA
+        env:
+          NODE_EXTRA_CA_CERTS: /tmp/moex-ca/root.crt
+        run: bun scripts/check-mmu7-dec24.ts

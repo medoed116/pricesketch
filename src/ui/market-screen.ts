@@ -7,6 +7,7 @@ import { combineCandles, firstChangedCandle, loadDataVersion, loadMarketPage } f
 import type { MarketPage } from '../data/market';
 import { createMarketPoller, setMarketRapid } from '../data/market-polling';
 import { moexClosure } from '../data/market-session';
+import { marketFreshness } from '../data/market-freshness';
 import { readHistory, readPreferences, saveHistory, savePreferences } from '../data/market-storage';
 import type { CachedHistory } from '../data/market-storage';
 import { formatDisplayTime,displayTimezoneTag,onDisplayTimezoneChange } from '../chart/display-time';
@@ -165,7 +166,12 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>) {
     delayBadge.hidden = false;
     delayBadge.textContent = age === undefined ? 'возраст неизвестен' : `${age} мин назад`;
     delayBadge.title = 'Возраст начала последней опубликованной минутной свечи';
-    staleBadge.hidden = Boolean(closure) || lastMinute === undefined || Date.now() - lastMinute * 1000 <= 20 * 60_000;
+    const freshness = marketFreshness({ closed: Boolean(closure), lastMinute, updatedAt: history.updatedAt, nowMs: Date.now() });
+    staleBadge.hidden = freshness !== 'stale-snapshot' && freshness !== 'quiet-market';
+    staleBadge.textContent = freshness === 'stale-snapshot' ? 'Снимок устарел' : 'Давно не было сделок';
+    staleBadge.title = freshness === 'stale-snapshot'
+      ? 'Последний опубликованный снимок старше 35 минут. Возможен сбой сбора или публикации.'
+      : 'Снимок опубликован недавно, но по инструменту давно не было сделок. Это не означает сбой обновления.';
     closedBadge.hidden = !closure;
     closedBadge.title = closure === 'hours' ? 'По московскому расписанию торгов' : 'Статус торгов на момент снимка';
     chart.setCountdown(history.candles.at(-1)!, selection.frame, history);
