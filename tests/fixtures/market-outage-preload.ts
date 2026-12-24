@@ -22,5 +22,22 @@ globalThis.fetch = (async input => {
     return json({ candles: { columns: ['begin','open','high','low','close','volume'],
       data: [['2026-12-18 13:00:00',100,105,95,101,20]] } });
   }
+  // Give the integrity checker several complete, mutually consistent trading days.
+  const interval = url.searchParams.get('interval');
+  if (interval === '1' || interval === '10') {
+    const step = interval === '1' ? 1 : 10;
+    const rows: (string | number)[][] = [];
+    const till = new Date((url.searchParams.get('till') ?? '2026-12-24') + 'T00:00:00Z');
+    for (let d = 3; d >= 0; d--) {
+      const date = new Date(till.getTime() - d * 86400000).toISOString().slice(0, 10);
+      for (let minute = 7 * 60; minute < 23 * 60; minute += step) {
+        const hh = String(Math.floor(minute / 60)).padStart(2, '0');
+        const mm = String(minute % 60).padStart(2, '0');
+        rows.push([date + ' ' + hh + ':' + mm + ':00', 100, 105, 95, 101, 20 * step]);
+      }
+    }
+    const offset = Number(url.searchParams.get('start') ?? 0);
+    return json({ candles: { columns: ['begin','open','high','low','close','volume'], data: rows.slice(offset, offset + 500) } });
+  }
   return json({ candles: { columns: ['begin','open','high','low','close','volume'], data: url.searchParams.get('start') === '0' ? [[url.searchParams.get('till')+' 13:00:00',100,105,95,101,20]] : [] } });
 }) as typeof fetch;
