@@ -25,9 +25,11 @@ function savePrefs(prefs:DisplayPrefs){try{localStorage.setItem(STORAGE_KEY,JSON
 export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candlestick'>,container:HTMLElement){
  const prefs=loadPrefs();
  const toolbar=document.createElement('div');
- Object.assign(toolbar.style,{position:'absolute',top:'48px',right:'8px',zIndex:'9',
-  display:'flex',flexDirection:'column',alignItems:'flex-end',gap:'4px',maxWidth:'min(55%, 190px)'});
- container.append(toolbar);
+ const patternGroup=document.querySelector<HTMLDetailsElement>('#indicators details.indicator-group[aria-label="Паттерны"]');
+ if(!patternGroup)throw new Error('Не найдена категория паттернов в меню индикаторов');
+ toolbar.className='gorynych-indicator-controls';
+ toolbar.setAttribute('aria-label','Горыныч — исследовательская модель');
+ patternGroup.append(toolbar);
  const markerApi=createSeriesMarkers(candles,[]);
  const lines:ISeriesApi<'Line'>[]=[];
  const zoneBoxes:HTMLDivElement[]=[];
@@ -107,7 +109,7 @@ export function mountGorynychOverlay(chart:IChartApi,candles:ISeriesApi<'Candles
  });
  toolbar.append(detailsButton);
  const menu=document.createElement('button');
- menu.type='button';menu.textContent='⚙';menu.title='Показать настройки Горыныча';
+ menu.type='button';menu.textContent='Параметры Горыныча';menu.title='Показать настройки Горыныча';
  menu.setAttribute('aria-expanded','false');
  Object.assign(menu.style,{padding:'7px 10px',border:'1px solid #61708a',borderRadius:'8px',
   background:'#192536',color:'#e8edf6',fontSize:'12px'});
