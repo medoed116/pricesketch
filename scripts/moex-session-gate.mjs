@@ -31,7 +31,7 @@ export function shouldCollectAt(instant) {
   }
   const type=sessionType(date);
   if(type==='closed')return false;
-  if(type==='unknown')return true;
+  if(type==='unknown')return minutes>=7*60+1&&minutes<=23*60+59;
   if(type==='weekend')return minutes>=10*60+1&&minutes<=19*60+14;
   if(type==='long')return minutes>=10*60+1&&minutes<=23*60+59;
   return minutes>=7*60+1&&minutes<=23*60+59;
