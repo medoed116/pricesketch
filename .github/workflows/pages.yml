@@ -5,6 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      fallback_only:
+        description: 'Резервный запуск cron-job.org: пропустить, если штатный cron уже сработал'
+        type: boolean
+        default: false
       force_rebuild:
         description: 'Полностью пересобрать приложение (без кэша)'
         type: boolean
@@ -30,7 +34,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  fallback-gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      should_run: ${{ steps.decision.outputs.should_run }}
+    steps:
+      - name: Решение о резервной сборке
+        id: decision
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FALLBACK_ONLY: ${{ inputs.fallback_only }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" || "$FALLBACK_ONLY" != "true" ]]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          curl --version >/dev/null
+          git clone --quiet --depth 1 --branch main "https://github.com/${{ github.repository }}.git" source
+          node source/scripts/pages-fallback-gate.mjs
+
   build:
+    needs: fallback-gate
+    if: needs.fallback-gate.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
