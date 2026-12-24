@@ -5,6 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      fallback_only:
+        description: 'Резервный запуск cron-job.org: пропустить, если штатный cron уже сработал'
+        type: boolean
+        default: false
       force_rebuild:
         description: 'Полностью пересобрать приложение (без кэша)'
         type: boolean
@@ -23,14 +27,45 @@ on:
       - 'scripts/fetch-moex.ts'
       - 'tests/moex-background-retry.test.ts'
   schedule:
-    - cron: "3-59/10 * * * *"
+    - cron: "1,16,31,46 * * * *"
 
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('github-pages-pr-{0}', github.event.pull_request.number) || 'github-pages' }}
   cancel-in-progress: false
 
 jobs:
+  fallback_gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      should_run: ${{ steps.decision.outputs.should_run }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Проверить календарь срочного рынка и необходимость резервной сборки
+        id: decision
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FALLBACK_ONLY: ${{ inputs.fallback_only }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" || "$FALLBACK_ONLY" == "true" ]]; then
+            node scripts/moex-session-gate.mjs
+            if [[ -f /tmp/pricesketch-market-closed ]]; then
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$FALLBACK_ONLY" == "true" ]]; then
+            node scripts/pages-fallback-gate.mjs
+          else
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
   build:
+    needs: fallback_gate
+    if: needs.fallback_gate.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

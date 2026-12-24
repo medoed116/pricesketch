@@ -2,7 +2,7 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 const minute = 60_000;
-const nominal = 10;
+const nominal = 15;
 const gapWarning = 2 * nominal;
 const sampleSize = 30;
 
