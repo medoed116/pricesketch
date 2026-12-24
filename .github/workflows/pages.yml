@@ -23,7 +23,7 @@ on:
       - 'scripts/fetch-moex.ts'
       - 'tests/moex-background-retry.test.ts'
   schedule:
-    - cron: "3-59/10 * * * *"
+    - cron: "1,16,31,46 * * * *"
 
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('github-pages-pr-{0}', github.event.pull_request.number) || 'github-pages' }}
