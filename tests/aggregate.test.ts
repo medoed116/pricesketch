@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { aggregateCandles, aggregateConfirmedHigherCandles, recoverHourlyCandles } from '../src/data/aggregate';
-import { minuteFrames } from '../src/data/instruments';
+import { intradaySeconds, minuteFrames } from '../src/data/instruments';
 
 const at = (clock: string, day = '02') => Date.parse(`2026-12-${day}T${clock}:00+03:00`) / 1000;
 const makeBar = (time: number, price: number, volume: number) => ({
@@ -46,7 +46,7 @@ test('Каждая собранная свеча сохраняет границ
   const widths = { '5m': 300, '15m': 900, '30m': 1800 } as const;
   for (const frame of minuteFrames) {
     const bars = aggregateCandles(minutes, frame);
-    const width = widths[frame];
+    const width = intradaySeconds[frame]!;
     for (const minute of minutes) {
       expect(bars.filter(bar => minute.time >= bar.time && minute.time < bar.time + width)).toHaveLength(1);
     }
