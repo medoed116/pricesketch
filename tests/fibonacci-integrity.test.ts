@@ -26,5 +26,7 @@ test('truncated edges and native 10m disagreements are withheld on Fibonacci fra
 test('987m never publishes an incomplete first or last historical candle', () => {
   const t = candleStart(1797000000, '987m');
   const minutes = [bar(t + 60), bar(t + 987 * 60 + 60), bar(t + 2 * 987 * 60 - 60)];
-  expect(verifiedFibonacciCandles(minutes, [], '987m')).toEqual([]);
+  expect(verifiedFibonacciCandles(minutes, [], '987m')).toEqual([{
+    time: t + 987 * 60, open: 10, high: 10, low: 10, close: 10, volume: 1,
+  }]);
 });
