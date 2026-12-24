@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/mmu7-iss-diagnostic.yml'
       - 'scripts/check-mmu7-dec24.ts'
+      - 'scripts/compare-mmu7-published.ts'
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,4 +49,6 @@ jobs:
       - name: Query MMU7 with isolated trusted CA
         env:
           NODE_EXTRA_CA_CERTS: /tmp/moex-ca/root.crt
-        run: bun scripts/check-mmu7-dec24.ts
+        run: |
+          bun scripts/check-mmu7-dec24.ts
+          bun scripts/compare-mmu7-published.ts
