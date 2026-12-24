@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { candleStart } from '../src/data/aggregate';
+import { aggregateCandles, candleStart } from '../src/data/aggregate';
 import { disputedTenMinuteWindows, verifiedFibonacciCandles } from '../scripts/fibonacci-integrity';
 import type { MoexCandle } from '../src/data/moex';
 
@@ -29,4 +29,33 @@ test('987m never publishes an incomplete first or last historical candle', () =>
   expect(verifiedFibonacciCandles(minutes, [], '987m')).toEqual([{
     time: t + 987 * 60, open: 10, high: 10, low: 10, close: 10, volume: 2,
   }]);
+});
+
+
+test('all new Fibonacci frames retain OHLCV totals and continuous grid across midnight', () => {
+  const frames = ['2m','3m','8m','13m','21m','34m','55m','89m','144m','233m','377m','610m','987m'] as const;
+  const first = candleStart(Date.parse('2026-12-04T22:00:00+03:00') / 1000, '987m');
+  const minutes = Array.from({length: 987 * 3}, (_, i) => ({
+    time: first + i * 60, open: 100 + i / 10000, high: 101 + i / 10000,
+    low: 99 + i / 10000, close: 100 + (i + 1) / 10000, volume: 2,
+  }));
+  const native = aggregateCandles(minutes, '10m');
+  const disputed = disputedTenMinuteWindows(minutes, native);
+  expect(disputed.size).toBe(0);
+  for (const frame of frames) {
+    const candles = verifiedFibonacciCandles(minutes, native, frame, disputed);
+    expect(candles.length).toBeGreaterThan(0);
+    for (const candle of candles) {
+      expect(candle.time).toBe(candleStart(candle.time, frame));
+      expect(candle.high).toBeGreaterThanOrEqual(Math.max(candle.open, candle.close));
+      expect(candle.low).toBeLessThanOrEqual(Math.min(candle.open, candle.close));
+      expect(candle.volume).toBeGreaterThan(0);
+      expect(candle.time % 60).toBe(0);
+    }
+    const expected = aggregateCandles(minutes, frame);
+    for (const candle of candles) {
+      const reference = expected.find(item => item.time === candle.time);
+      expect(reference).toEqual(candle);
+    }
+  }
 });
