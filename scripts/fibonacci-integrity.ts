@@ -28,7 +28,7 @@ export function disputedTenMinuteWindows(minutes: readonly MoexCandle[], nativeT
 /** Reject only disputed Fibonacci buckets and the truncated start/end of the fetched 1m range. */
 export function verifiedFibonacciCandles(
   minutes: readonly MoexCandle[], nativeTen: readonly MoexCandle[],
-  frame: Timeframe, disputed = disputedTenMinuteWindows(minutes, nativeTen),
+  frame: Timeframe, disputed = disputedTenMinuteWindows(minutes, nativeTen), includeLatestPartial = false,
 ): MoexCandle[] {
   if (!minutes.length) return [];
   const duration = intradaySeconds[frame];
@@ -41,5 +41,5 @@ export function verifiedFibonacciCandles(
     for (let t = time; t < time + 600; t += 60) disputedParents.add(candleStart(t, frame));
   }
   return aggregateCandles(minutes, frame as Exclude<Timeframe, '1m' | 'D'>)
-    .filter(bar => bar.time >= first && bar.time + duration - 60 <= last && !disputedParents.has(bar.time));
+    .filter(bar => bar.time >= first && (bar.time + duration - 60 <= last || (includeLatestPartial && bar.time === candleStart(last, frame))) && !disputedParents.has(bar.time));
 }
