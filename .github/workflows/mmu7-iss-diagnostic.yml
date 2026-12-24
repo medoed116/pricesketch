@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/mmu7-iss-diagnostic.yml'
+      - 'scripts/check-mmu7-dec24.ts'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,24 +12,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
-      - name: Query MOEX ISS and report minute candles
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import json, urllib.request
-          base='https://iss.moex.com/iss/engines/futures/markets/forts/securities/MMU7/candles.json'
-          for interval in (1,10,60):
-              url=f'{base}?interval={interval}&from=2026-12-24&till=2026-12-24&iss.meta=off'
-              print('ISS interval:', interval, flush=True)
-              try:
-                  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'PriceSketch-Market-Diagnostic/1.0'}),timeout=35) as response:
-                      data=json.load(response)
-                  table=data.get('candles',{})
-                  columns=table.get('columns',[])
-                  rows=table.get('data',[])
-                  print('columns:',columns,'count:',len(rows),flush=True)
-                  for row in rows[-12:]: print(dict(zip(columns,row)),flush=True)
-              except Exception as exc:
-                  print('ISS ERROR:',repr(exc),flush=True)
-                  raise
-          PY
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun scripts/check-mmu7-dec24.ts
