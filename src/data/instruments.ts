@@ -4,7 +4,7 @@ export const intradaySeconds: Partial<Record<Timeframe, number>> = {
   '1m': 60, '2m': 120, '3m': 180, '5m': 300, '8m': 480, '10m': 600, '13m': 780, '15m': 900, '21m': 1260, '30m': 1800, '34m': 2040, '55m': 3300, '1h': 3600, '89m': 5340, '144m': 8640, '233m': 13980, '3h': 10800, '4h': 14400, '377m': 22620, '610m': 36600, '987m': 59220,
 };
 export const minuteFrames = ['2m', '3m', '5m', '8m', '13m', '15m', '21m', '30m', '34m', '55m', '89m', '144m', '233m', '377m', '610m', '987m'] as const;
-export const minuteGridVersion = 3;
+export const minuteGridVersion = 2;
 
 export function usesMinuteGrid(frame: Timeframe): boolean {
   return minuteFrames.some(candidate => candidate === frame);
