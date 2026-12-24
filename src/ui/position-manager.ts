@@ -143,6 +143,19 @@ export function installPositionManager(chart: ChartBridge): {
   let activeTab: 'entry' | 'open' | 'journal' = 'entry';
   let suppressDrawingSync = false;
   let editingJournalId: string | undefined;
+  const expandedPositions = new Set<string>();
+  const expandedJournal = new Set<string>();
+  let toolbarDisplayMode = 0;
+  let swipeStart: { x: number; y: number } | undefined;
+  let swipeConsumed = false;
+  let toolbarPercent = '—';
+  let toolbarPnl = '—';
+  const renderToolbarValue = () => {
+    const button = byId<HTMLButtonElement>('positions-open');
+    button.textContent = [toolbarPercent, toolbarPnl, ''][toolbarDisplayMode];
+    button.setAttribute('aria-label', ['Доходность портфеля', 'Плавающий чистый PnL', 'Открыть позиции и журнал'][toolbarDisplayMode]);
+    button.dataset.sign = toolbarDisplayMode === 2 ? 'neutral' : button.dataset[toolbarDisplayMode === 0 ? 'percentSign' : 'pnlSign'] ?? 'neutral';
+  };
   let importPlan: LocalPortfolioImportPlan | undefined;
   let importExistingIds = new Set<string>();
   const dialog = byId<HTMLDialogElement>('position-manager');
@@ -269,7 +282,27 @@ export function installPositionManager(chart: ChartBridge): {
     setTab(tab);
     if (!dialog.open) dialog.showModal();
   }
-  byId<HTMLButtonElement>('positions-open').onclick = () => open('open');
+  const toolbarPnlButton = byId<HTMLButtonElement>('positions-open');
+  toolbarPnlButton.addEventListener('touchstart', event => {
+    const touch = event.touches[0];
+    if (touch) { swipeStart = { x: touch.clientX, y: touch.clientY }; swipeConsumed = false; }
+  }, { passive: true });
+  toolbarPnlButton.addEventListener('touchend', event => {
+    const touch = event.changedTouches[0];
+    if (!touch || !swipeStart) return;
+    const dx = touch.clientX - swipeStart.x;
+    const dy = touch.clientY - swipeStart.y;
+    swipeStart = undefined;
+    if (Math.abs(dx) >= 30 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      toolbarDisplayMode = (toolbarDisplayMode + 1) % 3;
+      swipeConsumed = true;
+      renderToolbarValue();
+    }
+  }, { passive: true });
+  toolbarPnlButton.onclick = event => {
+    if (swipeConsumed) { event.preventDefault(); swipeConsumed = false; return; }
+    open('open');
+  };
   const importFile = byId<HTMLInputElement>('position-import-file');
   const importPreview = byId<HTMLElement>('position-import-preview');
   byId<HTMLButtonElement>('position-import-open').onclick = () => importFile.click();
@@ -933,11 +966,14 @@ export function installPositionManager(chart: ChartBridge): {
       ? `${summary.account.equity >= state.settings.initialDeposit ? '+' : ''}${((summary.account.equity - state.settings.initialDeposit) / state.settings.initialDeposit * 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
       : '—';
     const toolbarReturn = byId<HTMLButtonElement>('positions-open');
-    toolbarReturn.textContent = returnValue;
+    toolbarPercent = returnValue;
+    toolbarPnl = summary.quotesComplete ? money(summary.openNetPnL) : '—';
     const stale = summary.positions.some(item => item.quote && quoteFreshness.get(state.positions.find(position => position.id === item.positionId)?.ticker ?? '') === 'stale');
     toolbarReturn.dataset.stale = String(stale);
     const numericReturn = returnValue === '—' ? NaN : Number(returnValue.replace(/[+%\s]/g, '').replace(',', '.'));
-    toolbarReturn.dataset.sign = !Number.isFinite(numericReturn) || numericReturn === 0 ? 'neutral' : numericReturn < 0 ? 'negative' : 'positive';
+    toolbarReturn.dataset.percentSign = !Number.isFinite(numericReturn) || numericReturn === 0 ? 'neutral' : numericReturn < 0 ? 'negative' : 'positive';
+    toolbarReturn.dataset.pnlSign = !summary.quotesComplete || !Number.isFinite(summary.openNetPnL) || summary.openNetPnL === 0 ? 'neutral' : summary.openNetPnL < 0 ? 'negative' : 'positive';
+    renderToolbarValue();
     toolbarReturn.title = 'Открыть позиции и журнал';
     for (const hostId of ['position-account', 'journal-account']) {
       const host = byId<HTMLElement>(hostId);
@@ -988,14 +1024,16 @@ export function installPositionManager(chart: ChartBridge): {
     byId<HTMLInputElement>('journal-initial-deposit').value = String(state.settings.initialDeposit || '');
     byId<HTMLInputElement>('position-average-line').checked = state.settings.showAverageEntryLine;
     renderAccount(byId('position-account')); renderAccount(byId('journal-account'));
-    const allPositions = [...state.positions].sort((a, b) => (a.status === 'closed' ? 1 : 0) - (b.status === 'closed' ? 1 : 0));
-    if (!allPositions.length) { const empty = document.createElement('p'); empty.className = 'position-hint'; empty.textContent = 'Позиции ещё не создавались.'; host.append(empty); return; }
+    const allPositions = state.positions.filter(position => position.status !== 'closed' && position.openLots > 0);
+    if (!allPositions.length) { const empty = document.createElement('p'); empty.className = 'position-hint'; empty.textContent = 'Нет открытых позиций.'; host.append(empty); return; }
     const portfolio = calculatePositionPortfolio({ initialDeposit: state.settings.initialDeposit, closedSlices: state.journal,
       positions: state.positions, quotes: Object.fromEntries(prices), specs: state.settings.instrumentSpecs, defaultFeeConfig: state.settings.defaultFeeConfig,
       includeCommissionInRisk: state.settings.includeCommissionInRisk });
     for (const position of allPositions) {
-      const item = document.createElement('article'); item.className = 'position-card'; item.dataset.positionId = position.id;
-      const head = document.createElement('header'); const title = document.createElement('strong');
+      const item = document.createElement('details'); item.className = 'position-card position-collapsible'; item.dataset.positionId = position.id;
+      item.open = expandedPositions.has(position.id);
+      item.ontoggle = () => { if (item.open) expandedPositions.add(position.id); else expandedPositions.delete(position.id); };
+      const head = document.createElement('summary'); const title = document.createElement('strong');
       title.textContent = `${position.ticker} · ${position.direction === 'long' ? 'Long' : 'Short'} · ${position.openLots} из ${position.initialLots} лот${position.status === 'closed' || position.openLots === 0 ? ' · закрыта' : ''}`;
       const openedAtLabel = position.openedAtTime === 0 ? 'Дата/время входа требуют уточнения'
         : new Date(position.openedAtTime * 1000).toLocaleString('ru-RU');
@@ -1074,8 +1112,10 @@ export function installPositionManager(chart: ChartBridge): {
     const entries = [...state.journal].sort((a, b) => b.closedAtTime - a.closedAtTime);
     if (!entries.length) { const empty = document.createElement('p'); empty.className = 'position-hint'; empty.textContent = 'Закрытых сделок пока нет.'; host.append(empty); return; }
     for (const entry of entries) {
-      const card = document.createElement('article'); card.className = 'position-card journal-entry';card.dataset.journalId=entry.id;
-      const head = document.createElement('header'); const title = document.createElement('strong');
+      const card = document.createElement('details'); card.className = 'position-card position-collapsible journal-entry';card.dataset.journalId=entry.id;
+      card.open = expandedJournal.has(entry.id) || editingJournalId === entry.id;
+      card.ontoggle = () => { if (card.open) expandedJournal.add(entry.id); else expandedJournal.delete(entry.id); };
+      const head = document.createElement('summary'); const title = document.createElement('strong');
       title.textContent = `${entry.ticker} · ${entry.direction === 'long' ? 'Long' : 'Short'} · закрыто ${entry.closeLots} лот`;
       const stamp = document.createElement('small'); stamp.textContent = localDateTimeValue(entry.closedAtTime).replace('T', ' ') + ' (' + displayTimezoneTag() + ')'; head.append(title, stamp); card.append(head);
       const linkedPosition = state.positions.find(position => position.id === entry.positionId);
@@ -1084,6 +1124,9 @@ export function installPositionManager(chart: ChartBridge): {
       const entryNotional = entrySnapshot && entryPrice !== undefined
         ? calculateNotional(entry.closeLots, entryPrice, pointValue({ ticker: entry.ticker, ...entrySnapshot })) : undefined;
       const pnlPercent = entryNotional ? calculatePnlPercent(entry.netPnL, entryNotional) : null;
+      const headlinePnl = document.createElement('span'); headlinePnl.className = 'position-journal-pnl'; headlinePnl.textContent = money(entry.netPnL);
+      const headlinePct = document.createElement('span'); headlinePct.className = 'position-journal-pct'; headlinePct.textContent = percent(pnlPercent);
+      head.append(headlinePnl, headlinePct);
       const fees = document.createElement('div'); fees.className = 'position-account-grid';
       fees.append(row('Вход · брокер / биржа', entry.brokerEntryFeeSlice === undefined || entry.exchangeEntryFeeSlice === undefined
         ? money(entry.entryFeeSlice) : `${money(entry.brokerEntryFeeSlice)} / ${money(entry.exchangeEntryFeeSlice)}`),
