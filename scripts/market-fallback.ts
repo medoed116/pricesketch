@@ -66,7 +66,7 @@ export async function preservePrevious(ticker: string, output: string, dataVersi
       catch (error) {
         // Only an absent new interval is eligible for reconstruction. Corrupt or
         // inconsistent published pages must never be silently ignored.
-        if (newFrames.has(frame) && error instanceof Error && /(?:HTTP\\s*404|HTTP\\s*410|not found)/i.test(error.message)) continue;
+        if (newFrames.has(frame) && error instanceof Error && /(?:HTTP\s*404|HTTP\s*410|not found)/i.test(error.message)) continue;
         throw error;
       }
       if (!success) {
