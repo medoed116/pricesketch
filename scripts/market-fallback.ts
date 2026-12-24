@@ -129,8 +129,24 @@ export async function preservePrevious(ticker: string, output: string, dataVersi
     } catch {
       // Лента сделок не обязательна для показа истории свечей.
     }
-    await rm(join(output, ticker), { recursive: true, force: true });
-    await rename(staging, join(output, ticker));
+    // Never destroy a usable snapshot before the replacement is installed.
+    const destination = join(output, ticker);
+    const backup = join(output, `.backup-${ticker}`);
+    await rm(backup, { recursive: true, force: true });
+    let hadPrevious = false;
+    try {
+      await rename(destination, backup);
+      hadPrevious = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    try {
+      await rename(staging, destination);
+    } catch (error) {
+      if (hadPrevious) await rename(backup, destination);
+      throw error;
+    }
+    if (hadPrevious) await rm(backup, { recursive: true, force: true });
     return success;
   } catch (error) {
     await rm(staging, { recursive: true, force: true });
