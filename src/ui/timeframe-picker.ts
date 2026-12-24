@@ -11,7 +11,7 @@ export function installTimeframePicker(frame: Timeframe, choose: (value: Timefra
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.frame = value;
-    const names = { '1m': '1 минута', '5m': '5 минут', '10m': '10 минут', '15m': '15 минут', '30m': '30 минут',
+    const names = { '1m': '1 минута', '2m': '2 минуты', '3m': '3 минуты', '5m': '5 минут', '8m': '8 минут', '10m': '10 минут', '13m': '13 минут', '15m': '15 минут', '21m': '21 минута', '30m': '30 минут', '34m': '34 минуты', '55m': '55 минут', '89m': '89 минут', '144m': '144 минуты', '233m': '233 минуты', '377m': '377 минут', '610m': '610 минут', '987m': '987 минут',
       '1h': '1 час', '3h': '3 часа', '4h': '4 часа', D: '1 день', W: '1 неделя', M: '1 месяц' };
     button.textContent = names[value];
     button.addEventListener('click', () => {
