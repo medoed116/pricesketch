@@ -184,3 +184,17 @@ test('legacy 11-frame fallback reconstructs new Fibonacci intervals from suffici
     await rm(output, { recursive: true, force: true });
   }
 });
+
+
+test('corrupt new Fibonacci backup is not treated as missing', async () => {
+  const output = await mkdtemp(join(tmpdir(), 'pricesketch-corrupt-fibonacci-'));
+  try {
+    await expect(preservePrevious('IRUS.P', output, 6, async path => {
+      if (path.includes('/2m/0.json')) return { corrupted: true };
+      return historicalFixture()(path);
+    })).rejects.toThrow('Предыдущий снимок повреждён');
+    expect(await Bun.file(join(output, 'IRUS.P', '1m', '0.json')).exists()).toBe(false);
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
+});
