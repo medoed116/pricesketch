@@ -179,3 +179,8 @@
   .position-collapsible.journal-entry > summary { grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 7px; }
   .position-journal-pnl, .position-journal-pct { font-size: 11px; }
 }
+
+.position-collapsible.journal-entry > summary > strong { grid-column: 1; grid-row: 1; }
+.position-collapsible.journal-entry > summary > .position-journal-pnl { grid-column: 2; grid-row: 1; }
+.position-collapsible.journal-entry > summary > .position-journal-pct { grid-column: 3; grid-row: 1; }
+.position-collapsible.journal-entry > summary > small { grid-column: 1 / -1; grid-row: 2; }
