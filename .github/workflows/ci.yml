@@ -187,3 +187,49 @@ jobs:
               print('MOEX HTTPS verified:', response.status)
           PY
       - run: bun scripts/check-mmu7-live.ts
+
+  mmu7-preview-snapshots:
+    name: mmu7-preview-snapshots
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/ema-bundle-mmu7'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Build real market snapshots with production pipeline
+        env:
+          NODE_EXTRA_CA_CERTS: scripts/certificates/russian-trusted-root.crt
+        run: |
+          bun scripts/fetch-moex.ts
+          bun scripts/fetch-market.ts
+      - name: Verify MMU7 snapshots and metadata
+        run: |
+          node --input-type=module <<'JS'
+          import {readFile} from 'node:fs/promises';
+          const frames=['1m','10m','1h','D'];
+          for(const frame of frames){
+            const file='dist/data/market/MMU7/'+frame+'/0.json';
+            const obj=JSON.parse(await readFile(file,'utf8'));
+            if(!Array.isArray(obj.candles)||obj.candles.length===0)throw Error(file+' has no candles');
+            if(!Number.isFinite(obj.dataVersion)||!Number.isFinite(obj.pages)||obj.pages<1)throw Error(file+' invalid metadata');
+            for(const c of obj.candles){
+              if(![c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite))throw Error(file+' non-finite OHLCV');
+              if(c.high<Math.max(c.open,c.close,c.low)||c.low>Math.min(c.open,c.close,c.high)||c.volume<0)throw Error(file+' invalid OHLCV');
+            }
+            console.log('MMU7 preview snapshot',frame,'candles',obj.candles.length,'updatedAt',obj.updatedAt);
+          }
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mmu7-preview-report
+          path: |
+            dist/data/data-report.json
+            dist/data/market/MMU7/
+          if-no-files-found: ignore
