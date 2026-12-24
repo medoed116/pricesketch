@@ -2,6 +2,7 @@ import { mkdir, rm, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { timeframes, minuteGridVersion, usesMinuteGrid } from '../src/data/instruments';
 import { aggregateCandles, aggregateConfirmedHigherCandles, recoverHourlyCandles } from '../src/data/aggregate';
+import { verifiedFibonacciCandles, disputedTenMinuteWindows } from './fibonacci-integrity';
 import type { MoexCandle } from '../src/data/moex';
 import type { Timeframe } from '../src/data/instruments';
 import type { MarketPage } from '../src/data/market';
@@ -57,7 +58,8 @@ export async function preservePrevious(ticker: string, output: string, dataVersi
     let oldVersion: number | undefined;
     let closed: boolean | undefined;
     let lastMinute: number | undefined;
-    for (const frame of timeframes) {
+    const legacyFrames = timeframes.filter(frame => !['2m','3m','8m','13m','21m','34m','55m','89m','144m','233m','377m','610m','987m'].includes(frame));
+    for (const frame of legacyFrames) {
       const base = `${encodeURIComponent(ticker)}/${frame}`;
       const first = page(await get(`${base}/0.json`));
       if (!success) {
@@ -94,7 +96,11 @@ export async function preservePrevious(ticker: string, output: string, dataVersi
       throw new Error('Неверная версия или последняя минута резервного снимка');
     }
     const migrated = migrateHistory(source, oldVersion!, dataVersion);
+    const minute = migrated.get('1m')!;
+    const nativeTen = migrated.get('10m')!;
+    const disputes = disputedTenMinuteWindows(minute, nativeTen);
     for (const frame of timeframes) {
+      if (!migrated.has(frame)) migrated.set(frame, verifiedFibonacciCandles(minute, nativeTen, frame, disputes));
       const candles = migrated.get(frame)!;
       if (!candles.length) throw new Error(`Пустой интервал после миграции: ${ticker} ${frame}`);
       const dir = join(staging, frame);
