@@ -1,4 +1,3 @@
-import { mountGorynychOverlay } from '../gorynych/chart-overlay';
 import { mountIdm } from './idm-integration';
 import { mountKillZones } from './kill-zone-integration';
 import { mountSmc } from './smc-integration';
@@ -54,7 +53,6 @@ export function mountChart(container: HTMLElement) {
   });
   chart.panes()[0].setStretchFactor(4);
   const types = installChartTypes(chart, candles, container);
-  const gorynych = mountGorynychOverlay(chart, candles, container);
   const setCountdown = installCandleCountdown(container, chart, candles);
   const priceScale = installPriceScaleControls(chart);
   const drawings = mountDrawingEngine(container, chart, candles, priceScale.setDrawingMode);
@@ -149,7 +147,6 @@ export function mountChart(container: HTMLElement) {
       scale.applyOptions({ timeVisible: timeframe !== 'D' && timeframe !== 'W' && timeframe !== 'M' });
       candles.setData(data.map(candleBar));
       currentData = data;
-      gorynych.setData(data);
       currentDataVersion=dataVersion;
       currentTimeframe = timeframe;
       types.setData(data);
@@ -193,7 +190,6 @@ export function mountChart(container: HTMLElement) {
         scale.setVisibleLogicalRange({ from: (range.from + shift) as Logical, to: (range.to + shift) as Logical });
       }
       currentData = data;
-      gorynych.setData(data);
       currentDataVersion=dataVersion;
       types.updateTail(data, start, rewrite ? removed : 0);
       drawings.updateData(data);
