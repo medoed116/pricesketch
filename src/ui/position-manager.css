@@ -158,3 +158,29 @@
 @media (max-width: 370px) { .position-close-time { grid-row: 3; } }
 
 .position-selected-from-chart { outline: 2px solid #60dfbf; outline-offset: -2px; }
+
+
+/* Collapsible trade cards: summary remains visible while metrics and controls stay hidden. */
+.position-card.position-collapsible { display: block; }
+.position-collapsible > summary {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center; gap: 4px 10px; cursor: pointer; list-style: none;
+}
+.position-collapsible > summary::-webkit-details-marker { display: none; }
+.position-collapsible > summary::marker { content: ''; }
+.position-collapsible > summary > strong { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.position-collapsible > summary > small { grid-column: 1 / -1; }
+.position-collapsible > :not(summary) { margin-top: 9px; }
+.position-journal-pnl, .position-journal-pct { font-size: 13px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.position-journal-pnl { color: #eaf1fa; }
+.position-journal-pct { color: #b7c7da; }
+.position-toolbar-button { touch-action: pan-y; }
+@media (max-width: 440px) {
+  .position-collapsible.journal-entry > summary { grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 7px; }
+  .position-journal-pnl, .position-journal-pct { font-size: 11px; }
+}
+
+.position-collapsible.journal-entry > summary > strong { grid-column: 1; grid-row: 1; }
+.position-collapsible.journal-entry > summary > .position-journal-pnl { grid-column: 2; grid-row: 1; }
+.position-collapsible.journal-entry > summary > .position-journal-pct { grid-column: 3; grid-row: 1; }
+.position-collapsible.journal-entry > summary > small { grid-column: 1 / -1; grid-row: 2; }

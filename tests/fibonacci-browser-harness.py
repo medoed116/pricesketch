@@ -751,6 +751,8 @@ def chart_smoke(browser):
         opened=records(positions_key)
         assert len(opened)==1 and opened[0]["ticker"]=="SBER" and opened[0]["openLots"]==2
         assert len(page.evaluate(READ.replace("'GLDRUBF'","'SBER'"))["lines"])==1
+        page.locator("#open-position-list details.position-collapsible > summary").click()
+        expect(page.locator("#open-position-list details.position-collapsible")).to_have_attribute("open", "")
         page.locator("#open-position-list input[aria-label='Количество лотов для закрытия']").fill("1")
         page.locator("#open-position-list input[aria-label='Цена закрытия']").fill("1005")
         page.once("dialog",lambda d:d.accept())
