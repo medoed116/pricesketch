@@ -9,13 +9,19 @@ import type { CandleCapture } from './candle-capture';
 import type { AverageEntrySummary } from './position-links';
 
 function handle(context: CanvasRenderingContext2D, point: Pixel, color: string): void {
-  context.beginPath();
-  context.arc(point.x, point.y, 8, 0, Math.PI * 2);
-  context.fillStyle = '#101721';
-  context.fill();
+  // Draw a small crosshair without a filled ring obscuring the candle/anchor.
+  // Hit testing remains unchanged: this function only paints the marker.
+  context.save();
+  context.setLineDash([]);
   context.strokeStyle = color;
-  context.lineWidth = 2.5;
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.moveTo(point.x - 6, point.y);
+  context.lineTo(point.x + 6, point.y);
+  context.moveTo(point.x, point.y - 6);
+  context.lineTo(point.x, point.y + 6);
   context.stroke();
+  context.restore();
 }
 
 interface DrawingScene {
