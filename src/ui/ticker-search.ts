@@ -42,7 +42,7 @@ export function installTickerSearch(preferences: Preferences, select: (instrumen
     const query = input.value.trim().toLocaleLowerCase('ru-RU');
     filter.setAttribute('aria-pressed', String(favoritesOnly));
     const rows = orderedInstruments(preferences.tickerOrder).filter(instrument => {
-      if (query) return [instrument.ticker, instrument.name, instrument.source]
+      if (query) return [instrument.ticker, instrument.name, instrument.source, instrument.underlying, instrument.ticker === 'BRH7' ? 'нефть брент брэнт' : '']
         .some(value => value.toLocaleLowerCase('ru-RU').includes(query));
       return !favoritesOnly || preferences.favorites.includes(instrument.ticker);
     }).map(instrument => {

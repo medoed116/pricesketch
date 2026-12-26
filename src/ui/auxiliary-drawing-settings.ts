@@ -1,4 +1,4 @@
-import { installNamedTemplates } from '../drawings/named-templates';
+import { installTemplatePanel } from '../drawings/named-templates';
 import { drawingTools } from '../drawings/model';
 import type { Drawing, DrawingPoint, LineStyle } from '../drawings/model';
 import { displayDateTimeLocal, displayDateTimeToUnix, displayTimezone, displayTimezoneTag } from '../chart/display-time';
@@ -35,8 +35,24 @@ export function installAuxiliaryDrawingSettings() {
   const levelText=$<HTMLTextAreaElement>('workspace-fib-levels');
   const advancedStatus=$('workspace-advanced-status');
   const templateStatus=$('workspace-template-status');
-  const refreshNames = installNamedTemplates($('workspace-template-settings'),()=>scope?.valid() ? scope.line : undefined, settings=>{
+  const resetTemplates = installTemplatePanel($('workspace-presets'),()=>scope?.valid() ? scope.line : undefined, settings=>{
     if (scope) applyAdvanced({kind:'named',expected:scope.line,settings});
+  },line=>{
+    const frames=timeframes.filter((_,i)=>frameChecks[i].checked);
+    if (!frames.length) return;
+    const style:LineStyle={color:color.value,width:Number(width.value),dash:dash.value as LineStyle['dash']};
+    const appearance:Appearance={prices:check('workspace-appearance-prices').checked,fontSize:Number(select('workspace-appearance-font').value),
+      textAlign:select('workspace-appearance-align').value as Appearance['textAlign'],frames:frames.length===timeframes.length?undefined:frames};
+    const draft = {...line,style,appearance};
+    if (isWave(line.type)) {
+      draft.degree = degree.value === '' ? undefined : Number(degree.value);
+      draft.connectingLines = check('workspace-wave-lines').checked;
+    }
+    if (line.type === 'trend-line') {
+      draft.extendStart = check('workspace-extend-start').checked;
+      draft.extendEnd = check('workspace-extend-end').checked;
+    }
+    return renderFib.forTemplate(draft,levelText.value);
   });
   const templateLoad=$<HTMLButtonElement>('workspace-template-load');
   $('workspace-template-save').onclick=()=>{
@@ -178,11 +194,12 @@ export function installAuxiliaryDrawingSettings() {
       levelText.value=isFibonacci(line)?fibonacciLevels(line).join('\n'):'';
       advancedStatus.textContent='';
       templateStatus.textContent='';
-      refreshNames();
+      resetTemplates();
       templateLoad.disabled=locked||!readStyleTemplate(line.type);
       for(const details of advanced.querySelectorAll('details'))details.open=false;
       renderFib(line);
       styleDialog.showModal();
+      styleForm.scrollTop = 0;
     }
   };
 }

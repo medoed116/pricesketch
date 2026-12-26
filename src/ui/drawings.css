@@ -291,3 +291,10 @@
 #fib-level-styles .fib-level-row input { min-width:0; width:100%; box-sizing:border-box; }
 #fib-level-styles .fib-level-row input[type=color] { height:30px; padding:2px; }
 #fib-options-save { margin-top:8px; }
+
+.drawing-lens {
+  position: fixed; top: 0; left: 0; z-index: 1000; pointer-events: none;
+  border-radius: 50%; outline: 2px solid #070a10;
+  box-shadow: 0 4px 18px #0009, 0 0 0 3px #c2d6f044;
+  background: #101721;
+}

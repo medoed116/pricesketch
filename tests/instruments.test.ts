@@ -7,7 +7,7 @@ describe('Реестр инструментов и пользовательск�
   test('SECID уникальны, старые ID сохранены, серия не равна контракту', () => {
     const ids = instruments.flatMap(i => i.secid ? [i.secid] : []);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(instruments.length).toBe(19);
+    expect(instruments.length).toBe(20);
     expect(findInstrument('IRUS.P')?.secid).toBe('IMOEXF');
     expect(findInstrument('USDRUB.P')?.secid).toBe('USDRUBF');
     expect(findInstrument('GD1')?.series).toBe('GOLD');
@@ -63,4 +63,16 @@ test('MMU7: фиксированный шаг и стоимость для По�
   expect(pointValue).toBe(10);
   expect((2310-2300)*pointValue*4).toBe(400);
   expect((2300-2310)*pointValue*4).toBe(-400);
+});
+
+test('BRH7 — прямой контракт Brent с переменной стоимостью шага', async () => {
+  const br = findInstrument('BRH7')!;
+  expect(br).toMatchObject({name:'BR-3.27', type:'future', contract:'BRH7', secid:'BRH7',
+    expiration:'2027-03-01', category:'Энергоресурсы', underlying:'BRENT', lotSize:10,
+    tickSize:0.01, tickValue:null, tickValueType:'dynamic', tickValueCurrency:'RUB'});
+  expect(br.series).toBeUndefined();
+  const {findContracts} = await import('../scripts/market-moex');
+  expect(await findContracts(br)).toEqual([]);
+  expect(createPriceLabelFormatter('BRH7')(72.346)).toBe('72,35');
+  expect(expirationLabel(br,new Date('2027-02-28T12:00:00Z')).text).toBe('01.03.2027 · 1 дн.');
 });
