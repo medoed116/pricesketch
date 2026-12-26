@@ -1,3 +1,4 @@
+import { degrees } from './degree';
 import type { FibonacciOptions } from './fibonacci';
 import type { Appearance } from './appearance';
 import type { DrawingAlert } from './alert-rules';
@@ -152,7 +153,7 @@ export interface DrawingDocument {
   redo: readonly (readonly Drawing[])[];
 }
 
-export const defaultStyle: LineStyle = { color: '#f8bc62', width: 1, dash: 'solid' };
+export const defaultStyle: LineStyle = { color: '#474747', width: 1, dash: 'solid' };
 export const emptyDocument: DrawingDocument = { lines: [], undo: [], redo: [] };
 
 export function createDrawing(type: 'info-line', points: readonly DrawingPoint[]): InfoLineDrawing;
@@ -160,7 +161,7 @@ export function createDrawing(type: Exclude<DrawingTool, Annotation>, points: re
 export function createDrawing(type: Exclude<DrawingTool, Annotation | 'info-line'>, points: readonly DrawingPoint[]): Drawing;
 export function createDrawing(type: Annotation, points: readonly DrawingPoint[], text: string): Drawing;
 export function createDrawing(type: DrawingTool, points: readonly DrawingPoint[], text = ''): Drawing {
-  const base = { id: crypto.randomUUID(), points, style: defaultStyle, locked: false };
+  const base = { id: crypto.randomUUID(), points, style: defaultStyle, locked: false, ...(type.startsWith('elliott-') ? { degree: degrees.indexOf('Минуэт') } : {}) };
   if (isAnnotation(type)) return { ...base, type, text };
   if (type === 'info-line') return { ...base, type, badgeAnchor: 'right' };
   // Both special cases have already been narrowed out. Every remaining tool uses DrawingObject.

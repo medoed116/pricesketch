@@ -90,14 +90,14 @@ export function captureBounds(snapshot: CandleCapture, transform: Transform) {
 export function paintCandleCapture(context: CanvasRenderingContext2D, snapshot: CandleCapture, transform: Transform): void {
   const { width, height } = transform.size;
   if (width < 40 || height < 30) return;
-  const color = '#f8bc62', matches = captureMatches(snapshot, transform.bars), bounds = matches ? captureBounds(snapshot, transform) : undefined;
+  const color = '#474747', matches = captureMatches(snapshot, transform.bars), bounds = matches ? captureBounds(snapshot, transform) : undefined;
   context.save();
   context.setLineDash([]);
   context.font = '12px ui-monospace, Menlo, monospace';
   context.textBaseline = 'top';
   const visible = bounds && bounds.right >= 0 && bounds.left <= width && bounds.bottom >= 0 && bounds.top <= height;
   if (bounds && visible) {
-    context.fillStyle = '#f8bc621a'; context.strokeStyle = color; context.lineWidth = 1.5;
+    context.fillStyle = '#4747471a'; context.strokeStyle = color; context.lineWidth = 1.5;
     context.fillRect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
     context.strokeRect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
     context.textAlign = 'center'; context.fillStyle = color;

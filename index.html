@@ -61,7 +61,7 @@
                 <button type="button" id="drawing-menu" aria-haspopup="dialog" aria-controls="drawing-style">Стиль</button>
               </div>
               <div class="drawing-line-actions" id="drawing-line-actions" role="group" aria-label="Действия с выбранным рисунком" hidden>
-                <button id="drawing-alert" type="button" title="Оповещение сработает, пока приложение открыто и активно" aria-label="Оповещение сработает, пока приложение открыто и активно" hidden>Сигнал</button>
+                <button id="drawing-alert" type="button" title="Настроить оповещение по объекту" aria-label="Настроить оповещение по объекту" hidden>Сигнал</button>
                 <button id="drawing-duplicate" type="button" aria-label="Дублировать" title="Дублировать">Копия</button>
                 <button id="drawing-lock" type="button" aria-label="Заблокировать" title="Заблокировать" aria-pressed="false">Блок</button>
                 <button id="drawing-delete" type="button">Удалить</button>
@@ -144,7 +144,12 @@
         <button class="drawing-dialog-button" type="button" id="workspace-lock">Заблокировать</button>
         <section id="workspace-advanced-settings">
           <details id="workspace-template-settings"><summary>Шаблон стиля</summary>
-            <p>Сохраняются цвет, толщина и начертание выбранного рисунка. Шаблон общий для всех графиков.</p>
+            <label>Название<input data-name id="workspace-named-name" maxlength="60" placeholder="Мой шаблон"></label>
+        <button type="button" class="drawing-dialog-button" data-named-save>Сохранить под именем</button>
+        <label>Шаблоны инструмента<select data-list id="workspace-named-list"></select></label>
+        <button type="button" class="drawing-dialog-button" data-named-load>Применить шаблон</button>
+        <button type="button" class="drawing-dialog-button" data-named-delete>Удалить шаблон</button>
+        <p>Шаблоны общие для всех графиков этого устройства.</p>
             <button type="button" class="drawing-dialog-button" id="workspace-template-save">Сохранить текущий стиль</button>
             <button type="button" class="drawing-dialog-button" id="workspace-template-load">Применить сохранённый</button>
             <p role="status" id="workspace-template-status"></p>

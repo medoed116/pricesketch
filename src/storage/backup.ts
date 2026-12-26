@@ -20,6 +20,8 @@ function validDrawing(value: unknown): boolean {
     && (value.type === 'brush' || (value.type === 'path' ? value.points.length >= 2 : value.points.length === steps[value.type as DrawingTool].length))
     && (value.alert === undefined || (supportsAlert({ type: value.type as DrawingTool }) && object(value.alert)
       && typeof value.alert.enabled === 'boolean' && typeof value.alert.activation === 'string' && Number.isSafeInteger(value.alert.since)
+      && (value.alert.repeat === undefined || typeof value.alert.repeat === 'boolean')
+      && (value.alert.ratio === undefined || Number.isFinite(value.alert.ratio))
       && (value.alert.afterMinute == null || Number.isSafeInteger(value.alert.afterMinute))
       && (value.alert.frame === undefined || timeframes.includes(value.alert.frame as Timeframe))))
     && (value.label === undefined || (typeof value.label === 'string' && value.label.length <= 160))

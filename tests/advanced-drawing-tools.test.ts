@@ -58,7 +58,12 @@ test('Пять моделей Эллиотта сохраняют начальн
   for (const tool of Object.keys(models) as (keyof typeof models)[]) {
     const points = Array.from({ length: steps[tool].length }, (_, i) => point(i, i % 2 ? 85 : 80));
     expect(validAnchors(tool, points)).toBe(true);
-    const shape = projectShape(createDrawing(tool, points), transform)!;
+    const fresh = createDrawing(tool, points);
+    expect(fresh.degree).toBe(10);
+    expect(fresh.style.color).toBe('#474747');
+    const labels = tool === 'elliott-impulse' ? ['i','ii','iii','iv','v'] : models[tool].map(s=>s.toLowerCase());
+    expect(projectShape(fresh,transform)!.overlay?.labels.map(label => label.text)).toEqual(labels.map(s=>'('+s+')'));
+    const shape = projectShape({...fresh,degree:undefined}, transform)!;
     expect(shape.overlay?.strokes[0]).toHaveLength(models[tool].length + 1);
     expect(shape.overlay?.labels.map(label => label.text)).toEqual([...models[tool]]);
     expect(validAnchors(tool, [...points].reverse())).toBe(false);

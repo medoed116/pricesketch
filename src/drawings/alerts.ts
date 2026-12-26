@@ -1,10 +1,9 @@
+import { installAlertPush } from './alert-push';
 import { alertTitle, hasEvent, recordEvent } from './alert-list';
-import { findInstrument } from '../data/instruments';
-import { loadMarketPage } from '../data/market';
+import { releaseAlertWorker, scanInBackground } from './alert-worker-client';
 import { createMarketPoller } from '../data/market-polling';
 import { createPriceLabelFormatter } from './price-labels';
-import { alertFrame, extendAlertHistory, loadAlertScale } from './alert-history';
-import { alertBounds, alertCursor, checkAlert, supportsAlert } from './alert-rules';
+import { supportsAlert } from './alert-rules';
 import { installAlertSound } from './alert-sound';
 import type { AlertEvent } from './alert-rules';
 import type { Drawing } from './model';
@@ -38,6 +37,7 @@ export function installDrawingAlerts(onUpdate: () => void) {
   const documents = new Map<Ticker, readonly Drawing[]>();
   const latest = new Map<Ticker, number>();
   const migrated = new Set<string>();
+  const publications = new Map<Ticker,string>();
   const checked = new Map<Ticker, number>();
   const failures = new Set<Ticker>();
   const seen = read<Cursor>(cursorKey);
@@ -46,12 +46,16 @@ export function installDrawingAlerts(onUpdate: () => void) {
   const message = document.querySelector<HTMLElement>('#alert-notice-message')!;
   const sound = installAlertSound();
   const checkButton = document.querySelector<HTMLButtonElement>('#alerts-check')!;
-  const poll = createMarketPoller(onUpdate);
+  const poll = createMarketPoller(() => {
+    for (const [ticker,lines] of documents) if (lines.some(isActive)) failures.add(ticker);
+    onUpdate();
+  }, 120_000);
+  const syncPush = installAlertPush(documents, isActive);
   let watching = false;
-  let cursorsChanged = false;
+  let cursorsChanged = false, eventsChanged = false;
 
   function isActive(line: Drawing): boolean {
-    return !!line.alert?.enabled && fired[line.id]?.activation !== line.alert.activation;
+    return !!line.alert?.enabled && (!!line.alert.repeat || fired[line.id]?.activation !== line.alert.activation);
   }
 
   function snapshot(ticker: Ticker, time?: number): void {
@@ -59,17 +63,20 @@ export function installDrawingAlerts(onUpdate: () => void) {
   }
 
   function fire(ticker: Ticker, line: Drawing, result: AlertEvent): void {
-    Object.assign(fired, read<Fire>(storageKey));
     if (!isActive(line)) return;
+    const previous = fired[line.id];
+    if (previous?.activation === line.alert!.activation && previous.time >= result.time) return;
+    eventsChanged = true;
     fired[line.id] = { ...result, activation: line.alert!.activation };
-    recordEvent({ ticker, title: alertTitle({ ticker, line }), ...fired[line.id] });
-    save(storageKey, fired);
+    const activation = eventKey(line, fired[line.id]);
+    if (hasEvent(activation)) return;
+    recordEvent({ ticker, title: alertTitle({ ticker, line }), ...result, activation, lineId:line.id, frame:line.alert!.frame });
+    sound.signal();
     const price = createPriceLabelFormatter(ticker)(result.price);
     const entry = document.createElement('span');
-    entry.textContent = `${ticker} · ${line.label || (line.type === 'trend-line' ? 'Трендовая линия' : 'Уровень')} · ${price} · ${moscow(result.time)}`;
+    entry.textContent = `${line.label ? ticker + " · " : ""}${alertTitle({ticker,line})} · ${price} · ${moscow(result.time)}`;
     message.append(entry);
     notice.hidden = false;
-    sound.signal();
   }
 
   function remember(line: Drawing, time: number): void {
@@ -80,51 +87,21 @@ export function installDrawingAlerts(onUpdate: () => void) {
   }
 
   async function checkTicker(ticker: Ticker, lines: readonly Drawing[], signal: AbortSignal): Promise<void> {
-    const instrument = findInstrument(ticker)!;
-    const tail = await loadMarketPage(instrument, '1m', 'tail', signal, 'no-store');
-    if (signal.aborted) return;
-    const last = tail.candles.at(-1)!.time;
-    snapshot(ticker, last);
-    const candidates = lines.map(line => {
-      const cursor = seen[line.id]?.activation === line.alert!.activation ? seen[line.id].time : undefined;
-      const after = alertCursor(line.alert!, last, cursor);
-      remember(line, after);
-      return { line, after, frame: alertFrame(line) };
-    }).filter(({ line, after }) => {
-      if (after >= last) return false;
-      const [start, end] = alertBounds(line);
-      return end >= after + 60 && start < last + 60;
+    let publication = '';
+    await scanInBackground(ticker, lines, signal, {
+      publication:publications.get(ticker),
+      snapshot(time, stamp) { snapshot(ticker,time); publication = stamp; },
+      alreadyChecked: stamp => publications.get(ticker) === stamp,
+      cursor: line => seen[line.id]?.activation === line.alert!.activation ? seen[line.id].time : undefined,
+      remember,
+      active: line => !!documents.get(ticker)?.includes(line) && isActive(line),
+      fire: (line, result) => fire(ticker, line, result),
     });
+    if (!signal.aborted && lines.every(line => documents.get(ticker)?.includes(line))) publications.set(ticker,publication);
+  }
 
-    if (!candidates.length) return;
-    const earliest = Math.min(...candidates.map(({ after }) => after));
-    let candles = tail.candles;
-    if (candles[0].time > earliest) {
-      const first = await loadMarketPage(instrument, '1m', 0, signal, 'no-store');
-      candles = await extendAlertHistory(instrument, '1m', first, earliest, signal);
-    }
-    if (signal.aborted) return;
-
-    const frames = [...new Set(candidates.map(({ frame }) => frame).filter(frame => frame !== undefined))];
-    const scales = new Map(frames.map(frame => [frame, loadAlertScale(
-      instrument, frame, candidates.filter(candidate => candidate.frame === frame).map(({ line }) => line), signal,
-    )]));
-    // Ошибка загрузки шкалы одного графика не блокирует горизонтальные уровни и остальные таймфреймы.
-    const results = await Promise.allSettled(candidates.map(async ({ line, after, frame }) => {
-      const scale = frame ? await scales.get(frame) : undefined;
-      if (signal.aborted || !documents.get(ticker)?.includes(line) || !isActive(line)) return;
-      for (const [index, candle] of candles.entries()) {
-        if (candle.time <= after) continue;
-        const result = checkAlert(line, candle, candles[index - 1], scale);
-        if (result) {
-          fire(ticker, line, result);
-          break;
-        }
-      }
-      // Последнюю минуту проверяем снова, если биржа дополнит её сделками.
-      remember(line, candles.at(-2)?.time ?? after);
-    }));
-    if (results.some(result => result.status === 'rejected')) throw new Error('Шкала оповещения недоступна');
+  function eventKey(line:Drawing,event:Fire) {
+    return event.activation + (line.alert?.repeat ? '.' + event.time : '');
   }
 
   async function check(signal: AbortSignal): Promise<void> {
@@ -140,22 +117,26 @@ export function installDrawingAlerts(onUpdate: () => void) {
         if (!signal.aborted) failures.add(ticker);
       }
     }));
+    if (eventsChanged) save(storageKey, fired);
     if (cursorsChanged) {
       save(cursorKey, seen);
       cursorsChanged = false;
     }
     if (!signal.aborted) {
-      watch();
-      onUpdate();
+      if (eventsChanged) watch();
+      if (eventsChanged || document.querySelector('#alerts-dialog[open], #alert-editor[open]')) onUpdate();
+      eventsChanged = false;
     }
   }
 
   function watch(): void {
+    void syncPush();
     const next = [...documents.values()].some(lines => lines.some(isActive));
     checkButton.disabled = !next;
     if (next === watching) return;
     watching = next;
     poll.setTask(next ? check : undefined, true);
+    if (!next) releaseAlertWorker();
   }
 
   window.addEventListener('storage', event => {
@@ -179,12 +160,17 @@ export function installDrawingAlerts(onUpdate: () => void) {
     update(ticker: Ticker, lines: readonly Drawing[]): void {
       for (const line of lines) {
         const event = fired[line.id];
-        if (event && line.alert && !migrated.has(event.activation)) {
+        if (event && line.alert && line.alert.activation === event.activation && !migrated.has(event.activation)) {
           migrated.add(event.activation);
-          if (!hasEvent(event.activation)) recordEvent({ ticker, title: alertTitle({ ticker, line }), ...event });
+          const activation = eventKey(line,event);
+          if (!hasEvent(activation)) recordEvent({ ticker, title: alertTitle({ ticker, line }), ...event, activation, lineId:line.id, frame:line.alert.frame });
         }
       }
-      documents.set(ticker, lines.filter(line => line.alert && supportsAlert(line)));
+      const next = lines.filter(line => line.alert && supportsAlert(line));
+      const old = documents.get(ticker);
+      if (old && old.length === next.length && next.every((line,i)=>line === old[i])) return;
+      publications.delete(ticker);
+      documents.set(ticker,next);
       watch();
       poll.checkNow();
     },

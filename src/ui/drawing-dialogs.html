@@ -2,9 +2,21 @@
       <div id="alert-list"></div>
       <section class="alert-settings" hidden>
         <select id="alert-filter" aria-label="Фильтр по состоянию"><option value="">Все оповещения</option><option value="active">Активные</option><option value="triggered">Сработавшие</option><option value="stopped">Остановлены вручную</option></select>
-        <p>Проверка по опубликованным минутным свечам MOEX, пока приложение открыто и активно.</p>
+        <p>Сигналы по опубликованным минутным свечам. Сбор каждые 15 минут в часы работы планировщика. Возможна задержка.</p>
         <button class="drawing-dialog-button" id="alerts-check" type="button" disabled>Проверить сейчас</button>
         <button class="drawing-dialog-button" id="alert-test-sound" type="button">Проверить звук</button>
+        <details id="push-settings">
+          <summary>Уведомления при закрытом приложении</summary>
+          <p>На iPhone откройте PriceSketch с экрана «Домой». Укажите свой сервер. Ему будут переданы подписка, тикеры и координаты активных линий. Цена и тикер могут отображаться на экране блокировки.</p>
+          <label><input type="checkbox" id="push-web" checked> Web Push</label>
+          <label><input type="checkbox" id="push-telegram"> Telegram · бот PriceSketch</label>
+          <p>Выберите каналы до подключения. Для смены отключите сервер и подключитесь снова. Без подключения сигналы остаются в приложении.</p>
+          <input id="push-url"  type="url" placeholder="https://…" aria-label="HTTPS-адрес сервера" autocomplete="off">
+          <input id="push-token" type="password" placeholder="Ключ подключения" aria-label="Ключ подключения" autocomplete="off">
+          <button class="drawing-dialog-button" id="push-enable" type="button">Подключить и проверить</button>
+          <button class="drawing-dialog-button" id="push-disable" type="button" hidden>Отключить уведомления</button>
+        </details>
+        <p id="push-status" role="status"></p>
         <p id="alert-sound-status" role="status"></p><p id="alert-feed-status" role="status"></p>
       </section>
       <nav id="alert-tabs" class="sheet-tabs"><button aria-pressed="true">Список</button><button aria-pressed="false">Журнал</button></nav>
@@ -23,7 +35,9 @@
       <form class="alert-fields" id="alert-editor-form">
         <label id="alert-price-row">Цена<input id="alert-price" type="text" inputmode="decimal"></label>
         <p id="alert-trend-description" hidden>Сигнал при пересечении отрезка между двумя точками.</p>
-        <p id="alert-state" role="status"></p>
+        <label id="alert-level-row">Линия<select id="alert-level"></select></label>
+        <label><input id="alert-repeat" type="checkbox"> Повторять при каждом пересечении (до одного сигнала за минуту)</label>
+        <p id="alert-state"  role="status"></p>
         <div class="alert-editor-actions">
           <button class="drawing-dialog-button" id="alert-disable" type="button">Выключить</button>
           <button class="drawing-dialog-button" type="submit" id="alert-enable">Включить</button>
@@ -126,7 +140,13 @@
     </dialog>
     <dialog class="drawing-style" id="drawing-template" aria-label="Шаблоны стиля">
       <header class="debug-heading"><h2>Шаблоны стиля</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>
-      <div class="drawing-style-fields"><button class="drawing-dialog-button" data-save>Сохранить стиль инструмента</button><button class="drawing-dialog-button" data-load>Применить сохранённый</button><p role="status"></p></div>
+      <div class="drawing-style-fields">
+        <label>Название<input data-name id="template-name" maxlength="60" placeholder="Мой шаблон"></label>
+        <button class="drawing-dialog-button" data-named-save>Сохранить под именем</button>
+        <label>Шаблоны инструмента<select data-list id="template-list"></select></label>
+        <button class="drawing-dialog-button" data-named-load>Применить шаблон</button>
+        <button class="drawing-dialog-button" data-named-delete>Удалить шаблон</button>
+        <button class="drawing-dialog-button" data-save>Сохранить стиль инструмента</button><button class="drawing-dialog-button" data-load>Применить сохранённый</button><p role="status"></p></div>
     </dialog>
     <dialog class="drawing-style" id="degree-dialog" aria-labelledby="degree-title">
       <header class="debug-heading"><h2 id="degree-title">Степень</h2><form method="dialog"><button class="debug-close" aria-label="Закрыть">×</button></form></header>

@@ -8,6 +8,9 @@ export function swipeToDelete(row: HTMLElement, remove: () => void) {
   row.replaceWith(wrapper); wrapper.append(button, row);
   let start: { x: number; y: number } | undefined;
   let horizontal = false;
+  row.addEventListener('click', event => {
+    if (horizontal) { event.preventDefault(); event.stopImmediatePropagation(); horizontal = false; }
+  }, true);
   row.addEventListener('pointerdown', event => {
     start = { x: event.clientX, y: event.clientY }; horizontal = false;
   });

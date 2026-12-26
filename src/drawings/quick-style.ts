@@ -1,19 +1,25 @@
+import { installNamedTemplates, type Settings } from './named-templates';
 import type { Drawing, LineStyle } from './model';
 import { readStyleTemplate, saveStyleTemplate } from './style-templates';
 
-export function quickStyle(apply: (style: Partial<LineStyle>) => void) {
+export function quickStyle(apply: (style: Partial<LineStyle>) => void, applySettings:(settings:Settings)=>void) {
   const bar = document.getElementById('drawing-quick')!;
   const color = bar.querySelector<HTMLInputElement>('input')!;
   const width = bar.querySelector<HTMLSelectElement>('select')!;
   const template = document.querySelector<HTMLDialogElement>('#drawing-template')!;
   const load = template.querySelector<HTMLButtonElement>('[data-load]')!;
   let current: Drawing | undefined;
+  const refreshNames = installNamedTemplates(template,()=>current,settings=>{
+    applySettings(settings);
+    template.close();
+  });
   function saved() { return current ? readStyleTemplate(current.type) : undefined; }
   color.onchange = () => apply({ color: color.value });
   width.onchange = () => apply({ width: Number(width.value) });
   bar.querySelector('button')!.onclick = () => {
     load.disabled = !saved();
     template.querySelector('[role=status]')!.textContent = '';
+    refreshNames();
     template.showModal();
   };
   template.querySelector<HTMLButtonElement>('[data-save]')!.onclick = () => {

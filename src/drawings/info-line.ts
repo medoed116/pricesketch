@@ -35,7 +35,7 @@ export function infoLine(points: readonly DrawingPoint[], pixels: Pixel[], trans
   ];
   if (!outside && link) {
     const anchor = 'center' as const;
-    const tint = drawing?.style?.color ?? '#f8bc62';
+    const tint = drawing?.style?.color ?? '#474747';
     if (link.role === 'closed_slice') {
       const basisPv = link.pointValue ?? transform.pointValue;
       const basis = basisPv && basisPv > 0 ? calculateNotional(link.lots, link.entryPrice, basisPv) : 0;

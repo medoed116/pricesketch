@@ -61,3 +61,53 @@ test('Задержанные свечи проверяются после пос
   expect(alertCursor(legacy, 3660)).toBe(3540);
   expect(alertCursor(legacy, 3660, 1620)).toBe(1620);
 });
+
+test('при первом запуске без снимка не пропускаем прошедшие после включения минуты', () => {
+  expect(alertCursor({enabled:true, activation:'test', since:3600, afterMinute:null}, 4200)).toBe(3540);
+});
+
+test('обе границы канала, гэп вниз и свеча за пределами луча', () => {
+  const line = createDrawing('channel', [{time:60,price:100},{time:360,price:100},{time:60,price:120}]);
+  expect(checkAlert(line, candle(120,119,121))?.price).toBe(120);
+  expect(checkAlert(line, candle(120,99,101))?.price).toBe(100);
+  expect(checkAlert(line, candle(120,105,110))).toBeUndefined();
+  const ray = createDrawing('horizontal-ray', [{time:120,price:100}]);
+  expect(checkAlert(ray, candle(60,99,101))).toBeUndefined();
+  expect(checkAlert(ray, candle(180,94,96), candle(120,101,106))?.price).toBe(100);
+});
+
+import { defaultFibonacciOptions } from '../src/drawings/fibonacci';
+import { drawingSettings } from '../src/drawings/named-templates';
+
+test('Канал Фибоначчи учитывает смещение третьей точки, видимость, разворот и продление', () => {
+  const line = createDrawing('fib-channel',[{time:60,price:100},{time:180,price:120},{time:120,price:130}]);
+  line.alert = {activation:'test',enabled:true,ratio:0.5,since:0};
+  expect(checkAlert(line,candle(120,119,121))?.price).toBe(120);
+  expect(checkAlert(line,candle(120,109,111))).toBeUndefined();
+  expect(checkAlert(line,candle(240,139,141))).toBeUndefined();
+  line.fibonacci = {...defaultFibonacciOptions,reverse:true,extendRight:true};
+  expect(checkAlert(line,candle(240,119,121))?.price).toBe(120);
+  line.fibonacci = {...line.fibonacci,styles:[{ratio:0.5,visible:false,opacity:1}]};
+  expect(checkAlert(line,candle(240,119,121))).toBeUndefined();
+  line.levels = [0,0.5,1];
+  const settings = drawingSettings(line);
+  expect(settings.levels).toEqual(line.levels);
+  expect(settings.fibonacci).toEqual(line.fibonacci);
+  for (const field of ['points','alert','id','positionLink','label']) expect(field in settings).toBe(false);
+});
+
+test('Выбор второй границы и горизонтальных уровней Фибоначчи', () => {
+  const points = [{time:60,price:100},{time:180,price:110},{time:60,price:130}];
+  for (const type of ['channel','disjoint-channel','flat-channel'] as const) {
+    const line = createDrawing(type,points);
+    line.alert = {activation:'x',enabled:true,since:0,ratio:1};
+    expect(checkAlert(line,candle(60,99,101))).toBeUndefined();
+    expect(checkAlert(line,candle(60,129,131))?.price).toBe(130);
+  }
+  const line = createDrawing('fib-retracement',points.slice(0,2));
+  line.alert = {activation:'x',enabled:true,since:0,ratio:0.5};
+  expect(checkAlert(line,candle(120,104,106))?.price).toBe(105);
+  const extension = createDrawing('fib-extension',points);
+  extension.alert = {...line.alert,ratio:1};
+  expect(checkAlert(extension,candle(120,139,141))?.price).toBe(140);
+});

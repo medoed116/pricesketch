@@ -33,7 +33,7 @@ READ = """async () => {
 }"""
 
 
-def chart_smoke(browser):
+def chart_smoke(browser, alerts=False):
     context = browser.new_context(viewport={"width": 390, "height": 844},
                                   is_mobile=True, has_touch=True, service_workers="block")
     try:
@@ -81,11 +81,11 @@ def chart_smoke(browser):
             route.fulfill(status=200, content_type="application/json", body=json.dumps({
                 "builtAt": market["updatedAt"], "skipped": [], "stale": []}))
         page.route("**/data/data-report.json", report)
-        page.route("**/data/market/manifest.json", lambda route: route.fulfill(
+        context.route("**/data/market/manifest.json", lambda route: route.fulfill(
             status=200, content_type="application/json", body=json.dumps({"dataVersion": market["dataVersion"]})))
-        page.route("**/data/market/*/*/0.json", feed)
-        page.route("**/data/market/*/*/tail.json", feed)
-        page.route("**/data/market/*/*/1.json", feed)
+        context.route("**/data/market/*/*/0.json", feed)
+        context.route("**/data/market/*/*/tail.json", feed)
+        context.route("**/data/market/*/*/1.json", feed)
 
         def ready():
             page.wait_for_function("document.querySelector('#current-ticker')?.textContent === 'GLDRUBF'")
@@ -107,6 +107,58 @@ def chart_smoke(browser):
 
         page.goto(BASE, wait_until="domcontentloaded")
         ready()
+        if alerts:
+            page.locator("#drawing-toggle").click()
+            page.locator("#drawing-groups").get_by_role("button", name="Ганн и Фибоначчи", exact=True).click()
+            page.locator('#drawing-tool-list [data-tool="fib-channel"]').click()
+            box = page.locator("#chart").bounding_box()
+            for x,y in [(0.30,0.45),(0.58,0.35),(0.47,0.60)]:
+                page.mouse.click(box["x"]+box["width"]*x, box["y"]+box["height"]*y)
+            wait_document("doc?.lines?.[0]?.type==='fib-channel'")
+            page.locator("#drawing-quick button").click()
+            page.locator("#template-name").fill("Канал 1")
+            page.locator("#drawing-template [data-named-save]").click()
+            expect(page.locator("#template-list")).to_have_value("Канал 1")
+            page.locator("#drawing-template [data-named-load]").click()
+            page.locator("#drawing-alert").click()
+            page.locator("#alert-level").select_option("0.618")
+            page.locator("#alert-enable").click()
+            wait_document("doc?.lines?.[0]?.alert?.ratio===0.618 && doc.lines[0].alert.repeat")
+            page.reload(wait_until="domcontentloaded")
+            ready()
+            page.locator("#alerts-toggle").click()
+            page.locator("#alert-list .alert-row").click()
+            expect(page.locator("#drawing-alert")).to_contain_text("✓")
+            # Имитируем две пропущенные минуты и повторную загрузку того же снимка.
+            page.evaluate("""async now => {
+              const db=await new Promise(resolve=>{const r=indexedDB.open('replicatw.drawings',1);r.onsuccess=()=>resolve(r.result)});
+              const tx=db.transaction('by-ticker','readwrite'),store=tx.objectStore('by-ticker');
+              const req=store.get('GLDRUBF');
+              req.onsuccess=()=>{
+                const doc=req.result;
+                doc.lines=[{...doc.lines[0],type:'horizontal-line',points:[{time:now,price:1011}],
+                  alert:{activation:'missed',enabled:true,repeat:true,since:now,afterMinute:now,frame:'1h'}}];
+                store.put(doc,'GLDRUBF');
+              };
+              await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=reject});
+              db.close();
+            }""",now)
+            context.route("**/data/market/GLDRUBF/1m/*.json", lambda route: route.fulfill(
+                status=200,content_type="application/json",body=json.dumps({**market,
+                "candles":[{**candles[-1],"time":now+offset} for offset in [0,60,120]]})))
+            page.reload(wait_until="domcontentloaded")
+            ready()
+            expect(page.locator("#alert-notice-message > span")).to_have_count(2)
+            page.reload(wait_until="domcontentloaded")
+            ready()
+            page.locator("#alerts-toggle").click()
+            page.locator("#alert-tabs button").last.click()
+            expect(page.locator("#alert-list .alert-row")).to_have_count(2)
+            page.locator("#alert-list .alert-row").first.click()
+            expect(page.locator("#drawing-alert")).to_contain_text("✓")
+            expect(page.locator("#alert-notice")).not_to_be_visible()
+            print("PASS named template, Fibonacci alert, missed minutes, deduplication and focus",flush=True)
+            return
         # Retired Gorynych must not mount controls in the chart or indicators menu.
         assert page.locator('.gorynych-indicator-controls').count() == 0
         # EMA is one toggle with four plotted periods; the old SMA and separate EMA toggles are gone.
@@ -910,6 +962,7 @@ def main():
                         assert page.locator("body").get_attribute("data-test") == "pass", result
                     finally:
                         context.close()
+                    chart_smoke(browser, alerts=True)
                     chart_smoke(browser)
                 finally:
                     browser.close()

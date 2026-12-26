@@ -99,6 +99,7 @@ export function mountChart(container: HTMLElement) {
     moveAuxiliaryPositionEnd:drawings.moveAuxiliaryPositionEnd,
     editAuxiliaryDrawing: drawings.editAuxiliaryDrawing,
     alertSnapshot: drawings.alertSnapshot,
+    focusAlert: drawings.focusAlert,
     checkAlerts: drawings.checkAlerts,
     setTapeMarket: types.setMarket,
     setElderAnalysis(force?:{time:number;value:number}[],impulse:{time:number;color:string}[]=[]):void {
