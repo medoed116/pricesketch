@@ -23,8 +23,8 @@ const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwrig
     }, oldDrawing);
     await page.locator('#ticker-button').click();
     const standard = await page.locator('#ticker-results > li').evaluateAll(rows => rows.map(row => row.dataset.ticker));
-    assert.equal(standard.length, 19);
-    assert(standard.includes('MMU7'));
+    assert.equal(standard.length, 20);
+    assert(standard.includes('MMU7') && standard.includes('BRH7'));
     assert.match(await page.locator('li[data-ticker="IRUS.P"]').innerText(), /∞/);
     await page.getByRole('button', { name: 'Изменить порядок', exact: true }).click();
     await page.waitForTimeout(300);
@@ -38,7 +38,7 @@ const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwrig
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     let saved = await page.evaluate(() => JSON.parse(localStorage.getItem('replicatw.market.preferences')));
     assert.ok(saved.tickerOrder.indexOf('IRUS') > saved.tickerOrder.indexOf('SBER'));
-    assert.equal(new Set(saved.tickerOrder).size, 18);
+    assert.equal(new Set(saved.tickerOrder).size, standard.length);
     assert.equal(saved.ticker, 'IRUS.P');
     assert.deepEqual(saved.favorites, ['IRUS.P','USDRUB.P','GD1','NG1']);
     // Проверяем сохранение частичного порядка при добавлении инструментов.
@@ -49,12 +49,12 @@ const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwrig
     });
     await page.reload(); await page.locator('.ticker-order-toolbar').waitFor({ state: 'attached' }); await page.locator('#ticker-button').click();
     assert.equal(await page.locator('#ticker-results > li').first().getAttribute('data-ticker'), 'NG1');
-    assert.equal(await page.locator('#ticker-results > li').count(), 18);
+    assert.equal(await page.locator('#ticker-results > li').count(), standard.length);
     await page.getByRole('button', { name: 'Изменить порядок', exact: true }).click();
     await page.getByRole('button', { name: 'Стандартный порядок', exact: true }).click();
     assert.deepEqual(await page.locator('#ticker-results > li').evaluateAll(rows => rows.map(row => row.dataset.ticker)), standard);
     await page.getByRole('button', { name: 'Готово', exact: true }).click();
-    for (const ticker of ['MMH7', 'MMM7', 'CNYRUBF', 'GLDRUBF', 'EDM7', 'NAM7', 'SFM7', 'GDM7', 'SVM7', 'PTM7', 'PDM7', 'CEM7']) {
+    for (const ticker of ['MMH7', 'MMM7', 'CNYRUBF', 'GLDRUBF', 'EDM7', 'NAM7', 'SFM7', 'GDM7', 'SVM7', 'PTM7', 'PDM7', 'BRH7', 'CEM7']) {
       if (!await page.locator('#ticker-search').isVisible()) await page.locator('#ticker-button').click();
       await page.locator(`li[data-ticker="${ticker}"] .ticker-choice`).click();
       await page.waitForFunction(t => document.querySelector('#current-ticker')?.textContent === t, ticker);
@@ -78,6 +78,6 @@ const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwrig
     assert.equal(preserved.magnet, 'weak');
     assert.ok(requests.every(value => !value.startsWith('IMOEXF/')));
     assert.deepEqual(errors, []);
-    console.log('Мобильный Chromium: touch drag, порядок после reload, новые тикеры, сброс, 12 × 11 переключений — OK (фикстуры).');
+    console.log('Мобильный Chromium: touch drag, порядок после reload, новые тикеры, сброс, 13 × 11 переключений — OK (фикстуры).');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

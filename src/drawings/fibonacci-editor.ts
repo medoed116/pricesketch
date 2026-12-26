@@ -1,4 +1,4 @@
-import { fibonacciLevels, fibonacciOptions, isFibonacci, validFibonacciOptions } from './fibonacci';
+import { parseLevels, fibonacciLevels, fibonacciOptions, isFibonacci, validFibonacciOptions } from './fibonacci';
 import type { FibonacciOptions, FibonacciLevelStyle } from './fibonacci';
 import type { Drawing } from './model';
 
@@ -26,8 +26,8 @@ export function installFibonacciEditor(save: (value: FibonacciOptions) => void, 
   button.before(status);
   let last: Drawing | undefined;
   let rows: { ratio: number; visible: HTMLInputElement; own: HTMLInputElement; color: HTMLInputElement; opacity: HTMLInputElement }[] = [];
-  button.onclick = () => {
-    if (!last || last.locked || !isFibonacci(last)) return;
+  function read() {
+    if (!last || !isFibonacci(last)) return;
     if (rows.some(r=>r.opacity.value.trim()===''||!r.opacity.validity.valid||!Number.isFinite(Number(r.opacity.value)))) {
       status.textContent='Укажите прозрачность каждого уровня от 0 до 100%.';
       return;
@@ -37,10 +37,16 @@ export function installFibonacciEditor(save: (value: FibonacciOptions) => void, 
     const value = { ...fibonacciOptions(last), ...Object.fromEntries(keys.map((k,i)=>[k,toggles[i].checked])),
       fillOpacity:Number(fill.value)/100, styles };
     if (!validFibonacciOptions(value)) { status.textContent='Проверьте настройки уровней.'; return; }
+    return value;
+  }
+  button.onclick = () => {
+    if (!last || last.locked) return;
+    const value = read();
+    if (!value) return;
     save(value);
     status.textContent='Оформление применено';
   };
-  return (line: Drawing | undefined) => {
+  function render(line: Drawing | undefined) {
     if (!line || !isFibonacci(line)) { last = undefined; status.textContent=''; root.hidden = true; return; }
     root.hidden = false;
     if (last?.id !== line.id || last.levels !== line.levels || last.fibonacci !== line.fibonacci || last.style.color !== line.style.color) {
@@ -74,5 +80,13 @@ export function installFibonacciEditor(save: (value: FibonacciOptions) => void, 
     keys.forEach((k,i)=>{ const unused = (zones && ['extendLeft','extendRight','showPrices','percent'].includes(k)) || (fan && k === 'extendLeft') || (radial && ['extendLeft','extendRight','showPrices'].includes(k)) || (line.type==='fib-circles'&&k==='reverse'); toggles[i].disabled=line.locked||unused; toggles[i].closest('label')!.hidden=unused; });
     fill.disabled=line.locked||zones||radial; fill.closest('label')!.hidden=zones||radial; fillText.hidden=zones||radial;
     rows.forEach(r=>{ r.visible.disabled=r.own.disabled=r.opacity.disabled=line.locked; r.color.disabled=line.locked||!r.own.checked; });
-  };
+  }
+  function forTemplate(line:Drawing,text:string):Drawing|undefined {
+    if (!isFibonacci(line)) return line;
+    const levels = parseLevels(text);
+    const options = read();
+    if (!levels || !options) return;
+    return { ...line, levels, fibonacci:{...options,styles:options.styles.filter(s=>levels.includes(s.ratio))} };
+  }
+  return Object.assign(render,{forTemplate});
 }

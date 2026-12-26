@@ -1,5 +1,6 @@
 import { appearanceEditor } from './appearance';
 import type { Appearance } from './appearance';
+import { installTemplatePanel } from './named-templates';
 import { quickStyle } from './quick-style';
 import { installLayerMenu } from './visibility';
 import { installCatalog } from './catalog';
@@ -164,6 +165,8 @@ export function installDrawingTools(actions: Actions) {
   let onNoteSave: ((text: string) => void) | undefined;
   const showAppearance = appearanceEditor(actions.appearance);
   const updateQuickStyle = quickStyle(actions.style,actions.template);
+  const resetTemplates = installTemplatePanel(get('drawing-presets'), () => selectedDrawing,
+    actions.template, line => renderFibonacci.forTemplate(line,levels.value));
   installLayerMenu();
   const extendStart = get<HTMLInputElement>('extend-start'), extendEnd = get<HTMLInputElement>('extend-end');
   extendStart.onchange = extendEnd.onchange = () => actions.extension(extendStart.checked, extendEnd.checked);
@@ -282,7 +285,9 @@ export function installDrawingTools(actions: Actions) {
       renderPositionFields(selectedDrawing);
     }
     settingsStatus.textContent = '';
+    resetTemplates();
     dialog.showModal();
+    dialog.querySelector('.drawing-style-fields')!.scrollTop = 0;
   });
   activate(toolButton, () => {
     if (!picker.open) picker.showModal();

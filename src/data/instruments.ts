@@ -12,7 +12,7 @@ export function usesMinuteGrid(frame: Timeframe): boolean {
 
 export const categories = ['Российские индексы', 'Российские акции', 'Валюты', 'Американские индексы и ETF', 'Драгоценные металлы', 'Промышленные металлы', 'Энергоресурсы', 'Прочие'] as const;
 export interface Instrument {
-  ticker: 'IRUS' | 'IRUS.P' | 'USDRUB.P' | 'GD1' | 'NG1' | 'SBER' | 'MMH7' | 'MMM7' | 'MMU7' | 'CNYRUBF' | 'GLDRUBF' | 'EDM7' | 'NAM7' | 'SFM7' | 'GDM7' | 'SVM7' | 'PTM7' | 'PDM7' | 'CEM7';
+  ticker: 'IRUS' | 'IRUS.P' | 'USDRUB.P' | 'GD1' | 'NG1' | 'SBER' | 'MMH7' | 'MMM7' | 'MMU7' | 'CNYRUBF' | 'GLDRUBF' | 'EDM7' | 'NAM7' | 'SFM7' | 'GDM7' | 'SVM7' | 'PTM7' | 'PDM7' | 'CEM7' | 'BRH7';
   name: string;
   source: string;
   contract: string;
@@ -67,6 +67,8 @@ export const instruments: readonly Instrument[] = [
   future('PTM7', 'PLT-6.27', categories[4], 'PLATINUM', '2027-06-18', 1, 0.1, null),
   future('SVM7', 'SILV-6.27', categories[4], 'SILVER', '2027-06-18', 10, 0.01, null),
   future('CEM7', 'COPPER-6.27', categories[5], 'COPPER', '2027-06-15', 10, 1, null),
+  { ...future('BRH7', 'BR-3.27', categories[6], 'BRENT', '2027-03-01', 10, 0.01, null),
+    specificationSource: 'Московская биржа · BR-3.27 (BRH7) · нефть Brent', specificationAsOf: '2026-12-27' },
   legacy('NG1', 'Природный газ', 'NG', categories[6], 'NG', 'continuous', 0.001, 'NG'),
 ];
 export const defaultFavorites = ['IRUS.P', 'USDRUB.P', 'GD1', 'NG1'] as const;

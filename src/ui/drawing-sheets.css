@@ -176,3 +176,17 @@ button.alert-row { cursor: pointer; }
 #chart-types > .footprint-help { min-height: 0; overflow-y: auto; }
 #chart-types > .display-timezone { order: 0; }
 #chart-types > .dialog-bottom-heading { order: 1; }
+
+.template-panel {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px;
+  flex: 1 0 100%; min-width: 0; width: 100%;
+}
+.template-panel > button { font-size: 14px; min-height: 44px; padding-inline: 4px; }
+.template-panel > [aria-expanded=true] { border-color: #5fd4bd; color: #8be8d3; }
+.template-panel > [data-pane]:not([hidden]) {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: end;
+}
+.template-panel [data-pane] label { flex: 1 1 155px; min-width: 0; }
+.template-panel [data-pane] :is(input,select) { display: block; box-sizing: border-box; width: 100%; min-width: 0; font-size: 16px; }
+.template-panel > p { grid-column: 1 / -1; font-size: 13px; margin: 0; }
+.template-panel > p:empty, .template-panel [hidden] { display: none; }

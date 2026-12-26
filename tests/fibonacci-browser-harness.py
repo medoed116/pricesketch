@@ -111,10 +111,63 @@ def chart_smoke(browser, alerts=False):
             page.locator("#drawing-toggle").click()
             page.locator("#drawing-groups").get_by_role("button", name="Ганн и Фибоначчи", exact=True).click()
             page.locator('#drawing-tool-list [data-tool="fib-channel"]').click()
+            if browser.browser_type.name == "chromium":
+                # При открытии панели меняется высота графика. Берём позиции трёх
+                # реально нарисованных опор, а не пиксели до изменения масштаба.
+                page.evaluate("""() => {
+                  const proto = CanvasRenderingContext2D.prototype;
+                  const arc = proto.arc;
+                  window.handles = [];
+                  proto.arc = function(x,y,r,...rest) {
+                    if (r===8 && this.canvas.closest('#chart')) {
+                      const box = this.canvas.getBoundingClientRect();
+                      window.handles.push({x:box.left+x, y:box.top+y});
+                      if (window.handles.length>3) window.handles.shift();
+                    }
+                    return arc.call(this,x,y,r,...rest);
+                  };
+                  window.restoreArc = () => { proto.arc=arc; };
+                }""")
             box = page.locator("#chart").bounding_box()
             for x,y in [(0.30,0.45),(0.58,0.35),(0.47,0.60)]:
                 page.mouse.click(box["x"]+box["width"]*x, box["y"]+box["height"]*y)
             wait_document("doc?.lines?.[0]?.type==='fib-channel'")
+            if browser.browser_type.name == "chromium":
+                # Настоящее сенсорное перетаскивание через Chromium DevTools.
+                cdp = context.new_cdp_session(page)
+                lens = page.locator("canvas.drawing-lens")
+                def touch(kind, point=None):
+                    cdp.send("Input.dispatchTouchEvent", {"type":kind, "touchPoints":[point] if point else []})
+                def first_handle():
+                    page.wait_for_function("() => window.handles.length===3")
+                    return page.evaluate("""async () => {
+                      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                      return window.handles[0];
+                    }""")
+                start = first_handle()
+                print("Touch target",start,flush=True)
+                touch("touchStart",start)
+                touch("touchEnd")
+                page.wait_for_timeout(380)
+                expect(lens).to_have_count(0)
+                start = first_handle()
+                touch("touchStart",start)
+                expect(lens).to_be_visible()
+                bounds = lens.bounding_box()
+                assert bounds["y"]+bounds["height"] < start["y"] or bounds["y"] > start["y"]
+                assert lens.evaluate("el=>getComputedStyle(el).pointerEvents==='none'")
+                before = lens.evaluate("el=>el.toDataURL()")
+                touch("touchMove",{"x":start["x"]+18, "y":start["y"]+36})
+                page.wait_for_function("before=>document.querySelector('.drawing-lens')?.toDataURL()!==before",arg=before)
+                touch("touchEnd")
+                expect(lens).to_have_count(0)
+                wait_document("doc?.undo?.length>=2")
+                touch("touchStart",first_handle())
+                expect(lens).to_be_visible()
+                touch("touchCancel")
+                expect(lens).to_have_count(0)
+                page.evaluate("window.restoreArc()")
+                print("PASS touch lens, motion, release and cancellation",flush=True)
             page.locator("#drawing-quick button").click()
             page.locator("#template-name").fill("Канал 1")
             page.locator("#drawing-template [data-named-save]").click()
@@ -158,6 +211,16 @@ def chart_smoke(browser, alerts=False):
             expect(page.locator("#drawing-alert")).to_contain_text("✓")
             expect(page.locator("#alert-notice")).not_to_be_visible()
             print("PASS named template, Fibonacci alert, missed minutes, deduplication and focus",flush=True)
+            page.reload(wait_until="domcontentloaded")
+            ready()
+            page.locator("#ticker-button").click()
+            for query in ["нефть","Brent","BR-3.27","BRH7"]:
+                page.locator("#ticker-query").fill(query)
+                expect(page.locator('li[data-ticker="BRH7"]')).to_contain_text("BR-3.27")
+            page.locator('li[data-ticker="BRH7"] .ticker-choice').click()
+            expect(page.locator("#current-ticker")).to_have_text("BRH7")
+            expect(page.locator(".chart-expiration").first).to_contain_text("01.03.2027")
+            print("PASS Brent search and selection",flush=True)
             return
         # Retired Gorynych must not mount controls in the chart or indicators menu.
         assert page.locator('.gorynych-indicator-controls').count() == 0
@@ -279,6 +342,22 @@ def chart_smoke(browser, alerts=False):
             wait_document("doc?.lines?.length===arg[0]&&doc.lines.at(-1)?.type===arg[1]", [i+1,tool])
             record = page.evaluate(READ)["lines"][-1]
             assert len(record["points"]) == (3 if tool in THREE else 2)
+            if tool == "fib-retracement":
+                page.locator("#drawing-menu").click()
+                panel = page.locator("#drawing-presets")
+                page.locator("#drawing-levels").fill("0\n0.5\n1")
+                panel.get_by_role("button",name="Сохранить как…").click()
+                panel.locator("[data-name]").fill("Мои три уровня")
+                panel.locator("[data-named-save]").click()
+                expect(panel.locator("[role=status]")).to_contain_text("Шаблон сохранён")
+                page.locator("#drawing-levels-default").click()
+                panel.get_by_role("button",name="Выбрать шаблон").click()
+                expect(panel.locator("select")).to_have_value("Мои три уровня")
+                panel.locator("[data-named-load]").click()
+                wait_document("JSON.stringify(doc?.lines[0].levels)==='[0,0.5,1]'")
+                assert page.evaluate(READ)["lines"][0]["points"] == record["points"]
+                page.locator("#drawing-close").click()
+                print("PASS retracement template from pending levels and unchanged anchors",flush=True)
         # Verify the normal chart settings dialog writes to the selected drawing.
         page.locator("#drawing-menu").click()
         expect(page.locator("#drawing-style")).to_be_visible()
@@ -661,6 +740,12 @@ def chart_smoke(browser, alerts=False):
         template_style={"color":"#567890","width":4,"dash":"dotted"}
         page.evaluate("([key,value])=>localStorage.setItem(key,JSON.stringify(value))",[template_key,template_style])
         open_aux_style()
+        panel = page.locator("#workspace-presets")
+        panel.locator('[data-mode="save"]').click()
+        panel.locator('[data-name]').fill("Линия B")
+        panel.locator('[data-named-save]').click()
+        panel.locator('[data-mode="load"]').click()
+        expect(panel.locator("select")).to_have_value("Линия B")
         page.locator("#workspace-template-settings summary").click()
         page.locator("#workspace-template-load").click()
         expect(page.locator("#workspace-active-notice")).to_contain_text("Изменение сохранено")

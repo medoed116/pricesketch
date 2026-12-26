@@ -1,4 +1,5 @@
 import type { IChartApi } from 'lightweight-charts';
+import { holdLens } from './handle-lens';
 import { distance } from './geometry';
 import type { createProjection, Pixel } from './geometry';
 import { createDrawing } from './model';
@@ -23,6 +24,7 @@ interface Gesture {
   id: number;
   start: Pixel;
   target?: DrawingTarget;
+  lens?: ReturnType<typeof holdLens>;
   moved: boolean;
   draft?: Drawing;
   brush?: { origin: Drawing; points: DrawingPoint[]; last: Pixel };
@@ -45,6 +47,7 @@ export function installDrawingInput(
 
   function cancel(): void {
     if (!gesture) return;
+    gesture.lens?.close();
     const { id } = gesture;
     gesture = undefined;
     if (element.hasPointerCapture(id)) element.releasePointerCapture(id);
@@ -101,7 +104,10 @@ export function installDrawingInput(
     if (target) {
       const { drawing } = target.shape;
       actions.select(drawing.id);
-      if (target.handle !== undefined && !drawing.locked) actions.preview(undefined, drawing.points[target.handle]);
+      if (target.handle !== undefined && !drawing.locked) {
+        actions.preview(undefined, drawing.points[target.handle]);
+        if (event.pointerType === 'touch') gesture.lens = holdLens(element,target.shape.anchors[target.handle],event);
+      }
     } else if (actions.tool() === 'brush') {
       const point = transform.unproject(start, actions.magnet());
       if (point) {
@@ -115,7 +121,13 @@ export function installDrawingInput(
   element.addEventListener('pointermove', event => {
     if (!gesture || gesture.id !== event.pointerId) return;
     const transform = projection.transform();
-    if (transform) update(gesture, pixel(event), transform);
+    if (transform) {
+      update(gesture, pixel(event), transform);
+      const handle = gesture.target?.handle;
+      if (gesture.lens && handle !== undefined && gesture.draft) {
+        gesture.lens.move(transform.point(gesture.draft.points[handle]),event.clientY);
+      }
+    }
   }, true);
 
   element.addEventListener('pointerup', event => {

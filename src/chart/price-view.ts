@@ -13,6 +13,7 @@ import { priceStep } from '../drawings/price-labels';
 import { createPriceChart } from './price-chart';
 import { installPriceScaleControls } from './price-scale';
 import { installCandleCountdown } from './candle-countdown';
+import { holdLens } from '../drawings/handle-lens';
 import { mountReadOnlyDrawings } from '../drawings/read-only-view';
 
 export type BasicChartMode = Exclude<ChartMode, 'footprint'>;
@@ -93,6 +94,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   let editSelection: ((line?: Drawing) => void) | undefined;
   let editMove: ((expected: Drawing, moved: Drawing, handle?:number) => void) | undefined;
   let gesture: { id: number; x: number; y: number; moved: boolean; target?: DrawingTarget; expected?:Drawing;
+    lens?:ReturnType<typeof holdLens>;
     stroke?: { points: DrawingPoint[]; last: {x:number;y:number} } } | undefined;
   const inputLifetime = new AbortController();
   const inputOptions = { capture: true, signal: inputLifetime.signal };
@@ -102,6 +104,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   }
   function clearGesture() {
     const previous = gesture;
+    previous?.lens?.close();
     gesture = undefined;
     if (previous?.target) drawings.preview();
     if (previous?.stroke) drawings.strokePreview();
@@ -132,6 +135,9 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, target,
       expected:target?drawings.sourceForMove(target.shape.drawing):undefined,
       stroke: initial ? { points: [initial], last: start } : undefined };
+    if (event.pointerType === 'touch' && target?.handle !== undefined && !target.shape.drawing.locked) {
+      gesture.lens = holdLens(chart.chartElement(),target.shape.anchors[target.handle],event);
+    }
     container.setPointerCapture(event.pointerId);
     event.preventDefault();
     event.stopPropagation();
@@ -157,7 +163,14 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     if (!gesture || gesture.id !== event.pointerId) return;
     const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
     if (Math.hypot(dx, dy) >= 4) gesture.moved = true;
-    if (gesture.moved && gesture.target) drawings.preview(drawings.move(gesture.target, dx, dy));
+    if (gesture.moved && gesture.target) {
+      const moved = drawings.move(gesture.target, dx, dy);
+      drawings.preview(moved);
+      const {handle,shape} = gesture.target;
+      if (gesture.lens && handle !== undefined) {
+        gesture.lens.move(moved ? drawings.pixelAt(moved.points[handle]) : shape.anchors[handle],event.clientY);
+      }
+    }
     if (gesture.stroke) sampleStroke(event);
     event.stopPropagation();
   }, inputOptions);

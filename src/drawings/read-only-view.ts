@@ -84,6 +84,7 @@ export function mountReadOnlyDrawings(chart: IChartApi, series: Series) {
       }
       refreshProjection();
     },
+    pixelAt(point:DrawingPoint) { return projection.transform()?.point(point); },
     pointAt(pixel: Pixel, magnet = true): DrawingPoint | undefined {
       if (disposed || !ticker || isHidden('drawings')) return undefined;
       const transform = projection.transform();
