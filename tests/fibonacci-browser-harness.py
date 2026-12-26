@@ -116,17 +116,33 @@ def chart_smoke(browser, alerts=False):
                 # реально нарисованных опор, а не пиксели до изменения масштаба.
                 page.evaluate("""() => {
                   const proto = CanvasRenderingContext2D.prototype;
-                  const arc = proto.arc;
+                  const moveTo = proto.moveTo, lineTo = proto.lineTo;
                   window.handles = [];
-                  proto.arc = function(x,y,r,...rest) {
-                    if (r===8 && this.canvas.closest('#chart')) {
-                      const box = this.canvas.getBoundingClientRect();
-                      window.handles.push({x:box.left+x, y:box.top+y});
-                      if (window.handles.length>3) window.handles.shift();
-                    }
-                    return arc.call(this,x,y,r,...rest);
+                  const commands = new WeakMap();
+                  proto.moveTo = function(x,y) {
+                    commands.set(this, [{kind:'move',x,y}]);
+                    return moveTo.call(this,x,y);
                   };
-                  window.restoreArc = () => { proto.arc=arc; };
+                  proto.lineTo = function(x,y) {
+                    const previous = commands.get(this) || [];
+                    const next = [...previous.slice(-3), {kind:'line',x,y}];
+                    commands.set(this,next);
+                    if (next.length===4 && this.canvas.closest('#chart')) {
+                      const [a,b,c,d] = next;
+                      // Selected drawing handles are now unfilled 12px crosshairs.
+                      if (a.kind==='move' && b.kind==='line' &&
+                          c.kind==='move' && d.kind==='line' &&
+                          b.x-a.x===12 && b.y===a.y &&
+                          c.x===a.x+6 && c.y===a.y-6 &&
+                          d.x===c.x && d.y-c.y===12) {
+                        const box = this.canvas.getBoundingClientRect();
+                        window.handles.push({x:box.left+c.x, y:box.top+a.y});
+                        if (window.handles.length>3) window.handles.shift();
+                      }
+                    }
+                    return lineTo.call(this,x,y);
+                  };
+                  window.restoreArc = () => { proto.moveTo=moveTo; proto.lineTo=lineTo; };
                 }""")
             box = page.locator("#chart").bounding_box()
             for x,y in [(0.30,0.45),(0.58,0.35),(0.47,0.60)]:
