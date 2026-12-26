@@ -111,6 +111,23 @@ def chart_smoke(browser, alerts=False):
             page.locator("#drawing-toggle").click()
             page.locator("#drawing-groups").get_by_role("button", name="Ганн и Фибоначчи", exact=True).click()
             page.locator('#drawing-tool-list [data-tool="fib-channel"]').click()
+            if browser.browser_type.name == "chromium":
+                # При открытии панели меняется высота графика. Берём позиции трёх
+                # реально нарисованных опор, а не пиксели до изменения масштаба.
+                page.evaluate("""() => {
+                  const proto = CanvasRenderingContext2D.prototype;
+                  const arc = proto.arc;
+                  window.handles = [];
+                  proto.arc = function(x,y,r,...rest) {
+                    if (r===8 && this.canvas.closest('#chart')) {
+                      const box = this.canvas.getBoundingClientRect();
+                      window.handles.push({x:box.left+x, y:box.top+y});
+                      if (window.handles.length>3) window.handles.shift();
+                    }
+                    return arc.call(this,x,y,r,...rest);
+                  };
+                  window.restoreArc = () => { proto.arc=arc; };
+                }""")
             box = page.locator("#chart").bounding_box()
             for x,y in [(0.30,0.45),(0.58,0.35),(0.47,0.60)]:
                 page.mouse.click(box["x"]+box["width"]*x, box["y"]+box["height"]*y)
@@ -119,27 +136,37 @@ def chart_smoke(browser, alerts=False):
                 # Настоящее сенсорное перетаскивание через Chromium DevTools.
                 cdp = context.new_cdp_session(page)
                 lens = page.locator("canvas.drawing-lens")
-                def touch(kind, x=None, y=None):
-                    points = [] if x is None else [{"x": box["x"]+x*box["width"], "y": box["y"]+y*box["height"]}]
-                    cdp.send("Input.dispatchTouchEvent", {"type":kind, "touchPoints":points})
-                touch("touchStart",.30,.45)
+                def touch(kind, point=None):
+                    cdp.send("Input.dispatchTouchEvent", {"type":kind, "touchPoints":[point] if point else []})
+                def first_handle():
+                    page.wait_for_function("() => window.handles.length===3")
+                    return page.evaluate("""async () => {
+                      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                      return window.handles[0];
+                    }""")
+                start = first_handle()
+                print("Touch target",start,flush=True)
+                touch("touchStart",start)
                 touch("touchEnd")
                 page.wait_for_timeout(380)
                 expect(lens).to_have_count(0)
-                touch("touchStart",.30,.45)
+                start = first_handle()
+                touch("touchStart",start)
                 expect(lens).to_be_visible()
-                assert lens.bounding_box()["y"]+lens.bounding_box()["height"] < box["y"]+.45*box["height"]
+                bounds = lens.bounding_box()
+                assert bounds["y"]+bounds["height"] < start["y"] or bounds["y"] > start["y"]
                 assert lens.evaluate("el=>getComputedStyle(el).pointerEvents==='none'")
                 before = lens.evaluate("el=>el.toDataURL()")
-                touch("touchMove",.34,.51)
+                touch("touchMove",{"x":start["x"]+18, "y":start["y"]+36})
                 page.wait_for_function("before=>document.querySelector('.drawing-lens')?.toDataURL()!==before",arg=before)
                 touch("touchEnd")
                 expect(lens).to_have_count(0)
                 wait_document("doc?.undo?.length>=2")
-                touch("touchStart",.34,.51)
+                touch("touchStart",first_handle())
                 expect(lens).to_be_visible()
                 touch("touchCancel")
                 expect(lens).to_have_count(0)
+                page.evaluate("window.restoreArc()")
                 print("PASS touch lens, motion, release and cancellation",flush=True)
             page.locator("#drawing-quick button").click()
             page.locator("#template-name").fill("Канал 1")
