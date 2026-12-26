@@ -1,7 +1,7 @@
 import { findInstrument, type Instrument } from '../data/instruments';
 import { loadMarketPage } from '../data/market';
 import { alertFrame, extendAlertHistory, loadAlertScale } from './alert-history';
-import { alertBounds, alertCursor, checkAlert, type AlertEvent } from './alert-rules';
+import { alertBounds, alertCursor, prepareAlert, type AlertEvent } from './alert-rules';
 import type { Drawing } from './model';
 
 export async function scanAlerts(ticker: Instrument['ticker'], lines: readonly Drawing[], signal: AbortSignal, hooks: {
@@ -34,7 +34,7 @@ export async function scanAlerts(ticker: Instrument['ticker'], lines: readonly D
   const earliest = Math.min(...candidates.map(({ after }) => after));
   let candles = tail.candles;
   if (candles[0].time > earliest) {
-    const first = await loadMarketPage(instrument, '1m', 0, signal, 'no-store');
+    const first = await loadMarketPage(instrument, '1m', 0, signal, 'no-store', tail.dataVersion);
     if (first.updatedAt !== tail.updatedAt || first.dataVersion !== tail.dataVersion) throw Error('Снимок изменился');
     candles = await extendAlertHistory(instrument, '1m', first, earliest, signal);
   }
@@ -49,6 +49,7 @@ export async function scanAlerts(ticker: Instrument['ticker'], lines: readonly D
   const results = await Promise.allSettled(candidates.map(async ({ line, after, frame }) => {
     const scale = frame ? await scales.get(frame) : undefined;
     if (signal.aborted || !hooks.active(line)) return;
+    const evaluate = prepareAlert(line,scale);
     let processed = 0;
     for (const [index, candle] of candles.entries()) {
       if (++processed % 512 === 0 && typeof document !== "undefined") {
@@ -56,7 +57,7 @@ export async function scanAlerts(ticker: Instrument['ticker'], lines: readonly D
         if (signal.aborted || !hooks.active(line)) return;
       }
       if (candle.time <= after) continue;
-      const result = checkAlert(line, candle, candles[index - 1], scale);
+      const result = evaluate(candle,candles[index - 1]);
       if (result) {
         hooks.fire(line, result);
         if (!line.alert?.repeat) break;

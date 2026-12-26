@@ -68,4 +68,27 @@ try {
   await request('/rules', secret, undefined, 'DELETE');
   assert.equal((await request('/rules', secret, [rule])).status,410);
   console.log('PASS подписка, дополнение минуты, повтор после 503, одно срабатывание и отключение');
+  // Двадцать сигналов на одном инструменте получают одну общую историю и шкалу.
+  const {scanAlerts} = await import('../src/drawings/alert-scan');
+  const candles = Array.from({length:10000},(_,i)=>({time:(i+1)*60,open:100,close:100,high:i%2000===1?110:101,low:99,volume:1}));
+  const urls = [];
+  globalThis.fetch = async url => {
+    urls.push(url);
+    if (url.endsWith('manifest.json')) return Response.json({dataVersion:6});
+    const i = Number(url.split('/').pop().split('.')[0]);
+    return Response.json({pages:10,updatedAt:'2026-12-01T00:00:00Z',dataVersion:6,
+      candles:Number.isNaN(i)?candles.slice(-15):candles.slice(9000-1000*i,10000-1000*i)});
+  };
+  const lines = Array.from({length:20},()=>({type:'fib-channel',points:[{time:60,price:100},{time:600000,price:101},{time:60,price:110}],
+    alert:{repeat:true,afterMinute:60,frame:'1m',ratio:0.5,enabled:true}}));
+  for (const same of [false,true]) {
+    urls.length=0;
+    let hits=0;
+    await scanAlerts('SBER',lines,new AbortController().signal,{snapshot(){},alreadyChecked:()=>same,
+      cursor(){},remember(){},active:()=>true,fire(){hits++;}});
+    assert.equal(hits,same?0:100);
+    assert.equal(urls.length,same?2:12);
+    assert.equal(new Set(urls).size,urls.length);
+  }
+  console.log('PASS общая шкала, 20 правил, 10 000 свечей, пропуск повторного снимка');
 } finally { globalThis.fetch = real; server.stop(true); }
