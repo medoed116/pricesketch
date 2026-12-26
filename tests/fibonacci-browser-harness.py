@@ -120,7 +120,9 @@ def chart_smoke(browser, alerts=False):
                   window.handles = [];
                   const commands = new WeakMap();
                   proto.moveTo = function(x,y) {
-                    commands.set(this, [{kind:'move',x,y}]);
+                    const previous = commands.get(this) || [];
+                    // Preserve the horizontal segment before the vertical move.
+                    commands.set(this, [...previous.slice(-3), {kind:'move',x,y}]);
                     return moveTo.call(this,x,y);
                   };
                   proto.lineTo = function(x,y) {
