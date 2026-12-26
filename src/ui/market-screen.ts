@@ -65,59 +65,41 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>) {
     const message = describeError(error);
     if (message) positionManager.setPortfolioMarketError(`Не удалось обновить котировки портфеля. ${message}`);
   });
-  positionManager.subscribeOpenTickers(() => portfolioPoll.checkNow());
-  const portfolioRequests = new Map<string, Promise<void>>();
-  const portfolioControllers = new Map<string, AbortController>();
+  // Смена графика не меняет состав портфеля. При изменении открытых тикеров
+  // setTask отменяет прежний опрос, в том числе при закрытии последней позиции.
+  let portfolio: Instrument[] = [];
+  function watchPortfolio(): void {
+    const previous = portfolio;
+    portfolio = positionManager.openTickers();
+    const active = new Set(portfolio.map(instrument => instrument.ticker));
+    for (const { ticker } of previous) if (!active.has(ticker)) positionManager.clearPortfolioMarket(ticker);
+    portfolioPoll.setTask(portfolio.length ? refreshPortfolioQuotes : undefined, true);
+    if (!portfolio.length) positionManager.setPortfolioMarketError();
+  }
+  positionManager.subscribeOpenTickers(watchPortfolio);
+  watchPortfolio();
+
   async function refreshPortfolioQuotes(signal: AbortSignal): Promise<void> {
-    const snapshot = positionManager.openTickers();
-    if (!snapshot.length) {
-      positionManager.setPortfolioMarketError();
-      return;
-    }
+    const snapshot = portfolio;
     const version = await loadDataVersion(signal);
-    const activeTickers = new Set<string>(snapshot.map(instrument => instrument.ticker));
-    for (const [ticker, controller] of portfolioControllers) if (!activeTickers.has(ticker)) {
-      controller.abort(); portfolioControllers.delete(ticker); portfolioRequests.delete(ticker);
-    }
-    await Promise.all(snapshot.map(async instrument => {
-      let job = portfolioRequests.get(instrument.ticker);
-      if (!job) {
-        const requestController = new AbortController();
-        const abortRequest = () => requestController.abort(signal.reason);
-        signal.addEventListener('abort', abortRequest, { once: true });
-        if (signal.aborted) abortRequest();
-        portfolioControllers.set(instrument.ticker, requestController);
-        job = (async () => {
-          const cacheKey = `${instrument.ticker}/1m${usesMinuteGrid('1m') ? `@${minuteGridVersion}` : ''}`;
-          const cached = await readHistory(cacheKey, version);
-          const cachedCandle = cached?.candles.at(-1);
-          if (cached && cachedCandle && !requestController.signal.aborted)
-            positionManager.setPortfolioMarket(instrument, { price: cachedCandle.close, time: cachedCandle.time }, cached.lastMinute, Boolean(moexClosure(cached.updatedAt, cached.closed)), Date.parse(cached.updatedAt) / 1000);
-          try {
-            const page = await loadMarketPage(instrument, '1m', 'tail', requestController.signal, 'no-cache', version);
-            const candle = page.candles.at(-1);
-            if (!candle || requestController.signal.aborted) return;
-            if (positionManager.openTickers().some(active => active.ticker === instrument.ticker)) {
-              positionManager.setPortfolioMarket(instrument, { price: candle.close, time: candle.time }, page.lastMinute, Boolean(moexClosure(page.updatedAt, page.closed)), Date.parse(page.updatedAt) / 1000);
-            }
-          } catch (error) {
-            if (!requestController.signal.aborted && !cachedCandle) throw error;
-          }
-        })().finally(() => {
-          signal.removeEventListener('abort', abortRequest);
-          portfolioControllers.delete(instrument.ticker); portfolioRequests.delete(instrument.ticker);
-        });
-        portfolioRequests.set(instrument.ticker, job);
+    const results = await Promise.allSettled(snapshot.map(async instrument => {
+      function apply(page?: MarketPage): void {
+        const candle = page?.candles.at(-1);
+        if (!page || !candle || signal.aborted) return;
+        positionManager.setPortfolioMarket(instrument, { price: candle.close, time: candle.time },
+          page.lastMinute, Boolean(moexClosure(page.updatedAt, page.closed)), Date.parse(page.updatedAt) / 1000);
       }
-      await job;
+      const key = instrument.ticker + '/1m';
+      const cached = await readHistory(key, version);
+      if (signal.aborted) return;
+      apply(cached);
+      apply(await loadMarketPage(instrument, '1m', 'tail', signal, 'no-cache', version));
     }));
     if (signal.aborted) throw signal.reason;
-    // Позиции, закрытые пока запрос выполнялся, не получают запоздалую цену.
-    for (const ticker of [...(lastPortfolioTickers ?? [])]) if (!activeTickers.has(ticker)) positionManager.clearPortfolioMarket(ticker as Instrument['ticker']);
-    lastPortfolioTickers = activeTickers;
+    const failure = results.find(result => result.status === 'rejected');
+    if (failure) throw failure.reason;
     positionManager.setPortfolioMarketError();
   }
-  let lastPortfolioTickers: Set<string> | undefined;
 
   function setTime(element: HTMLTimeElement, seconds?: number): void {
     if (seconds === undefined) {
@@ -173,7 +155,8 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>) {
       ? 'Последний опубликованный снимок старше 35 минут. Возможен сбой сбора или публикации.'
       : 'Снимок опубликован недавно, но по инструменту давно не было сделок. Это не означает сбой обновления.';
     closedBadge.hidden = !closure;
-    closedBadge.title = closure === 'hours' ? 'По московскому расписанию торгов' : 'Статус торгов на момент снимка';
+    closedBadge.textContent = closure === 'hours' ? 'Вне обычных часов торгов' : 'Торги недоступны по снимку';
+    closedBadge.title = closure === 'hours' ? 'Оценка по типовым часам МСК, возможны особые сессии' : 'Статус инструмента на момент снимка';
     chart.setCountdown(history.candles.at(-1)!, selection.frame, history);
   }
 
@@ -205,7 +188,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>) {
     } else {
       show(selection, history);
     }
-    void saveHistory(selection.key, history);
+    void saveHistory(selection.key, history, history.dataVersion);
   }
 
   async function refresh(selection: Selection, signal?: AbortSignal, fresh = false): Promise<void> {
@@ -306,12 +289,8 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>) {
           if (recovering || status.textContent?.startsWith(refreshError)) setStatus('');
         } finally {
           setLoading(selection, false);
-          if (requested === selection && displayed === selection && selection.history) {
-            updateSession(selection, selection.history);
-          }
         }
       });
-      portfolioPoll.setTask(signal => refreshPortfolioQuotes(signal), true);
     }
   }
 
@@ -342,7 +321,7 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>) {
       if (requested !== selection) return;
       if (history.updatedAt === selection.history?.updatedAt) {
         show(selection, history);
-        void saveHistory(selection.key, history);
+        void saveHistory(selection.key, history, history.dataVersion);
       }
       setStatus('');
     } catch (error) {
@@ -363,9 +342,11 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>) {
     legend.showCandle(shown, Boolean(candle));
     setTime(candleTime, shown?.time);
   });
-  window.setInterval(() => {
-    if (displayed?.history) updateSession(displayed, displayed.history);
-  }, 30_000);
+  function refreshSession(): void {
+    if (!document.hidden && displayed?.history) updateSession(displayed, displayed.history);
+  }
+  document.addEventListener('visibilitychange', refreshSession);
+  window.setInterval(refreshSession, 30_000);
   void select(findInstrument(preferences.ticker)!, preferences.timeframe);
   return positionManager;
 }

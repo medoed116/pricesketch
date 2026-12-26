@@ -1,4 +1,4 @@
-import { instruments, findInstrument } from '../data/instruments';
+import { findInstrument } from '../data/instruments';
 import type { InstrumentSpec } from '../position-engine/index';
 import { instrumentSpecFromPointValue, pointValue, resolveSideFeeBreakdown, DEFAULT_FEE_CONFIG } from '../position-engine/index';
 import type { Direction, FeeConfig, FeeSources } from '../position-engine/index';

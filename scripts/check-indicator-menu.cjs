@@ -187,7 +187,6 @@ const origin=process.env.MENU_URL||'http://127.0.0.1:4220/pricesketch/';
   await page.locator('#indicators-toggle').click();await page.locator('#strategies-open').click();await page.locator('#bounce-status + button').click();assert(await page.getByRole('heading',{name:'Отбои и пробои',exact:true}).isVisible());await page.locator('dialog[open] form button').click();
   // Chromium поддерживает эмуляцию safe-area; физический iPhone этим не подменяется.
   let safeArea=false;
-  const cdp=await context.newCDPSession(page);
   try{await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top:44,bottom:34,left:0,right:0}});safeArea=true;}catch{}
   if(safeArea){
    await page.locator('#indicators-toggle').click();let b=await page.locator('#indicators').boundingBox();assert(b.y>=44&&b.y+b.height<=844-34+1);await page.locator('#indicators > .debug-heading .debug-close').click();

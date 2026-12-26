@@ -75,6 +75,12 @@ def chart_smoke(browser):
                 data["candles"] = candles[-1:]
             route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
 
+        reports = []
+        def report(route):
+            reports.append(route.request.url)
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({
+                "builtAt": market["updatedAt"], "skipped": [], "stale": []}))
+        page.route("**/data/data-report.json", report)
         page.route("**/data/market/manifest.json", lambda route: route.fulfill(
             status=200, content_type="application/json", body=json.dumps({"dataVersion": market["dataVersion"]})))
         page.route("**/data/market/*/*/0.json", feed)
@@ -124,7 +130,10 @@ def chart_smoke(browser):
         page.locator("#indicators > header .debug-close").click()
         print("PASS EMA bundle persistence and removed duplicates", flush=True)
         # The existing About disclosure retains all three attribution/license links.
+        assert not reports, "Скрытый отчёт не должен загружаться при запуске"
         page.locator("#about-toggle").click()
+        expect(page.locator("#data-report-status")).to_contain_text("пропущено свечей: 0")
+        assert len(reports) == 1
         about = page.locator("#about-dialog")
         expect(about).to_be_visible()
         # Rare actions are grouped, collapsed initially, and individually reachable.
@@ -889,6 +898,16 @@ def main():
                         print(engine.name + ": " + result, flush=True)
                         assert page.locator("body").get_attribute("data-test") == "pass", result
                         assert not errors, errors
+                    finally:
+                        context.close()
+                    context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+                    try:
+                        page = context.new_page()
+                        page.goto(BASE + "tests/position-ui-harness.html")
+                        page.wait_for_selector("body[data-test]", state="attached")
+                        result = page.locator("#harness-result").inner_text()
+                        print(engine.name + ": " + result, flush=True)
+                        assert page.locator("body").get_attribute("data-test") == "pass", result
                     finally:
                         context.close()
                     chart_smoke(browser)

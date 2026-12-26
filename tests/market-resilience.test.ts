@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { filterCandles } from '../scripts/candle-quality';
 import type { SkippedCandle } from '../scripts/candle-quality';
 import { preservePrevious } from '../scripts/market-fallback';
-import { combineCandles, firstChangedCandle } from '../src/data/market';
+import { combineCandles, firstChangedCandle, loadDataVersion, loadMarketPage } from '../src/data/market';
 import { getCandles } from '../src/data/moex';
-import { timeframes } from '../src/data/instruments';
+import { instruments, timeframes } from '../src/data/instruments';
 
 const time = Date.parse('2026-12-04T13:00:00+03:00') / 1000;
 const valid = { time, open: 100, high: 105, low: 95, close: 101, volume: 20 };
@@ -197,4 +197,41 @@ test('corrupt new Fibonacci backup is not treated as missing', async () => {
   } finally {
     await rm(output, { recursive: true, force: true });
   }
+});
+
+test('слияние упорядоченных страниц совпадает с эталоном на пересечениях и пропусках', () => {
+  const bars = (times: number[], close: number) => Object.freeze(times.map(time => Object.freeze({ ...valid, time, close })));
+  for (const left of [[], [1, 2, 4, 5], [3, 8], [9, 10]]) {
+    for (const right of [[], [0, 2, 3], [1, 2, 4, 5], [2, 6, 7], [11]]) {
+      const a = bars(left, 100), b = bars(right, 102);
+      const expected = [...new Map([...a, ...b].map(bar => [bar.time, bar])).values()].sort((x, y) => x.time - y.time);
+      expect(combineCandles(a, b)).toEqual(expected);
+    }
+  }
+});
+
+test('общий запрос версии переживает отмену одного окна, следующий запрос читает новую версию', async () => {
+  const original = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = (async () => Response.json({ dataVersion: ++requests })) as typeof fetch;
+  try {
+    const controller = new AbortController();
+    const first = loadDataVersion(controller.signal).catch(error => error.name);
+    const second = loadDataVersion();
+    controller.abort();
+    expect(await first).toBe('AbortError');
+    expect(await second).toBe(1);
+    expect(await loadDataVersion()).toBe(2);
+  } finally { globalThis.fetch = original; }
+});
+
+test('клиент отклоняет повреждённый OHLCV и не принимает строку за статус торгов', async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const patch of [{ candles: [{ ...valid, low: 110 }] }, { candles: [{ ...valid, volume: -1 }] }, { closed: 'false' }]) {
+      globalThis.fetch = (async () => Response.json({ dataVersion: 6, updatedAt: '2027-01-08T10:00:00Z',
+        pages: 1, candles: [valid], ...patch })) as typeof fetch;
+      await expect(loadMarketPage(instruments[0], '1m', 0, undefined, 'no-cache', 6)).rejects.toThrow(/некорректный/);
+    }
+  } finally { globalThis.fetch = original; }
 });

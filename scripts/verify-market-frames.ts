@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { aggregateCandles } from '../src/data/aggregate';
-import { verifyMarketGrouping, uncertainParentBuckets } from './market-grouping-verification';
+import { verifyMarketGrouping, uncertainParentBuckets, verifyTradingPeriods } from './market-grouping-verification';
 import { instruments, minuteGridVersion, usesMinuteGrid } from '../src/data/instruments';
 import type { MarketPage } from '../src/data/market';
 import type { MoexCandle } from '../src/data/moex';
@@ -10,11 +10,11 @@ import { findContracts, loadMoexHistory } from './market-moex';
 import { getMoscowDate } from '../src/data/moscow-time';
 
 const frames = [
-  { source: '1m', frame: '5m', inputSeconds: 60, outputSeconds: 300 },
-  { source: '1m', frame: '15m', inputSeconds: 60, outputSeconds: 900 },
-  { source: '1m', frame: '30m', inputSeconds: 60, outputSeconds: 1800 },
-  { source: '1h', frame: '3h', inputSeconds: 3600, outputSeconds: 10800 },
-  { source: '1h', frame: '4h', inputSeconds: 3600, outputSeconds: 14400 },
+  { source: '1m', frame: '5m', outputSeconds: 300 },
+  { source: '1m', frame: '15m', outputSeconds: 900 },
+  { source: '1m', frame: '30m', outputSeconds: 1800 },
+  { source: '1h', frame: '3h', outputSeconds: 10800 },
+  { source: '1h', frame: '4h', outputSeconds: 14400 },
 ] as const;
 const ohlcv = ['open', 'high', 'low', 'close', 'volume'] as const;
 let criticalDifferences = 0;
@@ -33,6 +33,7 @@ async function readHistory(dir: string): Promise<MarketPage> {
   const pages = [first, ...await Promise.all(Array.from({ length: first.pages - 1 }, (_, i) => readPage(i + 1)))];
   pages.forEach((page, index) => {
     const label = `${dir}/${index}.json`;
+    assert.equal(page.dataVersion, first.dataVersion, label);
     assert.equal(page.updatedAt, first.updatedAt, label);
     assert.equal(page.pages, first.pages, label);
     assert.equal(page.lastMinute, first.lastMinute, label);
@@ -129,18 +130,31 @@ for (const instrument of instruments) {
     continue;
   }
   const root = `dist/data/market/${instrument.ticker}`;
-  const [minute, ten, hour] = await Promise.all(['1m', '10m', '1h'].map(frame => readHistory(`${root}/${frame}`)));
+  const [minute, ten, hour, day, week, month] = await Promise.all(['1m', '10m', '1h', 'D', 'W', 'M'].map(frame => readHistory(`${root}/${frame}`)));
   const lastMinute = minute.candles.at(-1)!.time;
   assert.equal(minute.lastMinute, lastMinute, `${instrument.ticker} · последняя минута`);
 
-  for (const { source, frame, inputSeconds, outputSeconds } of frames) {
+  for (const [frame, page] of Object.entries({ '10m': ten, '1h': hour, D: day, W: week, M: month })) {
+    const label = instrument.ticker + ' · ' + frame;
+    assert.equal(page.updatedAt, minute.updatedAt, label);
+    assert.equal(page.dataVersion, minute.dataVersion, label);
+    assert.equal(page.lastMinute, lastMinute, label);
+  }
+  verifyCandles(minute.candles, 60, instrument.ticker + ' 1m');
+  verifyCandles(ten.candles, 600, instrument.ticker + ' 10m');
+  verifyCandles(hour.candles, 3600, instrument.ticker + ' 1h');
+  verifyCandles(day.candles, 1, instrument.ticker + ' D');
+  verifyTradingPeriods(day.candles, week.candles, month.candles, instrument.ticker);
+  console.log(instrument.ticker + ' · проверены торговые даты D и агрегация W/M');
+
+  for (const { source, frame, outputSeconds } of frames) {
     const label = `${instrument.ticker} ${frame}`;
     const input = source === '1m' ? minute : hour;
     const output = await readHistory(`${root}/${frame}`);
     assert.equal(output.updatedAt, input.updatedAt, label);
     assert.equal(output.lastMinute, lastMinute, label);
     if (usesMinuteGrid(frame)) assert.equal(output.minuteGridVersion, minuteGridVersion, label);
-    verifyCandles(input.candles, inputSeconds, `${instrument.ticker} ${source}`);
+    assert.equal(output.dataVersion, input.dataVersion, label);
     verifyCandles(output.candles, outputSeconds, label);
     const permitted = frame === '3h' || frame === '4h'
       ? uncertainParentBuckets(hour.candles, minute.candles, ten.candles, frame)
@@ -150,7 +164,6 @@ for (const instrument of instruments) {
     console.log(`${label}: сверено ${output.candles.length} свечей с ${input.candles.length} свечами ${source}`);
   }
 
-  assert.equal(ten.updatedAt, minute.updatedAt, `${instrument.ticker} · снимок 10m`);
   const nativeTen = new Set(ten.candles.map(candle => candle.time));
   const observedByBucket = new Map<number, number[]>();
   for (const candle of minute.candles) {

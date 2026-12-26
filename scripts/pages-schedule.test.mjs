@@ -43,3 +43,13 @@ test('недоступность одного источника не мешае
   assert.doesNotMatch(JSON.stringify(result), /fixture-token/);
   assert.match(formatSummary(result), /недоступна: HTTP 403/);
 });
+
+test('пауза 00:01–07:01 МСК не даёт ложной тревоги и не скрывает пропуск утром', () => {
+  const at = time => Date.parse('2027-01-01T' + time + ':00+03:00');
+  const recorded = (id, time) => run(id, 1, { created_at: new Date(at(time)).toISOString(), run_started_at: null });
+  for (const [time, expected] of [['07:01', 15], ['07:46', 60]]) {
+    const result = summarizeSchedule({ workflow_runs: [recorded(1, '00:01'), recorded(2, time)] }, at('08:00'));
+    assert.equal(result.maxGapMinutes, expected);
+    assert.equal(result.observedGapsOverThreshold, expected > 30 ? 1 : 0);
+  }
+});

@@ -1,9 +1,9 @@
+import { snapshotLifetimeMs } from './market-freshness';
 import { getMoscowDate, moscowTimeToUnixSeconds, moscowTimeZone } from './moscow-time';
 
 const moscowClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: moscowTimeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
-const snapshotLifetime = 90 * 60 * 1000;
 const workingDay = { open: '06:50', close: '23:50' };
 const weekend = { open: '09:50', close: '19:00' };
 
@@ -26,5 +26,5 @@ function outsideMoexHours(time: number): boolean {
 export function moexClosure(updatedAt: string, closed?: boolean, now = Date.now()): 'hours' | 'snapshot' | undefined {
   if (outsideMoexHours(now)) return 'hours';
   const time = Date.parse(updatedAt);
-  if (closed && time <= now && now - time < snapshotLifetime && !outsideMoexHours(time)) return 'snapshot';
+  if (closed && time <= now && now - time <= snapshotLifetimeMs && !outsideMoexHours(time)) return 'snapshot';
 }

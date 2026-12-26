@@ -1,3 +1,4 @@
+import { getMoscowDate } from '../src/data/moscow-time';
 import assert from 'node:assert/strict';
 import { aggregateCandles, candleStart } from '../src/data/aggregate';
 import type { MoexCandle } from '../src/data/moex';
@@ -39,4 +40,37 @@ export function uncertainParentBuckets(
     if (!nativeHours.has(hour)) parents.add(candleStart(hour, frame));
   }
   return parents;
+}
+
+// Независимая сверка по датам нативных D. Границы периодов считаем без candleStart.
+// Дневная свеча уже включает ДСВД своей торговой даты. Пропущенные даты не достраиваем.
+export function verifyTradingPeriods(daily: readonly MoexCandle[], weekly: readonly MoexCandle[],
+  monthly: readonly MoexCandle[], ticker: string): void {
+  const weeks: MoexCandle[] = [], months: MoexCandle[] = [];
+  function add(bars: MoexCandle[], time: number, day: MoexCandle) {
+    const bar = bars.at(-1);
+    if (!bar || bar.time !== time) {
+      bars.push({ ...day, time });
+      return;
+    }
+    bar.high = Math.max(day.high, bar.high);
+    bar.low = Math.min(day.low, bar.low);
+    bar.close = day.close;
+    bar.volume += day.volume;
+  }
+  let previous = '';
+  assert.ok(daily.length, ticker + ' · нет D');
+  for (const day of daily) {
+    const date = getMoscowDate(new Date(day.time * 1000));
+    assert.ok(date > previous, ticker + ' · повтор или нарушение порядка торговых дат D ' + date);
+    previous = date;
+    const midnight = Date.parse(date + 'T00:00:00+03:00') / 1000;
+    const weekday = new Date(date + 'T00:00:00Z').getUTCDay() || 7;
+    add(weeks, midnight - (weekday - 1) * 86400, day);
+    add(months, Date.parse(date.slice(0, 7) + '-01T00:00:00+03:00') / 1000, day);
+  }
+  for (const [frame, expected, published] of [['W', weeks, weekly], ['M', months, monthly]] as const) {
+    assert.equal(published.length, expected.length, ticker + ' · число свечей ' + frame);
+    expected.forEach((bar, i) => assert.deepEqual(published[i], bar, ticker + ' · ' + frame + ' из D, начало ' + bar.time));
+  }
 }

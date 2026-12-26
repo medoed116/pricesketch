@@ -1,3 +1,5 @@
+export const snapshotLifetimeMs = 35 * 60_000;
+
 export type MarketFreshness = 'closed' | 'unknown' | 'stale-snapshot' | 'quiet-market' | 'recent-trade';
 
 /**
@@ -16,7 +18,7 @@ export function marketFreshness(input: {
   if (input.closed) return 'closed';
   const published = Date.parse(input.updatedAt);
   if (!Number.isFinite(published)) return 'unknown';
-  if (input.nowMs - published > (input.maxSnapshotAgeMs ?? 35 * 60_000)) return 'stale-snapshot';
+  if (input.nowMs - published > (input.maxSnapshotAgeMs ?? snapshotLifetimeMs)) return 'stale-snapshot';
   if (input.lastMinute === undefined || !Number.isFinite(input.lastMinute)) return 'unknown';
   if (input.nowMs - input.lastMinute * 1000 > (input.quietTradeAgeMs ?? 20 * 60_000)) return 'quiet-market';
   return 'recent-trade';

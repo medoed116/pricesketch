@@ -1,3 +1,7 @@
+import { appendFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { shouldCollectAt } from './moex-session-gate.mjs';
+
 // Fallback-only GitHub workflow dispatch: skip expensive publication when native
 // schedule already started successfully or is still active in this quarter-hour.
 // The caller is cron-job.org; no external proxy or extra secret is required.
@@ -25,9 +29,20 @@ export async function checkFallback({token, fetcher=fetch, now=Date.now()}) {
   const payload=await response.json();
   return shouldRunFallback(payload.workflow_runs,now);
 }
-if (process.argv[1] && import.meta.url === new URL('file://'+process.argv[1]).href) {
-  const shouldRun=await checkFallback({token:process.env.GITHUB_TOKEN});
-  const {appendFile}=await import('node:fs/promises');
-  await appendFile(process.env.GITHUB_OUTPUT, 'should_run='+(shouldRun?'true':'false')+'\n');
-  console.log(shouldRun?'Fallback required: no recent healthy scheduled run':'Fallback skipped: scheduled run already healthy');
+
+export async function shouldPublish({ event, fallbackOnly, token, now = Date.now(), fetcher }) {
+  const fallback = event === 'workflow_dispatch' && fallbackOnly;
+  if (!fallback && event !== 'schedule') return true;
+  if (!shouldCollectAt(new Date(now))) return false;
+  return fallback ? checkFallback({ token, now, fetcher }) : true;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const shouldRun = await shouldPublish({
+    event: process.env.GITHUB_EVENT_NAME,
+    fallbackOnly: process.env.FALLBACK_ONLY === 'true',
+    token: process.env.GITHUB_TOKEN,
+  });
+  await appendFile(process.env.GITHUB_OUTPUT, 'should_run=' + shouldRun + '\n');
+  console.log(shouldRun ? 'Сбор разрешён' : 'Ночное окно или недавний штатный запуск, сбор пропущен');
 }
