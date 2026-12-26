@@ -34,7 +34,15 @@ export function summarizeSchedule(payload, now) {
     byId.set(run.id, item);
   }
   const runs = [...byId.values()].sort((a, b) => b.created - a.created || b.id - a.id).slice(0, sampleSize);
-  const gaps = runs.slice(1).map((run, i) => (runs[i].created - run.created) / minute);
+  // Штатный перерыв с 21:01 до 04:01 UTC заменяет 27 ночных слотов.
+  // Убираем из разрыва только плановую паузу. Пропуски до и после неё остаются видны.
+  const gaps = runs.slice(1).map((run, i) => {
+    const end = runs[i].created;
+    const day = 1440 * minute;
+    const morning = 241 * minute;
+    const nights = Math.floor((end - morning) / day) - Math.floor((run.created - morning) / day);
+    return Math.max(0, (end - run.created) / minute - nights * (420 - nominal));
+  });
   const queue = runs.filter(run => run.started !== null).map(run => (run.started - run.created) / minute);
   const last = runs[0];
   return {
@@ -101,7 +109,7 @@ export function formatSummary({ schedule, snapshot }) {
     lines.push('- Возраст опубликованного снимка, мин: ' + snapshot.ageMinutes,
       '- Устаревшие / неполные инструменты: ' + snapshot.staleInstruments + ' / ' + snapshot.incompleteInstruments);
   } else lines.push('- Опубликованный снимок недоступен: ' + snapshot.reason);
-  lines.push('Интервалы рассчитаны по времени создания записей GitHub, а не плановым моментам cron. Возраст снимка — от начала сбора, не от последней сделки. Это наблюдения, не доказательство пропущенных запусков или закрытия биржи.');
+  lines.push('Интервалы рассчитаны по времени создания записей GitHub с вычетом плановой ночной паузы. Возраст снимка — от начала сбора, не от последней сделки. Это наблюдения, не доказательство пропущенных запусков или закрытия биржи.');
   return lines.join('\n') + '\n';
 }
 

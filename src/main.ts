@@ -1,3 +1,4 @@
+import { createMarketPoller } from './data/market-polling';
 import { installIndicatorMenu } from './ui/indicator-menu';
 import { fitStandaloneViewport } from "./ui/standalone-viewport";
 import { moscowTimeZone } from './data/moscow-time';
@@ -36,41 +37,30 @@ document.querySelector<HTMLButtonElement>('#clear-candle-cache')!.addEventListen
 
 const reportStatus = document.querySelector<HTMLElement>('#data-report-status')!;
 let latestReportTime = 0;
-let reportRequest: Promise<void> | undefined;
+const reportPoll = createMarketPoller(() => {
+  if (!latestReportTime) reportStatus.textContent = 'Последняя сборка: отчёт недоступен.';
+});
 
-function refreshDataReport(): Promise<void> {
-  if (reportRequest) return reportRequest;
-  reportRequest = (async () => {
-    try {
-      const response = await fetch(import.meta.env.BASE_URL + 'data/data-report.json', { cache: 'no-store' });
-      if (!response.ok) throw new Error('Отчёт недоступен');
-      const report = await response.json() as { builtAt: string; skipped: unknown[]; stale: { ticker: string }[] };
-      const builtAt = Date.parse(report.builtAt);
-      if (!Number.isFinite(builtAt) || !Array.isArray(report.skipped) || !Array.isArray(report.stale)) {
-        throw new Error('Некорректный отчёт');
-      }
-      if (builtAt < latestReportTime) return;
-      latestReportTime = builtAt;
-      const time = new Intl.DateTimeFormat('ru-RU', { timeZone: moscowTimeZone, hour: '2-digit', minute: '2-digit' })
-        .format(new Date(builtAt));
-      const tickers = report.stale.map(item => item.ticker).join(', ') || 'нет';
-      reportStatus.textContent =
-        `Последняя сборка: ${time} МСК, пропущено свечей: ${report.skipped.length}, тикеры с устаревшими данными: ${tickers}`;
-    } catch {
-      if (!latestReportTime) reportStatus.textContent = 'Последняя сборка: отчёт недоступен.';
-    }
-  })().finally(() => { reportRequest = undefined; });
-  return reportRequest;
+async function refreshDataReport(signal: AbortSignal): Promise<void> {
+  const response = await fetch(import.meta.env.BASE_URL + 'data/data-report.json', { cache: 'no-store', signal });
+  if (!response.ok) throw new Error('Отчёт недоступен');
+  const report = await response.json() as { builtAt: string; skipped: unknown[]; stale: { ticker: string }[] };
+  const builtAt = Date.parse(report.builtAt);
+  if (!Number.isFinite(builtAt) || !Array.isArray(report.skipped) || !Array.isArray(report.stale)) {
+    throw new Error('Некорректный отчёт');
+  }
+  if (signal.aborted || builtAt <= latestReportTime) return;
+  latestReportTime = builtAt;
+  const time = new Intl.DateTimeFormat('ru-RU', { timeZone: moscowTimeZone, hour: '2-digit', minute: '2-digit' })
+    .format(new Date(builtAt));
+  const tickers = report.stale.map(item => item.ticker).join(', ') || 'нет';
+  reportStatus.textContent =
+    `Последняя сборка: ${time} МСК, пропущено свечей: ${report.skipped.length}, тикеры с устаревшими данными: ${tickers}`;
 }
 
-void refreshDataReport();
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) void refreshDataReport();
-});
-window.addEventListener('pageshow', () => { void refreshDataReport(); });
-window.setInterval(() => {
-  if (!document.hidden) void refreshDataReport();
-}, 30_000);
+// Отчёт нужен только пока виден диалог. Опрос самих свечей независим.
+document.querySelector('#about-toggle')!.addEventListener('click', () => reportPoll.setTask(refreshDataReport, true));
+document.querySelector('#about-dialog')!.addEventListener('close', () => reportPoll.setTask());
 
 fitStandaloneViewport();
 // Общий размер видимой области для полноэкранных диалогов.

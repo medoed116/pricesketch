@@ -1,3 +1,4 @@
+import { moexClosure } from '../src/data/market-session';
 import { expect, test } from 'bun:test';
 import { marketFreshness } from '../src/data/market-freshness';
 
@@ -18,4 +19,12 @@ test('unknown timestamps do not claim market failure', () => {
 });
 test('recent trade with recent publication', () => {
   expect(marketFreshness({ ...base, lastMinute: (nowMs - 5 * 60_000) / 1000 })).toBe('recent-trade');
+});
+
+test('устаревший статус инструмента не скрывает сбой публикации в обычные часы', () => {
+  const stamp = (minutes: number) => new Date(nowMs - minutes * 60000).toISOString();
+  expect(moexClosure(stamp(35), true, nowMs)).toBe('snapshot');
+  for (const age of [36, 89, -1]) expect(moexClosure(stamp(age), true, nowMs)).toBeUndefined();
+  expect(moexClosure(stamp(1), undefined, nowMs)).toBeUndefined();
+  expect(moexClosure(stamp(1), false, nowMs)).toBeUndefined();
 });

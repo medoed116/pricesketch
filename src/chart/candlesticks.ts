@@ -4,7 +4,7 @@ import { mountSmc } from './smc-integration';
 import { mountPriceAction } from './price-action-integration';
 import { mountProfitunity } from './profitunity-integration';
 import { harmonicOverlay } from './harmonic-overlay';
-import { CandlestickSeries, LineSeries, HistogramSeries } from 'lightweight-charts';
+import { CandlestickSeries, HistogramSeries } from 'lightweight-charts';
 import type { ISeriesApi, Logical, MouseEventParams, UTCTimestamp } from 'lightweight-charts';
 import { createSeriesMarkers } from 'lightweight-charts';
 import type { MoexCandle } from '../data/moex';

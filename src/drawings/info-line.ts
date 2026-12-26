@@ -5,7 +5,6 @@ import type { Transform } from './shapes';
 import { calculateNotional, calculatePnlPercent, evaluatePositionValuation } from '../position-engine/index';
 
 const signed = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
-const money = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 const quantity = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 4 });
 
 export function infoLine(points: readonly DrawingPoint[], pixels: Pixel[], transform: Transform, drawing?: { badgeAnchor?: 'left' | 'center' | 'right'; badgeVertical?: 'above' | 'on' | 'below'; badgeHorizontal?: 'left' | 'center' | 'right'; positionLink?: import('./model').PositionLink; style?: { color: string } }): Overlay {

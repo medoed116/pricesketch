@@ -19,6 +19,10 @@ on:
       - '.github/workflows/pages.yml'
       - 'scripts/pages-baseline.mjs'
       - 'scripts/pages-baseline.test.mjs'
+      - 'scripts/moex-session-gate*.mjs'
+      - 'scripts/pages-fallback-gate*.mjs'
+      - 'scripts/verify-market-frames.ts'
+      - 'scripts/market-grouping-verification.ts'
       - 'scripts/pages-schedule.mjs'
       - 'scripts/pages-schedule.test.mjs'
       - 'src/data/moex.ts'
@@ -27,7 +31,9 @@ on:
       - 'scripts/fetch-moex.ts'
       - 'tests/moex-background-retry.test.ts'
   schedule:
-    - cron: "1,16,31,46 * * * *"
+    # 07:01–23:46 МСК и итоговый сбор в 00:01 МСК, включая выходные.
+    - cron: "1,16,31,46 4-20 * * *"
+    - cron: "1 21 * * *"
 
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('github-pages-pr-{0}', github.event.pull_request.number) || 'github-pages' }}
@@ -45,24 +51,13 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Проверить календарь срочного рынка и необходимость резервной сборки
+      - name: Проверить окно сбора и необходимость резервной сборки
         id: decision
         env:
           GITHUB_TOKEN: ${{ github.token }}
           FALLBACK_ONLY: ${{ inputs.fallback_only }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "schedule" || "$FALLBACK_ONLY" == "true" ]]; then
-            node scripts/moex-session-gate.mjs
-            if [[ -f /tmp/pricesketch-market-closed ]]; then
-              echo "should_run=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$FALLBACK_ONLY" == "true" ]]; then
-            node scripts/pages-fallback-gate.mjs
-          else
-            echo "should_run=true" >> "$GITHUB_OUTPUT"
-          fi
+          node scripts/pages-fallback-gate.mjs
   build:
     needs: fallback_gate
     if: needs.fallback_gate.outputs.should_run == 'true'

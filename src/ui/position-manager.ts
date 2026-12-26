@@ -1,13 +1,13 @@
 import {
   aggregateClosedSlices, allocateEntryFee, applyPartialClose, calculateManualEntry, calculateNotional,
   calculatePnlPercent, calculatePositionPortfolio, openPositionRecord,
-  pointValue, recalculateClosedSlice, remainingEntryFee, sideFeeBreakdown, DEFAULT_FEE_CONFIG, resolveSideFeeBreakdown,
+  pointValue, recalculateClosedSlice, remainingEntryFee, DEFAULT_FEE_CONFIG, resolveSideFeeBreakdown,
 } from '../position-engine/index';
 import type { InstrumentSpec, PositionRecord } from '../position-engine/index';
 import { findInstrument } from '../data/instruments';
 import type { Instrument } from '../data/instruments';
 import type { mountChart } from '../chart/candlesticks';
-import type { BadgeAnchor, Drawing, DrawingPoint } from '../drawings/model';
+import type { Drawing, DrawingPoint } from '../drawings/model';
 import { resolveFinancialSelection,isPromotableLine,isEditablePortfolioLine,validFinancialAnchor } from '../drawings/financial-selection';
 import { loadPositionPortfolio, savePositionPortfolio } from '../storage/position-portfolio';
 import type { PositionPortfolioState, StorageLike, TradeJournalEntry } from '../storage/position-portfolio';
@@ -97,7 +97,6 @@ const priceText = (value: number | null | undefined): string => value === null |
   ? '—' : value.toLocaleString('ru-RU', { maximumFractionDigits: 8 });
 const percent = (value: number | null | undefined): string => value === null || value === undefined || !Number.isFinite(value)
   ? '—' : `${value.toLocaleString('ru-RU', { maximumFractionDigits: 2 })}%`;
-const isBadgeAnchor = (value: string): value is BadgeAnchor => value === 'left' || value === 'center' || value === 'right';
 
 function specForInstrument(instrument: Instrument, stored?: InstrumentSpec, defaultFee = DEFAULT_FEE_CONFIG): InstrumentSpec {
   if (stored) return { ...stored, ticker: instrument.ticker, fee: defaultFee };
@@ -140,7 +139,6 @@ export function installPositionManager(chart: ChartBridge): {
   let promotionDraft:{ticker:string;line:Drawing}|undefined;
   let entryPriceEdited = false;
   let editingPositionId: string | undefined;
-  let activeTab: 'entry' | 'open' | 'journal' = 'entry';
   let suppressDrawingSync = false;
   let editingJournalId: string | undefined;
   const expandedPositions = new Set<string>();
@@ -148,6 +146,7 @@ export function installPositionManager(chart: ChartBridge): {
   let toolbarDisplayMode = 0;
   let swipeStart: { x: number; y: number } | undefined;
   let swipeConsumed = false;
+  const returnFormat = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   let toolbarPercent = '—';
   let toolbarPnl = '—';
   const renderToolbarValue = () => {
@@ -269,7 +268,6 @@ export function installPositionManager(chart: ChartBridge): {
     try { return await operation(); } finally { pendingOperations.delete(id); }
   }
   function setTab(tab: 'entry' | 'open' | 'journal'): void {
-    activeTab = tab;
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-position-tab]')) {
       button.setAttribute('aria-pressed', String(button.dataset.positionTab === tab));
     }
@@ -353,7 +351,7 @@ export function installPositionManager(chart: ChartBridge): {
         try {
           await applyLocalPortfolioImport(importPlan!, depositCheckbox.checked, followCheckbox.checked);
           importPlan = undefined; importPreview.hidden = true; importPreview.replaceChildren(); importFile.value = '';
-          resetEntryForm(); render(); setTab('open'); announce('Импорт завершён. Существующие ID не изменялись.');
+          resetEntryForm(); setTab('open'); announce('Импорт завершён. Существующие ID не изменялись.');
           if (dialog.open) dialog.close();
         } catch (error) { announce(error instanceof Error ? error.message : 'Импорт не сохранён.', true); }
         finally { apply.disabled = false; }
@@ -885,8 +883,6 @@ export function installPositionManager(chart: ChartBridge): {
       brokerEntryFeeSlice: recalculated.brokerEntryFeeSlice, exchangeEntryFeeSlice: recalculated.exchangeEntryFeeSlice,
       brokerExitFee: recalculated.brokerExitFee, exchangeExitFee: recalculated.exchangeExitFee };
     const journal = state.journal.map(item => item.id === slice.id ? updatedSlice : item);
-    const aggregate = aggregateClosedSlices(journal.filter(item => item.positionId === slice.positionId));
-    const openLots = initialLots - aggregate.closeLots;
     const updatedPosition: PositionRecord | undefined = position ? reconcilePositionJournal(position, journal) : undefined;
     if (!persist({ ...state, positions: updatedPosition ? state.positions.map(item => item.id === updatedPosition.id ? updatedPosition : item) : state.positions, journal })) return 'not_saved';
     const synced = await syncProjection(slice.ticker);
@@ -930,63 +926,75 @@ export function installPositionManager(chart: ChartBridge): {
     const value = document.createElement('button'); value.type = 'button'; value.className = className; value.textContent = label;
     value.addEventListener('click', action); return value;
   }
-  function renderAccount(host: HTMLElement): void {
-    host.replaceChildren();
-    const summary = calculatePositionPortfolio({ initialDeposit: state.settings.initialDeposit, closedSlices: state.journal,
+  function portfolioSummary() {
+    return calculatePositionPortfolio({ initialDeposit: state.settings.initialDeposit, closedSlices: state.journal,
       positions: state.positions, quotes: Object.fromEntries(prices), specs: state.settings.instrumentSpecs, defaultFeeConfig: state.settings.defaultFeeConfig,
       includeCommissionInRisk: state.settings.includeCommissionInRisk });
-    const card = document.createElement('div'); card.className = 'position-account-grid';
-    card.append(row('Денежный баланс', money(summary.account?.cashBalance)));
-    card.append(row('Эквити', summary.quotesComplete ? money(summary.account?.equity) : '—'));
-    card.append(row('Доходность', !state.settings.initialDeposit || !summary.quotesComplete || !summary.account ? '—'
-      : `${summary.account.equity >= state.settings.initialDeposit ? '+' : ''}${((summary.account.equity - state.settings.initialDeposit) / state.settings.initialDeposit * 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`));
-    card.append(row('Плавающий чистый PnL', summary.quotesComplete ? money(summary.openNetPnL) : '—'));
-    card.append(row('Номинал по доступным котировкам', money(summary.totalNotional)));
-    card.append(row('Занятое ГО', summary.marginUnknown ? 'Неизвестно: проверьте спецификации' : money(summary.marginUsed)));
-    card.append(row('Свободные средства', summary.freeFunds === null ? 'Неизвестно из-за ГО' : money(summary.freeFunds)));
-    host.append(card);
-    if (!state.settings.initialDeposit) {
-      const hint = document.createElement('p'); hint.className = 'position-hint'; hint.textContent = 'Задайте начальный депозит для расчёта эквити и доходности.'; host.append(hint);
-    }
-    if (!summary.quotesComplete) {
-      const hint = document.createElement('p'); hint.className = 'position-hint'; hint.textContent = 'Для части тикеров нет котировки в текущей сессии; их плавающий PnL не включён в эквити.'; host.append(hint);
-    }
   }
-  function refreshLiveValues(): void {
-    const summary = calculatePositionPortfolio({ initialDeposit: state.settings.initialDeposit, closedSlices: state.journal,
-      positions: state.positions, quotes: Object.fromEntries(prices), specs: state.settings.instrumentSpecs, defaultFeeConfig: state.settings.defaultFeeConfig,
-      includeCommissionInRisk: state.settings.includeCommissionInRisk });
-    const accountValues: Record<string, string> = {
-      'Денежный баланс': money(summary.account?.cashBalance), 'Эквити': summary.quotesComplete ? money(summary.account?.equity) : '—',
-      'Плавающий чистый PnL': summary.quotesComplete ? money(summary.openNetPnL) : '—', 'Номинал по доступным котировкам': summary.quotesComplete ? money(summary.totalNotional) : '—',
+  type Summary = ReturnType<typeof portfolioSummary>;
+
+  function accountValues(summary: Summary): Record<string, string> {
+    return {
+      'Денежный баланс': money(summary.account?.cashBalance),
+      'Эквити': summary.quotesComplete ? money(summary.account?.equity) : '—',
+      'Доходность': toolbarPercent,
+      'Плавающий чистый PnL': toolbarPnl,
+      'Номинал по доступным котировкам': money(summary.totalNotional),
       'Занятое ГО': summary.marginUnknown ? 'Неизвестно: проверьте спецификации' : money(summary.marginUsed),
       'Свободные средства': summary.freeFunds === null ? 'Неизвестно из-за ГО' : money(summary.freeFunds),
     };
-    const returnValue = state.settings.initialDeposit > 0 && summary.quotesComplete && summary.account
-      ? `${summary.account.equity >= state.settings.initialDeposit ? '+' : ''}${((summary.account.equity - state.settings.initialDeposit) / state.settings.initialDeposit * 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
-      : '—';
+  }
+  function renderAccount(host: HTMLElement, summary: Summary, values: Record<string, string>): void {
+    const card = document.createElement('div'); card.className = 'position-account-grid';
+    for (const [label, value] of Object.entries(values)) card.append(row(label, value));
+    host.replaceChildren(card);
+    if (!state.settings.initialDeposit) {
+      const hint = document.createElement('p'); hint.className = 'position-hint'; hint.textContent = 'Задайте начальный депозит для расчёта эквити и доходности.'; host.append(hint);
+    }
+    const hint = document.createElement('p');
+    hint.className = 'position-hint position-missing-quotes';
+    hint.textContent = 'Для части тикеров нет котировки в текущей сессии. Их плавающий PnL не включён в эквити.';
+    hint.hidden = summary.quotesComplete;
+    host.append(hint);
+  }
+  function updateToolbar(summary: Summary): void {
+    const deposit = state.settings.initialDeposit;
+    const numericReturn = deposit > 0 && summary.quotesComplete && summary.account
+      ? (summary.account.equity - deposit) / deposit * 100 : NaN;
     const toolbarReturn = byId<HTMLButtonElement>('positions-open');
-    toolbarPercent = returnValue;
+    toolbarPercent = Number.isFinite(numericReturn)
+      ? (numericReturn >= 0 ? '+' : '') + returnFormat.format(numericReturn) + '%' : '—';
     toolbarPnl = summary.quotesComplete ? money(summary.openNetPnL) : '—';
-    const stale = summary.positions.some(item => item.quote && quoteFreshness.get(state.positions.find(position => position.id === item.positionId)?.ticker ?? '') === 'stale');
+    const stale = state.positions.some(item => item.status !== 'closed' && item.openLots > 0
+      && prices.has(item.ticker) && quoteFreshness.get(item.ticker) === 'stale');
     toolbarReturn.dataset.stale = String(stale);
-    const numericReturn = returnValue === '—' ? NaN : Number(returnValue.replace(/[+%\s]/g, '').replace(',', '.'));
-    toolbarReturn.dataset.percentSign = !Number.isFinite(numericReturn) || numericReturn === 0 ? 'neutral' : numericReturn < 0 ? 'negative' : 'positive';
+    toolbarReturn.dataset.percentSign = !Number.isFinite(numericReturn) || Math.abs(numericReturn) < 0.005 ? 'neutral' : numericReturn < 0 ? 'negative' : 'positive';
     toolbarReturn.dataset.pnlSign = !summary.quotesComplete || !Number.isFinite(summary.openNetPnL) || summary.openNetPnL === 0 ? 'neutral' : summary.openNetPnL < 0 ? 'negative' : 'positive';
     renderToolbarValue();
     toolbarReturn.title = 'Открыть позиции и журнал';
+  }
+
+  function refreshLiveValues(): void {
+    const summary = portfolioSummary();
+    updateToolbar(summary);
+    if (!dialog.open) return;
+    const values = accountValues(summary);
     for (const hostId of ['position-account', 'journal-account']) {
       const host = byId<HTMLElement>(hostId);
+      const hint = host.querySelector<HTMLElement>('.position-missing-quotes');
+      if (hint) hint.hidden = summary.quotesComplete;
       for (const metric of host.querySelectorAll<HTMLElement>(':scope > .position-account-grid [data-metric]')) {
         const value = metric.querySelector('strong');
-        if (value && accountValues[metric.dataset.metric ?? ''] !== undefined) value.textContent = accountValues[metric.dataset.metric!]!;
+        if (value && values[metric.dataset.metric ?? ''] !== undefined) value.textContent = values[metric.dataset.metric!]!;
       }
     }
+    const cards = new Map(Array.from(byId('open-position-list').querySelectorAll<HTMLElement>('[data-position-id]'),
+      card => [card.dataset.positionId, card] as const));
     for (const position of summary.positions) {
-      const card = byId<HTMLElement>('open-position-list').querySelector<HTMLElement>(`[data-position-id="${CSS.escape(position.positionId)}"]`);
+      const card = cards.get(position.positionId);
       if (!card) continue;
       const values: Record<string, string> = {
-        'Текущая цена': priceText(position.quote?.price), 'Номинал': money(position.valuation?.currentNotional),
+        'Оценка комиссии закрытия': money(position.valuation?.estExitFee), 'Текущая цена': priceText(position.quote?.price), 'Номинал': money(position.valuation?.currentNotional),
         'Чистый плавающий PnL': money(position.valuation?.netUnrealizedPnL), 'PnL %': percent(position.valuation?.netUnrealizedPct),
         'Безубыточность': priceText(position.valuation?.executableBreakEvenPrice),
         'ГО': position.margin.marginUnknown ? 'Неизвестно' : money(position.margin.requiredMargin),
@@ -1018,17 +1026,11 @@ export function installPositionManager(chart: ChartBridge): {
       format: (time: number) => displayDateTimeLocal(time, true, zone).replace('T', ' ') + ' (' + label.dataset.zone + ')' };
   }
 
-  function renderOpenPositions(): void {
+  function renderOpenPositions(portfolio: Summary): void {
     const host = byId<HTMLElement>('open-position-list'); host.replaceChildren();
-    byId<HTMLInputElement>('position-initial-deposit').value = String(state.settings.initialDeposit || '');
-    byId<HTMLInputElement>('journal-initial-deposit').value = String(state.settings.initialDeposit || '');
-    byId<HTMLInputElement>('position-average-line').checked = state.settings.showAverageEntryLine;
-    renderAccount(byId('position-account')); renderAccount(byId('journal-account'));
     const allPositions = state.positions.filter(position => position.status !== 'closed' && position.openLots > 0);
     if (!allPositions.length) { const empty = document.createElement('p'); empty.className = 'position-hint'; empty.textContent = 'Нет открытых позиций.'; host.append(empty); return; }
-    const portfolio = calculatePositionPortfolio({ initialDeposit: state.settings.initialDeposit, closedSlices: state.journal,
-      positions: state.positions, quotes: Object.fromEntries(prices), specs: state.settings.instrumentSpecs, defaultFeeConfig: state.settings.defaultFeeConfig,
-      includeCommissionInRisk: state.settings.includeCommissionInRisk });
+    const byPosition = new Map(portfolio.positions.map(item => [item.positionId, item]));
     for (const position of allPositions) {
       const item = document.createElement('details'); item.className = 'position-card position-collapsible'; item.dataset.positionId = position.id;
       item.open = expandedPositions.has(position.id);
@@ -1039,8 +1041,9 @@ export function installPositionManager(chart: ChartBridge): {
         : new Date(position.openedAtTime * 1000).toLocaleString('ru-RU');
       const entry = document.createElement('small'); entry.textContent = `Вход ${priceText(position.avgEntryPrice)} · ${openedAtLabel}`;
       head.append(title, entry); item.append(head);
-      const valuation = portfolio.positions.find(value => value.positionId === position.id)?.valuation;
-      const currentPrice = portfolio.positions.find(value => value.positionId === position.id)?.quote?.price;
+      const current = byPosition.get(position.id);
+      const valuation = current?.valuation;
+      const currentPrice = current?.quote?.price;
       const metrics = document.createElement('div'); metrics.className = 'position-account-grid';
       const entrySources = position.entryFeeSources;
       const sourceLabel = (source: 'actual' | 'estimated' | undefined) => source === 'actual' ? 'факт' : 'расчёт';
@@ -1050,7 +1053,7 @@ export function installPositionManager(chart: ChartBridge): {
       metrics.append(row('Текущая цена', priceText(currentPrice)), row('Номинал', money(valuation?.currentNotional)),
         row('Чистый плавающий PnL', money(valuation?.netUnrealizedPnL)), row('PnL %', percent(valuation?.netUnrealizedPct)),
         row('Безубыточность', priceText(valuation?.executableBreakEvenPrice)),
-        row('ГО', portfolio.positions.find(v => v.positionId === position.id)?.margin.marginUnknown ? 'Неизвестно' : money(portfolio.positions.find(v => v.positionId === position.id)?.margin.requiredMargin)));
+        row('ГО', current?.margin.marginUnknown ? 'Неизвестно' : money(current?.margin.requiredMargin)));
       item.append(metrics);
       const controls = document.createElement('div'); controls.className = 'position-controls';
       const followLabel = document.createElement('label'); followLabel.className = 'position-check';
@@ -1111,6 +1114,7 @@ export function installPositionManager(chart: ChartBridge): {
     const host = byId<HTMLElement>('trade-journal-list'); host.replaceChildren();
     const entries = [...state.journal].sort((a, b) => b.closedAtTime - a.closedAtTime);
     if (!entries.length) { const empty = document.createElement('p'); empty.className = 'position-hint'; empty.textContent = 'Закрытых сделок пока нет.'; host.append(empty); return; }
+    const positionsById = new Map(state.positions.map(position => [position.id, position]));
     for (const entry of entries) {
       const card = document.createElement('details'); card.className = 'position-card position-collapsible journal-entry';card.dataset.journalId=entry.id;
       card.open = expandedJournal.has(entry.id) || editingJournalId === entry.id;
@@ -1118,7 +1122,7 @@ export function installPositionManager(chart: ChartBridge): {
       const head = document.createElement('summary'); const title = document.createElement('strong');
       title.textContent = `${entry.ticker} · ${entry.direction === 'long' ? 'Long' : 'Short'} · закрыто ${entry.closeLots} лот`;
       const stamp = document.createElement('small'); stamp.textContent = localDateTimeValue(entry.closedAtTime).replace('T', ' ') + ' (' + displayTimezoneTag() + ')'; head.append(title, stamp); card.append(head);
-      const linkedPosition = state.positions.find(position => position.id === entry.positionId);
+      const linkedPosition = positionsById.get(entry.positionId);
       const entryPrice = linkedPosition?.avgEntryPrice ?? entry.entryPrice;
       const entrySnapshot = entry.instrumentSnapshot ?? linkedPosition?.instrumentSnapshot;
       const entryNotional = entrySnapshot && entryPrice !== undefined
@@ -1177,7 +1181,13 @@ export function installPositionManager(chart: ChartBridge): {
     byId<HTMLInputElement>('position-initial-deposit').value = String(state.settings.initialDeposit || '');
     byId<HTMLInputElement>('journal-initial-deposit').value = String(state.settings.initialDeposit || '');
     byId<HTMLInputElement>('position-average-line').checked = state.settings.showAverageEntryLine;
-    renderOpenPositions(); renderJournal();
+    const summary = portfolioSummary();
+    updateToolbar(summary);
+    const values = accountValues(summary);
+    renderAccount(byId('position-account'), summary, values);
+    renderAccount(byId('journal-account'), summary, values);
+    renderOpenPositions(summary);
+    renderJournal();
   }
 
   function portfolioInstruments(): Instrument[] {
@@ -1188,7 +1198,7 @@ export function installPositionManager(chart: ChartBridge): {
   if (state.storageWarning) announce('Некорректные или недоступные сохранённые данные заменены безопасными значениями.', true);
   else if (storage === volatileStorage) announce('LocalStorage недоступен: изменения будут храниться до закрытия вкладки.', true);
   chart.setShowAverageEntryLine(state.settings.showAverageEntryLine);
-  render();
+  updateToolbar(portfolioSummary());
   return {
     async moveFinancialAnchor(ticker,expected,handle,point){
       if(dialog.open||entrySubmitting||!isEditablePortfolioLine(expected)||!validFinancialAnchor(point)||
@@ -1285,10 +1295,12 @@ export function installPositionManager(chart: ChartBridge): {
       const priorSnapshot = quoteSnapshotTimes.get(instrument.ticker) ?? -Infinity;
       if (!Number.isFinite(quote.price) || quote.price <= 0 || !Number.isFinite(quote.time) || !Number.isFinite(snapshotTime)
         || (prior && prior.time > quote.time) || snapshotTime < priorSnapshot) return;
-      prices.set(instrument.ticker, quote);
-      quoteSnapshotTimes.set(instrument.ticker, snapshotTime);
       const stale = lastMinute === undefined || Date.now() / 1000 - lastMinute > 20 * 60;
-      quoteFreshness.set(instrument.ticker, !marketClosed && stale ? 'stale' : 'fresh');
+      const freshness = !marketClosed && stale ? 'stale' : 'fresh';
+      quoteSnapshotTimes.set(instrument.ticker, snapshotTime);
+      if (prior?.time === quote.time && prior.price === quote.price && quoteFreshness.get(instrument.ticker) === freshness) return;
+      prices.set(instrument.ticker, quote);
+      quoteFreshness.set(instrument.ticker, freshness);
       refreshLiveValues();
     },
     setPortfolioMarketError(message) {

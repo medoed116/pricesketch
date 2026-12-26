@@ -50,7 +50,7 @@ export function createPaneMarketSource(source: Source = defaultSource): Loader {
   });
   function merge(earlier: PaneSnapshot, later: PaneSnapshot, nextPage: number): PaneSnapshot {
     return Object.freeze({ ...later, nextPage,
-      candles: Object.freeze(combineCandles([...earlier.candles], [...later.candles])) });
+      candles: Object.freeze(combineCandles(earlier.candles, later.candles)) });
   }
   // Replace the authoritative overlapping suffix, rather than keeping candles
   // removed from a revised publication.

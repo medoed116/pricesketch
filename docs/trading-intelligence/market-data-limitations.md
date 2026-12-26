@@ -2,7 +2,7 @@
 
 ## Observed collection path
 
-Source code uses MOEX ISS. The GitHub Pages workflow is scheduled every ten minutes at UTC minutes 03, 13, 23, 33, 43, and 53, and can also be manually dispatched. A browser tab polls the published snapshot on a shorter interval; this is not a WebSocket market stream or a guaranteed real-time feed.
+Source code uses MOEX ISS. The GitHub Pages workflow is scheduled daily at minutes 01, 16, 31 and 46 from 04 through 20 UTC, plus 21:01 UTC, and can also be manually dispatched. A browser tab polls the published snapshot on a shorter interval; this is not a WebSocket market stream or a guaranteed real-time feed.
 
 The current build requests base frames 1m, 10m, 1h, and D. The collection windows are approximately 38 calendar days for 1m/10m, 240 days for 1h, and 1830 days for D. The output is paged in 500-candle files; tail.json stores 16 newest candles. The client validates a dataVersion and caches history in IndexedDB.
 
@@ -12,7 +12,7 @@ Derived frames in src/data/aggregate.ts:
 - W and M are assembled from D candles.
 - 10m and 1h are loaded from MOEX rather than derived in the client.
 
-MOEX daily bars are consumed as source data. Weekly/monthly and intraday grouping semantics are therefore not interchangeable across instruments or venues. Current support is for six coded MOEX instruments, not an unrestricted symbol universe.
+MOEX daily bars are consumed as source data. Weekly/monthly and intraday grouping semantics are therefore not interchangeable across instruments or venues. The supported instruments are listed in src/data/instruments.ts. Independent D/W/M checks validate consistency within each snapshot. They cannot detect a trading date missing from the source itself.
 
 ## Validation and fallback
 

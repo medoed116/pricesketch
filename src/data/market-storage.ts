@@ -1,4 +1,4 @@
-import { defaultFavorites, findInstrument, instruments, timeframes } from './instruments';
+import { defaultFavorites, findInstrument, timeframes } from './instruments';
 import type { Instrument, Timeframe } from './instruments';
 import { combineCandles, loadDataVersion } from './market';
 import type { MarketPage } from './market';
