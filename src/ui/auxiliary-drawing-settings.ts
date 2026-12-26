@@ -1,3 +1,4 @@
+import { installNamedTemplates } from '../drawings/named-templates';
 import { drawingTools } from '../drawings/model';
 import type { Drawing, DrawingPoint, LineStyle } from '../drawings/model';
 import { displayDateTimeLocal, displayDateTimeToUnix, displayTimezone, displayTimezoneTag } from '../chart/display-time';
@@ -34,6 +35,9 @@ export function installAuxiliaryDrawingSettings() {
   const levelText=$<HTMLTextAreaElement>('workspace-fib-levels');
   const advancedStatus=$('workspace-advanced-status');
   const templateStatus=$('workspace-template-status');
+  const refreshNames = installNamedTemplates($('workspace-template-settings'),()=>scope?.valid() ? scope.line : undefined, settings=>{
+    if (scope) applyAdvanced({kind:'named',expected:scope.line,settings});
+  });
   const templateLoad=$<HTMLButtonElement>('workspace-template-load');
   $('workspace-template-save').onclick=()=>{
     const selected=scope;
@@ -174,6 +178,7 @@ export function installAuxiliaryDrawingSettings() {
       levelText.value=isFibonacci(line)?fibonacciLevels(line).join('\n'):'';
       advancedStatus.textContent='';
       templateStatus.textContent='';
+      refreshNames();
       templateLoad.disabled=locked||!readStyleTemplate(line.type);
       for(const details of advanced.querySelectorAll('details'))details.open=false;
       renderFib(line);

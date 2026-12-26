@@ -1,12 +1,12 @@
 import { swipeToDelete } from './journal-delete';
-import type { Instrument } from '../data/instruments';
+import type { Instrument, Timeframe } from '../data/instruments';
 import { drawingTools } from './model';
 import type { Drawing } from './model';
 import { isLevel } from './alert-rules';
 import { createPriceLabelFormatter } from './price-labels';
 
 export type AlertRow = { ticker: Instrument['ticker']; line: Drawing };
-export type JournalEntry = { ticker: Instrument['ticker']; title: string; time: number; price: number; activation: string; deleted?: boolean };
+export type JournalEntry = { ticker: Instrument['ticker']; lineId?: string; frame?: Timeframe; title: string; time: number; price: number; activation: string; deleted?: boolean };
 const prefix = 'replicatw.alert-event.';
 const memory = new Map<string, JournalEntry>();
 const stamp = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: 'short', year: '2-digit',
@@ -14,7 +14,9 @@ const stamp = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', day:
 
 export function alertTitle({ ticker, line }: AlertRow) {
   const value = isLevel(line) ? createPriceLabelFormatter(ticker)(line.points[0].price) : drawingTools[line.type];
-  return line.label || ticker + ' Пересечение ' + value;
+  const ratio = line.alert?.ratio;
+  const suffix = ratio === undefined ? '' : line.type.startsWith('fib-') ? ' · ' + ratio : ratio ? ' · вторая граница' : ' · основная граница';
+  return (line.label || ticker + ' Пересечение ' + value) + suffix;
 }
 
 export function hasEvent(id: string) {
@@ -39,6 +41,11 @@ function journal(): JournalEntry[] {
 
 export function alertList(rows: () => AlertRow[], status: (line: Drawing) => string, edit: (row: AlertRow) => void, remove: (row: AlertRow) => void) {
   const container = document.getElementById('alert-list')!;
+  function navigate(ticker:string,id?:string,frame?:Timeframe,time?:number) {
+    if (!id) { window.alert('Исходный объект не найден.'); return; }
+    container.closest('dialog')!.close();
+    window.dispatchEvent(new CustomEvent('pricesketch-focus-alert',{detail:{ticker,id,frame,time}}));
+  }
   const filter = document.querySelector<HTMLSelectElement>('#alert-filter')!;
   const tabs = document.querySelectorAll<HTMLButtonElement>('#alert-tabs button');
   let log = false, managing = false;
@@ -75,7 +82,11 @@ export function alertList(rows: () => AlertRow[], status: (line: Drawing) => str
     if (log) {
       for (const entry of journal()) {
         const price = createPriceLabelFormatter(entry.ticker)(entry.price);
-        const row = append(entry.title, entry.ticker, 'Сработало', price + ' · ' + stamp.format(entry.time * 1000) + ' МСК', 'triggered');
+        const row = append(entry.title, entry.ticker, 'Сработало', price + ' · ' + stamp.format(entry.time * 1000) + ' МСК', 'triggered', () => {
+          if (managing) return;
+          const line = rows().find(r => r.ticker === entry.ticker && r.line.alert?.activation === entry.activation)?.line;
+          navigate(entry.ticker,entry.lineId ?? line?.id,entry.frame ?? line?.alert?.frame,entry.time);
+        });
         swipeToDelete(row, () => { recordEvent({ ...entry, deleted: true }); render(); });
         row.parentElement!.toggleAttribute('data-reveal', managing);
       }
@@ -86,7 +97,8 @@ export function alertList(rows: () => AlertRow[], status: (line: Drawing) => str
         const kind = active ? 'active' : fired ? 'triggered' : 'stopped';
         if (filter.value && filter.value !== kind) continue;
         const state = active ? 'Активно' : fired ? 'Остановлено — Сработало' : 'Остановлено — Вручную';
-        append(alertTitle(row), row.ticker, state, fired ? current.split(' · ')[1] : '', kind, () => edit(row));
+        append(alertTitle(row), row.ticker, state, fired ? current.split(' · ')[1] : '', kind, () => managing ? edit(row) :
+          navigate(row.ticker,row.line.id,row.line.alert?.frame,row.line.points[0].time));
         if (managing) {
           const button = document.createElement('button');
           button.className = 'remove-alert';

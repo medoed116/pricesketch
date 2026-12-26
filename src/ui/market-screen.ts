@@ -332,6 +332,23 @@ export function installMarketScreen(chart: ReturnType<typeof mountChart>) {
   }
 
   installTickerSearch(preferences, instrument => void select(instrument, preferences.timeframe), () => savePreferences(preferences));
+  window.addEventListener('pricesketch-focus-alert', async event => {
+    const {ticker,id,frame,time} = (event as CustomEvent).detail;
+    const instrument = findInstrument(ticker);
+    if (!instrument) return;
+    document.querySelector<HTMLButtonElement>('#workspace-primary-head:not([hidden]) button')?.click();
+    const target = frame ?? preferences.timeframe;
+    await select(instrument,target);
+    const selection = displayed;
+    if (!selection || selection.instrument.ticker !== ticker || selection.frame !== target) return;
+    while (selection.history && time < selection.history.candles[0].time) {
+      const first = selection.history.candles[0].time;
+      await loadEarlier();
+      if (selection !== displayed || selection !== requested) return;
+      if (selection.history.candles[0].time >= first) break;
+    }
+    if (!await chart.focusAlert(id,time)) setStatus('Исходный объект оповещения не найден.');
+  });
   chart.onNearStart(() => void loadEarlier());
   chart.onCandleSelection(candle => {
     if (displayed) {

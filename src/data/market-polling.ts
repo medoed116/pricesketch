@@ -19,7 +19,7 @@ export function subscribeMarketRapid(listener: (value: boolean) => void): () => 
   return () => { rapidListeners.delete(listener); };
 }
 
-export function createMarketPoller(onError: (error: unknown) => void) {
+export function createMarketPoller(onError: (error: unknown) => void, timeoutMs = requestTimeout) {
   let task: Poll | undefined;
   let rapid = false;
   let suspended = false;
@@ -53,7 +53,7 @@ export function createMarketPoller(onError: (error: unknown) => void) {
     const timeout = window.setTimeout(() => {
       timedOut = true;
       controller.abort(new DOMException('Истекло время ожидания.', 'TimeoutError'));
-    }, requestTimeout);
+    }, timeoutMs);
     try {
       await poll(controller.signal);
       if (running !== controller) return;

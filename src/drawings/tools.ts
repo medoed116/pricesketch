@@ -31,6 +31,7 @@ interface Actions {
   remove(): void;
   duplicate(): void;
   lock(): void;
+  template(value:import('./named-templates').Settings):void;
   style(value: Partial<LineStyle>): void;
   choose(tool: DrawingTool | CaptureTool): void;
   editNote(): void;
@@ -162,7 +163,7 @@ export function installDrawingTools(actions: Actions) {
   const noteSave = get('drawing-note-save');
   let onNoteSave: ((text: string) => void) | undefined;
   const showAppearance = appearanceEditor(actions.appearance);
-  const updateQuickStyle = quickStyle(actions.style);
+  const updateQuickStyle = quickStyle(actions.style,actions.template);
   installLayerMenu();
   const extendStart = get<HTMLInputElement>('extend-start'), extendEnd = get<HTMLInputElement>('extend-end');
   extendStart.onchange = extendEnd.onchange = () => actions.extension(extendStart.checked, extendEnd.checked);

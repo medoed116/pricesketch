@@ -7,12 +7,13 @@ import type { MoexCandle } from '../data/moex';
 import { instruments } from '../data/instruments';
 import type { Instrument, Timeframe } from '../data/instruments';
 import { readDrawings, readMagnetMode, readShowAverageEntryLine, saveDrawings, saveMagnetMode, saveShowAverageEntryLine } from '../storage/drawings';
+import { timeToLogical } from './timeline';
 import { installAlertEditor } from './alert-editor';
-import { supportsAlert } from './alert-rules';
+import { alertLevels, supportsAlert } from './alert-rules';
 import { installDrawingAlerts } from './alerts';
 import { createProjection } from './geometry';
 import { mountHandleCrosshair } from './handle-crosshair';
-import { isHidden, onLayerChange } from './visibility';
+import { isHidden, onLayerChange, revealDrawings } from './visibility';
 import { installDrawingInput } from './input';
 import { isAnnotation, createDrawing, editDocument, emptyDocument, stepHistory } from './model';
 import { reconcilePositionProjection } from './position-projection';
@@ -85,17 +86,15 @@ export function mountDrawingEngine(
       if (state?.ready) save(editDocument(state.document, state.document.lines.map(line =>
         line.id === row.line.id ? { ...line, alert: undefined } : line)), state);
     },
-    change(row, enabled, price) {
+    change(row, enabled, price, ratio, repeat) {
       const state = workspaces.get(row.ticker);
       const line = state?.document.lines.find(item => item.id === row.line.id);
       if (!state?.ready || !line || !supportsAlert(line)) return;
       const points = price !== undefined && price !== line.points[0].price ? [{ ...line.points[0], price }] : line.points;
       const alreadyActive = alerts.status(line) === 'Включено';
-      if (enabled === alreadyActive && points === line.points) return;
+      if (enabled === alreadyActive && points === line.points && ratio === line.alert?.ratio && repeat === line.alert?.repeat) return;
       const start = { ...alertStart(state.ticker), frame: state === workspace ? currentFrame : line.alert?.frame };
-      const alert = enabled && !alreadyActive
-        ? { enabled, activation: crypto.randomUUID(), ...start }
-        : { ...line.alert!, enabled, ...(points === line.points ? {} : { ...start, activation: crypto.randomUUID() }) };
+      const alert = enabled ? { enabled, ratio, repeat, activation: crypto.randomUUID(), ...start } : { ...line.alert!, enabled };
       save(editDocument(state.document, state.document.lines.map(item => item === line ? { ...line, points, alert } : item)), state);
     },
     status: alerts.status,
@@ -158,6 +157,10 @@ export function mountDrawingEngine(
             positionId: line.positionLink.positionId });
         }
       }),
+    template(settings) {
+      const line = activeLine();
+      if (line && !line.locked) void replace({...line,...settings});
+    },
     badgeAnchor(value: BadgeAnchor) {
       const line = activeLine();
       if (line?.type === 'info-line' && !line.locked && line.badgeAnchor !== value) replace({ ...line, badgeAnchor: value });
@@ -427,6 +430,13 @@ export function mountDrawingEngine(
     commit([...workspace.document.lines, line]);
   }
   function replace(line: Drawing): Promise<boolean> {
+    const old = workspace?.document.lines.find(item => item.id === line.id);
+    if (old && line.alert && old.alert === line.alert && alerts.status(old) === 'Включено'
+      && (old.points !== line.points || old.fibonacci !== line.fibonacci || old.levels !== line.levels
+        || old.extendStart !== line.extendStart || old.extendEnd !== line.extendEnd)) {
+      const enabled = !line.type.startsWith('fib-') || alertLevels(line).includes(line.alert.ratio!);
+      line = {...line, alert:{...line.alert,...alertStart(),enabled,activation:crypto.randomUUID()}};
+    }
     if (workspace && !workspace.document.lines.includes(line)) return commit(workspace.document.lines.map(value => value.id === line.id ? line : value));
     return Promise.resolve(false);
   }
@@ -492,6 +502,24 @@ export function mountDrawingEngine(
   for (const instrument of instruments) load(instrument.ticker);
   render();
   return {
+    async focusAlert(id:string, time?:number) {
+      const state = workspace;
+      await state?.readyPromise;
+      if (!state || workspace !== state || !state.document.lines.some(line => line.id === id)) return false;
+      revealDrawings();
+      clearCapture(); input.cancel();
+      selected = id; anchors = []; placing = false; editingOnly = true;
+      setMode(true);
+      const bars = projection.transform()?.bars;
+      const range = chart.timeScale().getVisibleLogicalRange();
+      if (bars?.length && currentFrame && time !== undefined && range) {
+        const center = Math.max(0,Math.min(bars.length-1,timeToLogical(bars,currentFrame,time)));
+        const half = (range.to-range.from)/2;
+        chart.timeScale().setVisibleLogicalRange({from:center-half,to:center+half});
+      }
+      render();
+      return true;
+    },
     volumeGuide, alertSnapshot: alerts.snapshot, checkAlerts: alerts.checkNow,
     endPrimaryDrawing(): void { if (enabled) setMode(false); },
     canMoveAuxiliaryPosition(ticker:string,expected:Drawing):boolean{

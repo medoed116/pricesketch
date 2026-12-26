@@ -1,6 +1,7 @@
 import { createDrawing, drawingTools, editDocument, isAnnotation, stepHistory } from './model';
 import type { Drawing, DrawingDocument, DrawingPoint, LineStyle } from './model';
 import { steps, validAnchors } from './placement';
+import { drawingSettings, type Settings } from './named-templates';
 import { decodeStyleTemplate } from './style-templates';
 import { validAppearance } from './appearance';
 import type { Appearance } from './appearance';
@@ -54,6 +55,7 @@ export type AuxiliaryEditCommand =
   | { readonly kind: 'delete'; readonly expected: Drawing }
   | { readonly kind: 'text'; readonly expected: Drawing; readonly text: string }
   | { readonly kind: 'style'; readonly expected: Drawing; readonly style: LineStyle; readonly label: string }
+  | { readonly kind: 'named'; readonly expected: Drawing; readonly settings: Settings }
   | { readonly kind: 'template'; readonly expected: Drawing; readonly style: LineStyle }
   | { readonly kind: 'lock'; readonly expected: Drawing; readonly locked: boolean }
   | { readonly kind: 'appearance'; readonly expected: Drawing; readonly appearance: Appearance }
@@ -129,6 +131,12 @@ export function applyAuxiliaryEdit(document: DrawingDocument, command: Auxiliary
     const text = command.text.trim();
     if (!('text' in current) || !text || text.length > 160 || current.text === text) return undefined;
     return editDocument(document, document.lines.map(line => line === current ? {...current, text} : line));
+  }
+  if (command.kind === 'named') {
+    try {
+      const settings = drawingSettings({...current,...command.settings,type:current.type} as Drawing);
+      return replace({...current,...settings});
+    } catch { return undefined; }
   }
   if(command.kind==='template'){
     const style=decodeStyleTemplate(command.style);

@@ -3,17 +3,22 @@ export function installAlertSound() {
   let context: AudioContext | undefined;
   let pending = false;
 
+  let nextTime = 0;
   function play(audio: AudioContext): void {
     const start = audio.currentTime;
-    for (const offset of [0, 0.22]) {
+    if (start < nextTime) return;
+    nextTime = start + 1;
+    for (const offset of [0, 0.32, 0.64]) {
       const tone = audio.createOscillator();
       const gain = audio.createGain();
       tone.frequency.value = 740;
-      gain.gain.setValueAtTime(0.2, start + offset);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + offset + 0.16);
+      gain.gain.setValueAtTime(0, start + offset);
+      gain.gain.linearRampToValueAtTime(0.48, start + offset + 0.01);
+      gain.gain.setValueAtTime(0.48, start + offset + 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + offset + 0.27);
       tone.connect(gain).connect(audio.destination);
       tone.start(start + offset);
-      tone.stop(start + offset + 0.16);
+      tone.stop(start + offset + 0.27);
     }
   }
 

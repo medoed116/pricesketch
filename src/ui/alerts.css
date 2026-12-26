@@ -65,4 +65,19 @@
 @media (max-width: 359px) {
   .toolbar-actions button { min-width: 34px; }
 }
-#alert-notice-message > span { display: block; }
+
+#push-settings summary { min-height: 44px; color: #a6dafe; }
+#push-settings input:not([type=checkbox]) { width: 100%; min-height: 44px; margin-bottom: 8px; padding: 8px; color: inherit; font-size: 16px; background: #171b23; border: 1px solid #525865; border-radius: 8px; }
+#push-settings [hidden] { display: none; }
+#alerts-dialog .alert-settings:has(#push-settings[open]) { max-height: 60dvh; }
+#alert-notice-message { max-height: 35dvh; overflow: auto; }
+#alert-notice-message > span { display: block; padding: 6px 0; }
+#alerts-toggle.push-offline { color: #ffb85c; box-shadow: inset 0 0 0 1px currentColor; }
+#push-settings label, #alert-level-row:not([hidden]), #alert-editor label:has(#alert-repeat) {
+  display: flex; gap: 10px; align-items: center; min-height: 44px;
+}
+#alert-level-row[hidden] { display: none; }
+#alert-level, #drawing-template input, #drawing-template select {
+  min-width: 0; max-width: 100%; min-height: 44px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: inherit; font-size: 16px;
+}

@@ -6,6 +6,9 @@ export const onLayerChange = (listener: () => void): (() => void) => {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 };
+export function revealDrawings() {
+  if (flags.delete('drawings')) for (const listener of listeners) listener();
+}
 export function installLayerMenu() {
   const names: Record<Layer, string> = { drawings: 'Скрыть объекты рисования', indicators: 'Скрыть индикаторы', positions: 'Скрыть позиции' };
   const box = document.getElementById('drawing-visibility')!;

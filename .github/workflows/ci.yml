@@ -32,6 +32,10 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
+      - name: Проверить сервер оповещений с имитацией push
+        run: |
+          (cd push && bun install --frozen-lockfile)
+          bun push/check.ts
       - run: bun test
       - run: bun run build
       - name: Build isolated Worker smoke harness (no browser)

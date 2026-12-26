@@ -1,6 +1,6 @@
 import { alertList } from './alert-list';
 import type { AlertRow } from './alert-list';
-import { isLevel, supportsAlert } from './alert-rules';
+import { alertLevels, isLevel, supportsAlert } from './alert-rules';
 import type { Drawing } from './model';
 import type { Instrument } from '../data/instruments';
 
@@ -10,7 +10,7 @@ interface Actions {
   select(id: string): void;
   rows(): AlertRow[];
   remove(row: AlertRow): void;
-  change(row: AlertRow, enabled: boolean, price?: number): void;
+  change(row: AlertRow, enabled: boolean, price?: number, ratio?: number, repeat?: boolean): void;
   status(line: Drawing): string;
   sound(): void;
   feed(ticker?: Ticker): string;
@@ -23,6 +23,8 @@ export function installAlertEditor(actions: Actions) {
   const dialog = get<HTMLDialogElement>('alerts-dialog');
   const editor = get<HTMLDialogElement>('alert-editor');
   const price = get<HTMLInputElement>('alert-price');
+  const level = get<HTMLSelectElement>('alert-level');
+  const repeat = get<HTMLInputElement>('alert-repeat');
   const status = get('alert-state');
   const enable = get<HTMLButtonElement>('alert-enable');
   const disable = get<HTMLButtonElement>('alert-disable');
@@ -41,6 +43,20 @@ export function installAlertEditor(actions: Actions) {
       : selected.type === 'channel' ? 'Сигнал при пересечении любой границы канала.' : 'Сигнал при пересечении линии.';
     get('alert-price-row').hidden = !horizontal;
     get('alert-trend-description').hidden = horizontal;
+    const fib = selected.type.startsWith('fib-');
+    const channel = selected.type.endsWith('channel');
+    level.replaceChildren();
+    if (fib) {
+      for (const r of alertLevels(selected)) level.add(new Option(String(r), String(r)));
+    } else if (channel) {
+      level.add(new Option('Любая граница',''));
+      level.add(new Option('Основная граница','0'));
+      level.add(new Option('Вторая граница','1'));
+    }
+    if (selected.alert?.ratio !== undefined) level.value = String(selected.alert.ratio);
+    get('alert-level-row').hidden = !fib && !channel;
+    get('alert-trend-description').hidden = horizontal || channel || fib;
+    repeat.checked = selected.alert ? !!selected.alert.repeat : true;
     price.readOnly = selected.locked;
     price.value = horizontal ? String(selected.points[0].price) : '';
     if (!editor.open) editor.showModal();
@@ -69,8 +85,12 @@ export function installAlertEditor(actions: Actions) {
       status.textContent = 'Введите цену числом.';
       return;
     }
+    if (selected.type.startsWith('fib-') && !level.value) {
+      status.textContent = 'Выберите видимый уровень Фибоначчи.';
+      return;
+    }
     actions.sound();
-    actions.change(target, true, horizontal && !selected.locked ? value : undefined);
+    actions.change(target, true, horizontal && !selected.locked ? value : undefined, level.value ? Number(level.value) : undefined, repeat.checked);
     editor.close();
   };
 
