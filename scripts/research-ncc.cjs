@@ -1,11 +1,12 @@
-// Дневные сессии RFUD от MOEX ISS. Только публичная история. Node.js 20+.
+// Ставки риска НКЦ по активам. MR1–MR3 в долях, не ставки маржи брокера.
+// Сохраняем все версии. Для проверки на начало даты оставляем только предшествующие обновления.
+// Даты без доступной версии пропускаем, перенос с соседних дат запрещён.
 // Не меняет хранилище сертификатов ОС. Дополнительный корень действует лишь для запросов к iss.moex.com.
 const https=require('node:https'),tls=require('node:tls'),fs=require('node:fs');
 const {X509Certificate}=require('node:crypto');
 const root=fs.readFileSync('scripts/certificates/russian-trusted-root.crt','utf8');
 const pin='D2:6D:2D:02:31:B7:C3:9F:92:CC:73:85:12:BA:54:10:35:19:E4:40:5D:68:B5:BD:70:3E:97:88:CA:8E:CF:31';
 if(new X509Certificate(root).fingerprint256!==pin)throw Error('Неверный сертификат');
-const columns='SECID,BOARDID,TRADEDATE,OPEN,HIGH,LOW,CLOSE,OPENPOSITION,VOLUME,WAPRICE,SWAPRATE'.split(',');
 const codes=['IMOEXF','CNYRUBF','USDRUBF'];
 function download(url){
  return new Promise((ok,fail)=>{
@@ -29,16 +30,39 @@ async function rates(asset='',params={}){
   try{return await download(u)}catch(e){if(i===3)throw e;await new Promise(r=>setTimeout(r,1200*i))}
  }
 }
+const assets={IMOEXF:'IMOEX',CNYRUBF:'CNYRUBTOM',USDRUBF:'USDRUBTOM'};
+function beforeDay(rows,date){
+ const prev=rows.filter(x=>x.TRADEDATE===date&&x.UPDATETIME.slice(0,10)<date).sort((a,b)=>b.UPDATETIME.localeCompare(a.UPDATETIME));
+ if(prev.length>1&&prev[0].UPDATETIME===prev[1].UPDATETIME)throw Error('Неоднозначная ставка');
+ return prev[0]??null;
+}
 async function run(){
- const date='2026-12-25';
+ const assert=require('node:assert/strict');
+ const a={TRADEDATE:'2025-01-03',UPDATETIME:'2024-12-30 11:00:00'};
+ const b={...a,UPDATETIME:'2025-01-03 00:00:00'};
+ assert.equal(beforeDay([b,a],a.TRADEDATE),a);
+ assert.equal(beforeDay([b],a.TRADEDATE),null);
+ assert.equal(beforeDay([a],'2025-01-04'),null);
+ assert.throws(()=>beforeDay([a,a],a.TRADEDATE));
  const ref=await download(new URL('https://iss.moex.com/iss/engines/futures/markets/forts/securities.json?iss.meta=off&iss.only=securities'));
- const list=unpack(ref.securities).filter(x=>codes.includes(x.SECID));
- for(const x of list)console.log('НКЦ',x.SECID,x.ASSETCODE,x.INITIALMARGIN,x.SHORTNAME);
- const today=unpack((await rates('',{from:date,till:date})).limits);
- for(const asset of ['IMOEX','CNYRUBTOM','USDRUBTOM']){
-   console.log('НКЦ',JSON.stringify(today.find(r=>r.ASSETCODE===asset)));
-   const x=await rates(asset,{from:'2025-01-03',till:date});
-   console.log('НКЦ',asset,x.limits?.data.length,JSON.stringify(x['limits.cursor']?.data),JSON.stringify(x.limits?.data[0])?.slice(0,180));
+ const list=unpack(ref.securities);
+ const from='2025-01-03',till='2026-12-25',history={};
+ for(const code of codes){
+   const asset=assets[code];
+   assert.equal(list.find(x=>x.SECID===code&&x.BOARDID==='RFUD')?.ASSETCODE,asset);
+   const x=await rates(asset,{from,till});
+   const rows=unpack(x.limits);
+   assert(rows.length>0&&rows.length===unpack(x['limits.cursor'])[0].TOTAL);
+   for(const r of rows){
+     assert(r.ASSETCODE===asset&&r.TRADEDATE>=from&&r.TRADEDATE<=till);
+     assert(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(r.UPDATETIME));
+     assert([r.MR1,r.MR2,r.MR3].every(v=>Number.isFinite(v)&&v>0)&&r.MR1<=r.MR2&&r.MR2<=r.MR3);
+   }
+   const dates=[...new Set(rows.map(r=>r.TRADEDATE))].sort();
+   const prior=dates.map(d=>beforeDay(rows,d)).filter(Boolean);
+   console.log('НКЦ',code,asset,rows.length,dates.length,prior.length,JSON.stringify([...new Set(prior.map(r=>r.MR1))]));
+   history[code]=rows;
  }
+ fs.writeFileSync('MOEX-NCC.json',JSON.stringify({from,till,history}),{flag:'wx'});
 }
 run().catch(e=>{console.error('НКЦ',e.message);process.exitCode=1});
