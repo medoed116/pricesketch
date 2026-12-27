@@ -17,6 +17,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   archive:
+    outputs:
+      live_ready: ${{ steps.live.outputs.ready }}
     # Резерв для внешних запусков Pages около :34 UTC и финального около 21:04.
     # Берём код только из main при workflow_run, артефакты Pages не читаем.
     if: >-
@@ -77,6 +79,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Построить оперативный снимок сценарных зон V3.1
+        id: live
+        if: steps.collect.outcome == 'success'
+        run: |
+          node scripts/oi-m5-v3-live.cjs oi-state/archive.json oi-live.json || test -s oi-live.json
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Передать оперативный снимок в отдельную задачу публикации
+        if: steps.live.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: oi-m5-v3-live
+          path: oi-live.json
+          if-no-files-found: error
+          retention-days: 2
+
       - name: Сохранить исследовательский отчёт
         if: "!cancelled() && steps.study.outcome == 'success'"
         uses: actions/upload-artifact@v4
@@ -103,3 +120,35 @@ jobs:
           path: oi-history.json
           retention-days: 30
           if-no-files-found: error
+
+  publish-live:
+    needs: archive
+    if: needs.archive.outputs.live_ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Скачать только проверенный результат расчётного задания
+        uses: actions/download-artifact@v4
+        with:
+          name: oi-m5-v3-live
+          path: incoming
+      - name: Checkout isolated public data branch
+        uses: actions/checkout@v5
+        with:
+          ref: data/oi-m5-v3-live
+          persist-credentials: true
+      - name: Publish atomic JSON snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s incoming/oi-live.json
+          node -e "const x=require('./incoming/oi-live.json'); if(x.version!==1||x.method!=='oi-m5-v3.1-live-scenario'||!['provisional','unavailable'].includes(x.status)) process.exit(1)"
+          cp incoming/oi-live.json oi-v3-live.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add oi-v3-live.json
+          if git diff --cached --quiet; then echo "No data change"; exit 0; fi
+          git commit -m "Publish MOEX V3.1 live scenario snapshot"
+          git push origin HEAD:data/oi-m5-v3-live
