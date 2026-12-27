@@ -38,6 +38,8 @@ jobs:
           bun push/check.ts
       - run: bun test
       - run: bun run build
+      - name: Проверить автономную страницу карты V3.1
+        run: node scripts/moex-margin-map-v3-page.test.cjs
       - name: Build isolated Worker smoke harness (no browser)
         run: bun x vite build --config tests/worker-smoke/vite.config.ts
 
