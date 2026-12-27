@@ -1,0 +1,29 @@
+name: Проверка истории маржинального риска MOEX
+on:
+  push:
+    branches: [research/moex-margin-history]
+    paths:
+      - .github/workflows/research-moex-margin.yml
+      - scripts/research-moex-*.cjs
+permissions:
+  contents: read
+jobs:
+  history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Загрузить и проверить дневные сессии
+        run: node scripts/research-moex-margin.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moex-daily-research
+          path: MOEX-*.json
+          if-no-files-found: error
+          retention-days: 1
