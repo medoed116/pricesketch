@@ -8,6 +8,7 @@ on:
       - scripts/research-ncc.cjs
       - scripts/research-positions.cjs
       - scripts/research-dividends.cjs
+      - scripts/research-intraday.cjs
 permissions:
   contents: read
 jobs:
@@ -22,7 +23,7 @@ jobs:
         with:
           node-version: 24
       - name: Проверить источник НКЦ
-        if: "!contains(github.event.head_commit.message, '[ОИ]') && !contains(github.event.head_commit.message, '[DIV]')"
+        if: "!contains(github.event.head_commit.message, '[M5]') && !contains(github.event.head_commit.message, '[ОИ]') && !contains(github.event.head_commit.message, '[DIV]')"
         run: node scripts/research-ncc.cjs
       - name: Проверить открытые позиции
         if: contains(github.event.head_commit.message, '[ОИ]')
@@ -33,8 +34,11 @@ jobs:
       - name: Получить индекс дивидендов
         if: contains(github.event.head_commit.message, '[DIV]')
         run: node scripts/research-dividends.cjs
+      - name: Исследовать внутридневной ОИ
+        if: contains(github.event.head_commit.message, '[M5]')
+        run: node scripts/research-intraday.cjs
       - uses: actions/upload-artifact@v4
-        if: always() && (contains(github.event.head_commit.message, '[DIV]') || contains(github.event.head_commit.message, '[ISS]') || contains(github.event.head_commit.message, '[ОИ]'))
+        if: always() && (contains(github.event.head_commit.message, '[M5]') || contains(github.event.head_commit.message, '[DIV]') || contains(github.event.head_commit.message, '[ISS]') || contains(github.event.head_commit.message, '[ОИ]'))
         with:
           name: moex-daily-research
           path: MOEX-*.json
