@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { CODES, buildLiveMap, MAX_SNAPSHOT_AGE_MS } = require('./oi-m5-v3-live.cjs');
 const now = Date.parse('2026-12-29T08:02:00Z');
 function bar(i, session = '2026-12-29') {
-  const t = Date.parse(session + 'T10:00:00+03:00') + i * 300000;
+  const t = Date.parse(session + 'T10:00:00Z') + i * 300000;
   return { start: new Date(t).toISOString().slice(0, 16).replace('T', ' '),
     price: [100, 100.05, 99.95, 100], oi: [10000+i*10,10010+i*10,10000+i*10,10010+i*10],
     volume: 10, count: 1 };
