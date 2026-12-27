@@ -31,17 +31,14 @@ async function rates(asset='',params={}){
 }
 async function run(){
  const date='2026-12-25';
- const j=await rates('',{from:date,till:date});
- for(const [k,v] of Object.entries(j)){
-  console.log('НКЦ',k,v.columns,v.data.length);
-  if(k==='limits'){
-   const rows=unpack(v);
-   console.log('НКЦ',JSON.stringify(Object.keys(rows[0]||{})),rows.map(x=>x.ASSETCODE).join(',').slice(0,1400));
-  }else console.log('НКЦ',JSON.stringify(v.data[0]).slice(0,180));
- }
- for(const code of codes){
-   const x=await rates(code,{from:'2025-01-03',till:date});
-   console.log('НКЦ',code,x.limits?.data.length,JSON.stringify(x['limits.cursor']?.data),JSON.stringify(x.limits?.data[0]).slice(0,180));
+ const ref=await download(new URL('https://iss.moex.com/iss/engines/futures/markets/forts/securities.json?iss.meta=off&iss.only=securities'));
+ const list=unpack(ref.securities).filter(x=>codes.includes(x.SECID));
+ for(const x of list)console.log('НКЦ',x.SECID,x.ASSETCODE,x.INITIALMARGIN,x.SHORTNAME);
+ const today=unpack((await rates('',{from:date,till:date})).limits);
+ for(const asset of ['IMOEX','CNYRUBTOM','USDRUBTOM']){
+   console.log('НКЦ',JSON.stringify(today.find(r=>r.ASSETCODE===asset)));
+   const x=await rates(asset,{from:'2025-01-03',till:date});
+   console.log('НКЦ',asset,x.limits?.data.length,JSON.stringify(x['limits.cursor']?.data),JSON.stringify(x.limits?.data[0])?.slice(0,180));
  }
 }
 run().catch(e=>{console.error('НКЦ',e.message);process.exitCode=1});
