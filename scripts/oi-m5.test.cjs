@@ -34,3 +34,31 @@ async function check(){
  console.log('Проверены OHLC, смена торговой даты, повторы, разрывы и сверка');
 }
 check().catch(e=>{console.error(e);process.exitCode=1});
+
+async function ledger(){
+ const {accumulate}=require('./oi-m5.cjs');
+ const s=await read(rows);
+ const current={code,session:'2026-12-29',status:'open'};
+ const db=(...items)=>({history:{[code]:[...items,current]}});
+ const empty=accumulate({},db());
+ assert.equal(empty.summary[code].drops,null);
+ assert.equal(empty.history[code].length,0);
+ const verified={...s,status:'verified',base:1000,prevDate:'2026-12-25'};
+ const a=accumulate({},db(verified));
+ assert.equal(a.summary[code].hidden,1);
+ assert.deepEqual(accumulate(a.history,db(verified)),a);
+ assert.deepEqual(accumulate(a.history,{history:{}}),a);
+ const b=accumulate(a.history,db({...verified,status:'mismatch'}));
+ assert.equal(b.summary[code].verified,0);
+ assert.equal(b.summary[code].hidden,null);
+ assert.equal(b.summary[code].mismatch,1);
+ assert.deepEqual(accumulate(b.history,db(verified)),a);
+ const prior=Array.from({length:64},(_,i)=>({code,session:new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10),status:'pending'}));
+ const c=accumulate({[code]:prior},db(verified));
+ assert.equal(c.history[code].length,60);
+ assert.equal(c.summary[code].excluded,59);
+ assert.equal(c.summary[code].from,prior[5].session);
+ assert.equal(c.summary[code].drops,1);
+ console.log('Проверены накопление, повторная сверка и лимит истории');
+}
+ledger().catch(e=>{console.error(e);process.exitCode=1});
