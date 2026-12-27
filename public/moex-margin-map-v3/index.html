@@ -123,6 +123,8 @@ footer{margin-top:22px;color:var(--muted);font-size:13px}
  $('refreshLive').addEventListener('click',refreshLive);
  $('liveInstrument').addEventListener('change',renderLive);
  refreshLive();
+ window.setInterval(()=>{if(document.visibilityState==='visible')refreshLive();},60000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshLive();});
  clear();
 })();
 </script>
