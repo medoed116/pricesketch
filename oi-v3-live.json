@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "method": "oi-m5-v3.1-live-scenario",
+  "status": "unavailable",
+  "reason": "stale-trades-IMOEXF",
+  "checkedAt": "2026-12-27T19:51:24.537Z",
+  "instruments": {}
+}
