@@ -1,0 +1,18 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync('public/moex-margin-map-v3/index.html', 'utf8');
+assert.match(html, /MOEX Margin Map V3\.1/);
+assert.match(html, /https:\/\/moex-margin-map-ps27\.auburnolm18\.chatgpt\.site\/\?v=2/);
+assert.match(html, /не являются реальными ценами принудительной ликвидации/);
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+assert.equal(scripts.length, 1, 'expected one inline script');
+new vm.Script(scripts[0][1], { filename: 'moex-margin-map-v3-page.js' });
+assert.match(html, /oi-m5-v3\.1-prospective/);
+assert.match(html, /data\/oi-m5-v3-live\/oi-v3-live\.json/);
+assert.match(html, /IMOEXF/);
+assert.match(html, /CNYRUBF/);
+assert.match(html, /USDRUBF/);
+assert.match(html, /age>25\*60\*1000/);
+console.log('MOEX Margin Map V3.1 page smoke test passed');
