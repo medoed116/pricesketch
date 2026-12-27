@@ -40,6 +40,8 @@ jobs:
       - run: bun run build
       - name: Проверить автономную страницу карты V3.1
         run: node scripts/moex-margin-map-v3-page.test.cjs
+      - name: Проверить расчёт оперативных сценарных зон V3.1
+        run: node scripts/oi-m5-v3-live.test.cjs
       - name: Build isolated Worker smoke harness (no browser)
         run: bun x vite build --config tests/worker-smoke/vite.config.ts
 
