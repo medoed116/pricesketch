@@ -8,9 +8,9 @@ const BAR_MS = 300000;
 const MAX_SNAPSHOT_AGE_MS = 150 * 60 * 1000;
 const MAX_LAST_TRADE_AGE_MS = 30 * 60 * 1000;
 const MAX_FUTURE_SKEW_MS = 60 * 1000;
-const date = s => typeof s === 'string' && /^\\d{4}-\\d\\d-\\d\\d$/.test(s) &&
+const date = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) &&
   Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
-const stamp = s => typeof s === 'string' && /^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d(?::\\d\\d)?$/.test(s)
+const stamp = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d(?::\d\d)?$/.test(s)
   ? Date.parse(s.replace(' ', 'T') + (s.length === 16 ? ':00' : '') + '+03:00') : NaN;
 const integer = n => Number.isSafeInteger(n) && n > 0;
 function validOHLC(a, check) {
