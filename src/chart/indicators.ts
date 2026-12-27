@@ -156,11 +156,16 @@ export function mountIndicators(chart: IChartApi, candles: ISeriesApi<'Candlesti
     const wolfeOptions={...wolfeDefaults,requireSweetZone:(val('requireSweetZone') as HTMLInputElement).checked,length:Math.max(3,Number(val('length').value)||8),depth:Math.max(50,Number(val('depth').value)||250),minLevel:Math.max(0,Number(val('minLevel').value)||0),direction:val('direction').value as 'Long'|'Short'|'Both',minimumRR:Math.max(1,Number(val('minimumRR').value)||1),suppressOverlap:(val('suppressOverlap') as HTMLInputElement).checked,strictOriginalRR:(val('strictOriginalRR') as HTMLInputElement).checked,enableContextTags:(val('enableContextTags') as HTMLInputElement).checked,contextLookbackBars:Math.max(2,Number(val('contextLookbackBars').value)||30),contextMinTrendMovePercent:Math.max(0,Number(val('contextMinTrendMovePercent').value)||0),contextMaxFlatRangePercent:Math.max(0,Number(val('contextMaxFlatRangePercent').value)||0),contextMinTrendEfficiency:Math.max(0,Math.min(1,Number(val('contextMinTrendEfficiency').value)||0))};
     wolfe.setData(data,wolfeOptions,tick(),val('theme').value==='Light');
     if (isHidden('indicators')) { markers.setMarkers([]); return; }
+    // Последняя свеча может ещё обновляться; её значения не подтверждают пивоты.
+    const closed = data.slice(0, -1);
     const aoDivergences = configs.has('AO') && divergenceToggles[0].input.checked
-      ? findDivergences(data, williamsOscillators(data).ao) : [];
+      ? findDivergences(closed, williamsOscillators(closed).ao) : [];
     const rsiDivergences = configs.has('RSI') && divergenceToggles[1].input.checked
-      ? findDivergences(data, rsi(data, configs.get('RSI') ?? 14)) : [];
-    markers.setMarkers([...aoDivergences, ...rsiDivergences].map(item => ({
+      ? findDivergences(closed, rsi(closed, configs.get('RSI') ?? 14)) : [];
+    // Одинаковые сигналы AO и RSI на одной свече отображаются одной стрелкой.
+    const divergenceMarkers = new Map([...aoDivergences, ...rsiDivergences]
+      .map(item => [item.kind + ':' + item.price[1].time, item] as const));
+    markers.setMarkers([...divergenceMarkers.values()].map(item => ({
       time: item.price[1].time as UTCTimestamp,
       position: item.kind === 'bullish' ? 'belowBar' as const : 'aboveBar' as const,
       color: item.kind === 'bullish' ? '#36c8a5' : '#ef7083',
