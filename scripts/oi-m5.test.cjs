@@ -14,6 +14,10 @@ async function check(){
  assert.deepEqual(await read(rows,await read(rows.slice(0,995)),offsets),s);
  assert.deepEqual(offsets,[994]);
  assert.deepEqual(await read(rows,s),s);
+ const paused={...await read(rows.slice(0,1000)),status:'catching-up'};
+ const resumed=await read(rows,paused);
+ assert.equal(resumed.resumedAt,1000);
+ assert.deepEqual(resumed,s);
  assert.deepEqual(await read(rows,{...s,id:'1'}),s);
  const next={...trade(1),TRADEDATE:'2026-12-29',TRADE_SESSION_DATE:'2026-12-29'};
  assert.equal((await read([next],s)).count,1);
@@ -22,6 +26,7 @@ async function check(){
  const h=[{TRADEDATE:'2026-12-25',OPENPOSITION:1000},{TRADEDATE:session,OPENPOSITION:1000,VOLUME:1002,CLOSE:10}];
  reconcile(s,h,session);describe(s);
  assert.equal(s.observation.hiddenAtClose,null);
+ assert(s.bins[0].drop1&&s.bins[0].recovered);
  reconcile(s,h,'2026-12-29');describe(s);
  assert.equal(s.status,'verified');assert.equal(s.observation.hiddenAtClose,true);
  h[1].VOLUME++;reconcile(s,h,'2026-12-29');describe(s);
