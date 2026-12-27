@@ -129,16 +129,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Скачать только проверенный результат расчётного задания
-        uses: actions/download-artifact@v4
-        with:
-          name: oi-m5-v3-live
-          path: incoming
       - name: Checkout isolated public data branch
         uses: actions/checkout@v5
         with:
           ref: data/oi-m5-v3-live
           persist-credentials: true
+      - name: Скачать только проверенный результат расчётного задания
+        uses: actions/download-artifact@v4
+        with:
+          name: oi-m5-v3-live
+          path: incoming
       - name: Publish atomic JSON snapshot
         shell: bash
         run: |
