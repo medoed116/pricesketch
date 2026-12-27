@@ -59,21 +59,14 @@ function test(){
 }
 async function run(){
  test();
- const date='2026-12-24';
- const sample=async (code,kind,path,params)=>{
-  try{
+ await Promise.all(codes.map(async code=>{
+  const path='engines/futures/markets/forts/securities/'+code+'/trades';
+  for(const params of [{start:0,limit:1000},{start:1000,limit:1000},{date:'2026-12-24',limit:10}]){
    const j=await request(path,params);
-   for(const [key,x] of Object.entries(j)){
-    const rows=unpack(x);
-    console.log('Проверка',code,kind,key,rows.length,rows[0]?.TRADEDATE,rows.at(-1)?.TRADEDATE,x.columns.join(','));
-   }
-   return j;
-  }catch(e){console.log('Проверка',code,kind,e.name,e.message);return null}
- };
- const daily=await sample('IMOEXF','День','history/engines/futures/markets/forts/securities/IMOEXF',{from:'2026-12-21',till:date});
- const samples=await Promise.all(codes.map(code=>sample(code,'М5','datashop/algopack/fo/tradestats/'+code,{from:date,till:date})));
- await Promise.all(codes.map(code=>sample(code,'Сделки','engines/futures/markets/forts/securities/'+code+'/trades',{limit:10})));
- if(!daily?.history?.data?.length)throw Error('Нет контрольного ответа RFUD');
- console.log('Проверка','Покрытие М5',samples.filter(x=>x?.data?.data?.length||x?.tradestats?.data?.length).length);
+   const a=unpack(j.trades);
+   const fields=x=>x&&[x.TRADEDATE,x.TRADE_SESSION_DATE,x.TRADETIME,x.TRADENO,x.OPENPOSITION];
+   console.log('Проверка',code,JSON.stringify(params),a.length,JSON.stringify(fields(a[0])),JSON.stringify(fields(a.at(-1))),a.filter(x=>x.OPENPOSITION>0).length,JSON.stringify(j.dataversion?.data));
+  }
+ }));
 }
 run().catch(e=>{console.error('Проверка',e.message);process.exitCode=1});
