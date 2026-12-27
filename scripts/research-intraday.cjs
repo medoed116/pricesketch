@@ -12,7 +12,7 @@ function download(url){
    const req=https.get(url,{ca:[...tls.rootCertificates,root],rejectUnauthorized:true,agent:false,signal:AbortSignal.timeout(15000)},res=>{
      if(res.statusCode!==200){res.resume();return fail(Error('HTTP '+res.statusCode))}
      let text='';res.setEncoding('utf8');res.on('data',s=>{text+=s;if(text.length>3000000)res.destroy(Error('Слишком большой ответ'))});res.on('error',fail);
-     res.on('end',()=>{try{ok(JSON.parse(text))}catch{fail(Error('Некорректный ответ ISS'))}});
+     res.on('end',()=>{try{ok(JSON.parse(text))}catch{fail(Error('Формат '+res.headers['content-type']+' ('+text.length+' байт), '+(/passport|login|authentication|авторизац|подписк|sign in/i.test(text)?'признаки авторизации':/<html/i.test(text)?'HTML':'прочее')))}});
    });req.on('error',fail);
  });
 }
@@ -26,7 +26,7 @@ async function request(path,params){
  url.search=new URLSearchParams({'iss.meta':'off',...params});
  for(let i=0;i<2;i++){
   try{return await download(url)}catch(e){
-   if(i===1||/^HTTP 4/.test(e.message))throw e;
+   if(e.message.startsWith("Формат")||i===1||/^HTTP 4/.test(e.message))throw e;
    await new Promise(ok=>setTimeout(ok,1200*(i+1)));
   }
  }
@@ -72,6 +72,7 @@ async function run(){
  };
  const daily=await sample('IMOEXF','День','history/engines/futures/markets/forts/securities/IMOEXF',{from:'2026-12-21',till:date});
  const samples=await Promise.all(codes.map(code=>sample(code,'М5','datashop/algopack/fo/tradestats/'+code,{from:date,till:date})));
+ await Promise.all(codes.map(code=>sample(code,'Сделки','engines/futures/markets/forts/securities/'+code+'/trades',{limit:10})));
  if(!daily?.history?.data?.length)throw Error('Нет контрольного ответа RFUD');
  console.log('Проверка','Покрытие М5',samples.filter(x=>x?.data?.data?.length||x?.tradestats?.data?.length).length);
 }
