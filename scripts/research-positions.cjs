@@ -29,12 +29,40 @@ async function query(asset,start=0){
   try{return await download(url)}catch(e){if(i===2)throw e;await new Promise(r=>setTimeout(r,1300*(i+1)))}
  }
 }
-async function run(){
- for(const asset of Object.values(assets)){
-  const j=await query(asset);
-  for(const [name,t] of Object.entries(j)){
-   console.log('ОИ',asset,name,t.columns.join(','),t.data.length,JSON.stringify(t.data[0])?.slice(0,220));
-  }
+// Позиции указаны в контрактах по активу. Проверяем баланс сторон.
+// Дневные итоги не используем для прогнозирования внутри той же сессии.
+const assert=require('node:assert/strict');
+function group(rows,asset){
+ const byDate=new Map();
+ for(const r of rows){
+  const {TRADEDATE:d,IS_FIZ:k,OPEN_POSITION_LONG:l,OPEN_POSITION_SHORT:s}=r;
+  assert(r.ASSET===asset&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>='2025-01-03'&&d<='2026-12-25');
+  assert((k===0||k===1)&&[l,s].every(n=>Number.isSafeInteger(n)&&n>=0));
+  const pair=byDate.get(d)??[];
+  assert(!pair[k],'Повтор категории');
+  pair[k]=[l,s];byDate.set(d,pair);
  }
+ return [...byDate.keys()].sort().map(d=>{
+  const [org,individual]=byDate.get(d);
+  assert(org&&individual,'Нет категории');
+  assert.equal(org[0]+individual[0],org[1]+individual[1],'Нарушен баланс сторон');
+  return [d,...org,...individual];
+ });
+}
+async function run(){
+ const a={ASSET:'X',TRADEDATE:'2025-01-03',IS_FIZ:0,OPEN_POSITION_LONG:1,OPEN_POSITION_SHORT:2};
+ const b={...a,IS_FIZ:1,OPEN_POSITION_LONG:2,OPEN_POSITION_SHORT:1};
+ assert.deepEqual(group([b,a],'X'),[['2025-01-03',1,2,2,1]]);
+ assert.throws(()=>group([a],'X'));assert.throws(()=>group([a,a],'X'));
+ assert.throws(()=>group([a,{...b,OPEN_POSITION_SHORT:0}],'X'));
+ const result={columns:['date','orgLong','orgShort','personLong','personShort'],history:{}};
+ for(const code of codes){
+  const asset=assets[code],j=await query(asset);
+  const data=group(unpack(j.open_positions),asset);
+  assert.equal(data.length,504,'Неполный период исследования');
+  console.log('ОИ',code,asset,data.length,data[0][0],data.at(-1)[0]);
+  result.history[code]={asset,data};
+ }
+ fs.writeFileSync('MOEX-OI.json',JSON.stringify(result),{flag:'wx'});
 }
 run().catch(e=>{console.error('ОИ',e.message);process.exitCode=1});
