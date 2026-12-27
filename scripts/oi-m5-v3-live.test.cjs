@@ -11,7 +11,7 @@ function bar(i, session = '2026-12-29') {
 function archive() {
   return { version: 1, checkedAt: new Date(now).toISOString(), errors: [],
     history: Object.fromEntries(CODES.map(code => [code, [{
-      code, session: '2026-12-29', status: 'open', base: 10000,
+      code, session: '2026-12-29', prevDate: '2026-12-28', status: 'open', base: 10000,
       bins: Array.from({length:13},(_,i)=>bar(i)), count:13, volume:130,
       last:'2026-12-29 11:01:00'
     }]])) };
@@ -45,9 +45,9 @@ assert.equal(buildLiveMap(errors, now).reason, 'source-errors');
 const missing = structuredClone(good); delete missing.history.CNYRUBF;
 assert.equal(buildLiveMap(missing, now).reason, 'missing-or-unverified-CNYRUBF');
 const malformed = structuredClone(good); malformed.history.IMOEXF[0].bins[0].oi[2] = -1;
-assert.equal(buildLiveMap(malformed, now).reason, 'invalid-bars-IMOEXF');
+assert.equal(buildLiveMap(malformed, now).reason, 'invalid-archive-IMOEXF-bar');
 const totals = structuredClone(good); totals.history.USDRUBF[0].volume++;
-assert.equal(buildLiveMap(totals, now).reason, 'totals-mismatch-USDRUBF');
+assert.equal(buildLiveMap(totals, now).reason, 'invalid-archive-USDRUBF-totals');
 const gap = structuredClone(good); gap.history.IMOEXF[0].bins.splice(5,1);
 gap.history.IMOEXF[0].count--; gap.history.IMOEXF[0].volume-=10;
 assert.equal(buildLiveMap(gap, now).reason, 'insufficient-contiguous-closed-bars-IMOEXF');
