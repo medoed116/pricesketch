@@ -10,7 +10,7 @@ const codes=['IMOEXF','CNYRUBF','USDRUBF'];
 function download(url){
  return new Promise((ok,fail)=>{
    if(url.origin!=='https://iss.moex.com')return fail(Error('Неизвестный адрес'));
-   const req=https.get(url,{ca:[...tls.rootCertificates,root],rejectUnauthorized:true,agent:false,signal:AbortSignal.timeout(16000)},res=>{
+   const req=https.get(url,{ca:[...tls.rootCertificates,root],rejectUnauthorized:true,agent:false,signal:AbortSignal.timeout(40000)},res=>{
      if(res.statusCode!==200){res.resume();return fail(Error('HTTP '+res.statusCode))}
      let text='';res.setEncoding('utf8');res.on('data',s=>{text+=s;if(text.length>3000000)res.destroy(Error('Слишком большой ответ'))});res.on('error',fail);
      res.on('end',()=>{try{ok(JSON.parse(text))}catch{fail(Error('Некорректный ответ ISS'))}});
@@ -21,7 +21,8 @@ function unpack(x){
  if(!Array.isArray(x?.columns)||!Array.isArray(x?.data))throw Error('Неизвестный формат ISS');
  return x.data.map(row=>Object.fromEntries(x.columns.map((name,i)=>[name.toUpperCase(),row[i]])));
 }
-async function collect(code,fetcher=download,now=Date.now()){
+async function collect(code,fetcher=download,now=Date.now(),extra=false){
+ const fields=columns.slice();
  if(!codes.includes(code))throw Error('Неизвестный код');
  const day=offset=>new Date(now+10800000-86400000*offset).toISOString().slice(0,10);
  const out=[],seen=new Set();
@@ -29,11 +30,18 @@ async function collect(code,fetcher=download,now=Date.now()){
  for(let page=0;page<12;page++){
   const u=new URL('https://iss.moex.com/iss/history/engines/futures/markets/forts/securities/'+code+'.json');
   u.search=new URLSearchParams({from:day(725),till:day(1),'history.columns':columns.join(','),'iss.meta':'off',start:String(start)});
+  if(extra)u.searchParams.delete("history.columns");
   let j;
   for(let attempt=1;attempt<=3;attempt++){
     try{j=await fetcher(u);break}catch(err){if(attempt===3)throw err;await new Promise(r=>setTimeout(r,attempt*1200))}
   }
   const rows=unpack(j.history);
+  if(extra&&page===0){
+   console.log('Итоги ISS',code,j.history.columns.join(','));
+   for(const key of j.history.columns.map(k=>k.toUpperCase())){
+    if(/DIV|SWAP|SETTLEPRICE/.test(key)&&!fields.includes(key))fields.push(key);
+   }
+  }
   if(j['history.cursor']){
     const cur=unpack(j['history.cursor'])[0];
     if(cur?.INDEX!==start||!Number.isInteger(cur.TOTAL)||(total!==null&&cur.TOTAL!==total)||cur.TOTAL<start+rows.length)throw Error('Несогласованные страницы');
@@ -46,7 +54,7 @@ async function collect(code,fetcher=download,now=Date.now()){
     seen.add(r.TRADEDATE);
     if(r.VOLUME===0||[r.OPEN,r.LOW,r.HIGH,r.CLOSE].every(x=>x===null))continue;
     if(![r.OPEN,r.LOW,r.HIGH,r.CLOSE].every(x=>Number.isFinite(x)&&x>0)||r.LOW>Math.min(r.OPEN,r.CLOSE)||r.HIGH<Math.max(r.OPEN,r.CLOSE)||!Number.isSafeInteger(r.OPENPOSITION)||r.OPENPOSITION<0||!(r.VOLUME>0))throw Error('Некорректные данные за '+r.TRADEDATE);
-    out.push(columns.map(k=>r[k]??null));
+    out.push(fields.map(k=>r[k]??null));
   }
   start+=rows.length;
   if(start===total)break;
@@ -54,13 +62,13 @@ async function collect(code,fetcher=download,now=Date.now()){
  }
  out.sort((a,b)=>a[2].localeCompare(b[2]));
  if(out.length<90)throw Error('Менее 90 торговых дней');
- return {columns,data:out};
+ return {columns:fields,data:out};
 }
 async function run(){
  const result={format:'moex-daily-v1',history:{}};
  for(const code of codes){
   try{
-   const hist=await collect(code);result.history[code]=hist;
+   const hist=await collect(code,download,Date.now(),true);result.history[code]=hist;
    console.log(code,hist.data.length,hist.data[0][2],hist.data.at(-1)[2]);
   }catch(e){console.error(code,e.message);process.exitCode=1}
  }
