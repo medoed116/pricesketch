@@ -114,7 +114,7 @@ footer{margin-top:22px;color:var(--muted);font-size:13px}
    if(r.status==='provisional'){
     if(!r.instruments||!['IMOEXF','CNYRUBF','USDRUBF'].every(k=>r.instruments[k]&&Number.isFinite(r.instruments[k].referencePrice)&&r.instruments[k].bars===12))throw Error('Неполный набор инструментов');
     const age=Date.now()-Date.parse(r.checkedAt);
-    if(!Number.isFinite(age)||age< -60000||age>150*60*1000)throw Error('Снимок устарел или имеет неверное время');
+    if(!Number.isFinite(age)||age< -60000||age>25*60*1000)throw Error('Снимок устарел или имеет неверное время');
    }
    liveReport=r;$('liveStatus').textContent=r.status==='provisional'?'Предварительные данные':'Расчёт недоступен';
    $('liveUpdated').textContent='Сбор: '+(r.checkedAt||'время не указано');renderLive();
