@@ -65,6 +65,7 @@ async function readTape(code,old,fetchPage,deadline){
   if(r&&r.SECID===code&&r.TRADE_SESSION_DATE===old.session&&orderId(r)===old.id&&
    r.TRADEDATE+' '+r.TRADETIME===old.last&&r.OPENPOSITION===old.bins.at(-1).oi[3]&&r.PRICE===old.bins.at(-1).price[3]){
    s=structuredClone(old);
+   Object.defineProperty(s,'resumedAt',{value:old.count});
    for(const row of page.slice(1))append(s,row);
    if(page.length<1000){s.status='open';return s}
    offset=s.count;
@@ -96,6 +97,11 @@ function reconcile(s,history,latest){
 // Только наблюдаемая последовательность интервалов. Внутри одного бара
 // порядок экстремумов цены и ОИ по OHLC восстановить нельзя.
 function describe(s){
+ // Снижение от первой сделки интервала до его минимума.
+ for(const b of s.bins){
+  b.drop1=b.oi[2]*100<=b.oi[0]*99;
+  b.recovered=b.drop1&&b.oi[3]>=b.oi[0];
+ }
  if(!s.base)return;
  const hit=s.bins.findIndex(b=>b.oi[2]*100<=s.base*99);
  const last=s.bins.at(-1).oi[3];
@@ -138,7 +144,7 @@ async function main(){
    const {days,issue}=await update(code,db.history[code]??[],deadline);
    db.history[code]=days;
    const s=days.at(-1);
-   console.log('Срез',code,s.session,s.count,s.bins.length,s.last,s.status,days.at(-2)?.status);
+   console.log('Срез',code,s.session,s.count,s.bins.length,s.last,s.status,'продолжено с',s.resumedAt??0,'прошлая',days.at(-2)?.status);
    if(issue)errors.push(code+' '+issue);
   }catch(e){errors.push(code+' '+e.message)}
  }));
