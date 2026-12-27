@@ -133,6 +133,52 @@ async function update(code,prior,deadline){
  for(const x of days)describe(x);
  return {days:days.slice(-5),issue};
 }
+// Короткий archive.json остаётся совместимым с картой. В длинной истории
+// храним также пропуски сверки, но не учитываем их в частотах.
+function accumulate(previous,db){
+ const history={},summary={};
+ for(const code of codes){
+  const index=new Map();
+  for(const s of [...(previous[code]??[]),...(db.history[code]??[])]){
+   assert(day(s.session)&&s.code===code);
+   index.set(s.session,s);
+  }
+  const latest=db.history[code]?.at(-1)?.session;
+  const days=[...index.values()].filter(x=>!latest||x.session<latest)
+   .sort((a,b)=>a.session.localeCompare(b.session)).slice(-60);
+  history[code]=days;
+  const ok=days.filter(x=>x.status==='verified'&&positive(x.base)&&day(x.prevDate)&&x.prevDate<x.session);
+  for(const s of ok)describe(s);
+  summary[code]={from:days[0]?.session??null,to:days.at(-1)?.session??null,
+   verified:ok.length,excluded:days.length-ok.length,
+   mismatch:days.filter(x=>x.status==='mismatch').length,
+   drops:ok.length?ok.filter(x=>x.observation.firstDrop).length:null,
+   hidden:ok.length?ok.filter(x=>x.observation.hiddenAtClose).length:null};
+ }
+ return {history,summary};
+}
+function saveHistory(db){
+ const path='oi-state/history.json';
+ const prior=fs.existsSync(path)?JSON.parse(fs.readFileSync(path,'utf8')):{version:1,history:{}};
+ assert.equal(prior.version,1);
+ const {history,summary}=accumulate(prior.history,db);
+ const changed=JSON.stringify(history)!==JSON.stringify(prior.history);
+ const report={version:1,checkedAt:db.checkedAt,summary,errors:db.errors};
+ fs.writeFileSync('oi-state/summary.json',JSON.stringify(report));
+ if(changed&&Object.values(history).some(days=>days.length)){
+  const raw=JSON.stringify({...report,history});
+  fs.writeFileSync(path,raw);
+  fs.writeFileSync('oi-history.json',raw);
+ }
+ const lines=['### Открытый интерес M5 · до 60 завершённых дат',
+  'Контракт | Сверено | Исключено | Из них расхождений | Снижение ≥1% | Отскок выше порога к закрытию',
+  '---|---:|---:|---:|---:|---:'];
+ for(const [code,r] of Object.entries(summary))
+  lines.push([code,r.verified,r.excluded,r.mismatch,r.drops??'—',r.hidden??'—'].join(' | '));
+ lines.push('База — ОИ предыдущего закрытия. Текущая дата исключена. Уровни V2 здесь не проверяются.');
+ if(db.errors.length)lines.push('Есть ошибки сбора. Часть данных могла остаться от предыдущего запуска.');
+ if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
+}
 async function main(){
  const file='oi-state/archive.json';
  const db=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{version:1,history:{}};
@@ -152,7 +198,8 @@ async function main(){
  fs.mkdirSync('oi-state',{recursive:true});
  db.errors=errors;db.checkedAt=new Date().toISOString();
  fs.writeFileSync(file,JSON.stringify(db));
+ saveHistory(db);
  if(errors.length){console.error('Ошибка',errors);process.exitCode=1}
 }
-module.exports={readTape,reconcile,describe,append};
+module.exports={readTape,reconcile,describe,append,accumulate};
 if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1});
