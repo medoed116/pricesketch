@@ -18,7 +18,8 @@ async function get(path){
 }
 async function run(){
  const js=await get('/js/ncc/dbg/derivativesMarketRates.js');
- const lines=js.split('\\n').map(s=>s.trim()).filter(s=>s.length<550&&/\/iss\/|url:|\/rates\/|\.get\(|\.post\(|params\[|params\.|formatDateToISS\(|\.json|\.csv|\/rms\/|assetcode|fetch\(/i.test(s));
- for(const line of [...new Set(lines)].slice(-50))console.log('НКЦ',line.slice(0,195));
+ const parts=js.split('***/ "./js/ncc/').filter(x=>x.includes('el: \'#derivativesMarketRatesApp\'')||x.includes('ratesVueMixin'));
+ const lines=parts.join('\\n').split('\\n').map(s=>s.trim()).filter(s=>s.length<450&&/url|\.get\(|\.post\(|params[.[]|\.json|\.csv|assetcode|fetch\(|iss|\/futures|\/risk|rms|request\(|\/deriv/i.test(s)&&!s.includes('searchParams'));
+ for(const line of [...new Set(lines)].slice(0,140))console.log('НКЦ',line.slice(0,240));
 }
 run().catch(e=>{console.error('НКЦ',e.message);process.exitCode=1});
