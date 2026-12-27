@@ -8,7 +8,7 @@ on:
     types: [completed]
     branches: [main]
   push:
-    branches: [research/oi-m5-fallback, research/oi-m5-study]
+    branches: [research/oi-m5-fallback, research/oi-m5-study, research/oi-m5-v3]
     paths: ['scripts/oi-m5*.cjs', '.github/workflows/oi-m5.yml']
 permissions:
   contents: read
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: node scripts/oi-m5.test.cjs && node scripts/oi-m5-gate.test.cjs && node scripts/oi-m5-study.test.cjs
+      - run: node scripts/oi-m5.test.cjs && node scripts/oi-m5-gate.test.cjs && node scripts/oi-m5-study.test.cjs && node scripts/oi-m5-v3.test.cjs
       - uses: actions/cache/restore@v4
         with:
           path: oi-state
@@ -58,6 +58,10 @@ jobs:
         id: study
         if: steps.collect.outcome == 'success'
         run: node scripts/oi-m5-study.cjs oi-state/archive.json oi-state/history.json oi-study.json
+      - name: Проверить проспективный протокол V3.1
+        id: v3
+        if: steps.collect.outcome == 'success'
+        run: node scripts/oi-m5-v3.cjs oi-state/archive.json oi-state/history.json oi-v3.json
       - uses: actions/cache/save@v4
         if: "!cancelled() && steps.collect.outcome != 'skipped' && hashFiles('oi-state/archive.json') != ''"
         with:
@@ -79,6 +83,15 @@ jobs:
         with:
           name: oi-study-${{ github.run_id }}-${{ github.run_attempt }}
           path: oi-study.json
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Сохранить отчёт V3.1
+        if: "!cancelled() && steps.v3.outcome == 'success'"
+        uses: actions/upload-artifact@v4
+        with:
+          name: oi-v3-${{ github.run_id }}-${{ github.run_attempt }}
+          path: oi-v3.json
           retention-days: 30
           if-no-files-found: error
 
