@@ -1,0 +1,36 @@
+const assert=require('node:assert/strict');
+const {readTape,reconcile,describe}=require('./oi-m5.cjs');
+const code='IMOEXF',session='2026-12-28';
+const trade=i=>({TRADEDATE:'2026-12-26',TRADE_SESSION_DATE:session,TRADETIME:i<1000?'10:04:59':'10:05:00',
+ TRADENO:String(2033126918223560700n+BigInt(i)),SECID:code,PRICE:i<1000?11:10,QUANTITY:1,OPENPOSITION:i===1?990:1000});
+const rows=Array.from({length:1002},(_,i)=>trade(i));
+const read=(input,old,requested=[])=>readTape(code,old,async start=>{requested.push(start);return input.slice(start,start+1000)},Infinity);
+async function check(){
+ const s=await read(rows);
+ assert.equal(s.session,session);assert.equal(s.count,1002);assert.equal(s.bins.length,2);
+ assert.deepEqual(s.bins[0].oi,[1000,1000,990,1000]);assert.equal(s.volume,1002);
+ assert.equal(s.bins[1].start,'2026-12-26 10:05');
+ const offsets=[];
+ assert.deepEqual(await read(rows,await read(rows.slice(0,995)),offsets),s);
+ assert.deepEqual(offsets,[994]);
+ assert.deepEqual(await read(rows,s),s);
+ const paused={...await read(rows.slice(0,1000)),status:'catching-up'};
+ const resumed=await read(rows,paused);
+ assert.equal(resumed.resumedAt,1000);
+ assert.deepEqual(resumed,s);
+ assert.deepEqual(await read(rows,{...s,id:'1'}),s);
+ const next={...trade(1),TRADEDATE:'2026-12-29',TRADE_SESSION_DATE:'2026-12-29'};
+ assert.equal((await read([next],s)).count,1);
+ for(const bad of [trade(0),next,{...trade(1),PRICE:0},{...trade(1),OPENPOSITION:null}])
+  await assert.rejects(read([trade(0),bad]));
+ const h=[{TRADEDATE:'2026-12-25',OPENPOSITION:1000},{TRADEDATE:session,OPENPOSITION:1000,VOLUME:1002,CLOSE:10}];
+ reconcile(s,h,session);describe(s);
+ assert.equal(s.observation.hiddenAtClose,null);
+ assert(s.bins[0].drop1&&s.bins[0].recovered);
+ reconcile(s,h,'2026-12-29');describe(s);
+ assert.equal(s.status,'verified');assert.equal(s.observation.hiddenAtClose,true);
+ h[1].VOLUME++;reconcile(s,h,'2026-12-29');describe(s);
+ assert.equal(s.status,'mismatch');assert.equal(s.observation.hiddenAtClose,null);
+ console.log('Проверены OHLC, смена торговой даты, повторы, разрывы и сверка');
+}
+check().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,0 +1,45 @@
+name: Архив ОИ M5
+on:
+  schedule:
+    - cron: '12 6,8,10,12,14,16,18,20,21 * * *'
+  workflow_dispatch:
+  push:
+    branches: [research/oi-m5-archive]
+    paths: ['scripts/oi-m5*.cjs', '.github/workflows/oi-m5.yml']
+permissions:
+  contents: read
+concurrency:
+  group: oi-m5-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node scripts/oi-m5.test.cjs
+      - uses: actions/cache/restore@v4
+        with:
+          path: oi-state
+          key: oi-m5-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: oi-m5-v1-
+      - name: Сохранить сделки в виде пятиминутных интервалов
+        id: collect
+        run: node scripts/oi-m5.cjs
+      - uses: actions/cache/save@v4
+        if: "!cancelled() && steps.collect.outcome != 'skipped' && hashFiles('oi-state/archive.json') != ''"
+        with:
+          path: oi-state
+          key: oi-m5-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled() && steps.collect.outcome != 'skipped'"
+        with:
+          name: oi-m5-${{ github.run_id }}-${{ github.run_attempt }}
+          path: oi-state/archive.json
+          if-no-files-found: error
+          retention-days: 30
