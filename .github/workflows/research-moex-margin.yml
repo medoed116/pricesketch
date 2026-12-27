@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/research-moex-margin.yml
       - scripts/research-moex-*.cjs
+      - scripts/research-ncc.cjs
 permissions:
   contents: read
 jobs:
@@ -18,10 +19,13 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+      - name: Проверить источник НКЦ
+        run: node scripts/research-ncc.cjs
       - name: Загрузить и проверить дневные сессии
+        if: contains(github.event.head_commit.message, '[ISS]')
         run: node scripts/research-moex-margin.cjs
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && contains(github.event.head_commit.message, '[ISS]')
         with:
           name: moex-daily-research
           path: MOEX-*.json
