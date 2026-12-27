@@ -62,3 +62,14 @@ async function ledger(){
  console.log('Проверены накопление, повторная сверка и лимит истории');
 }
 ledger().catch(e=>{console.error(e);process.exitCode=1});
+
+async function boundaries(){
+ const offsets=[];
+ const all=Array.from({length:1999},(_,i)=>trade(i));
+ const result=await read(all,null,offsets);
+ assert.deepEqual(offsets,[0,999,1998]);
+ assert.equal(result.volume,1999);
+ await assert.rejects(readTape(code,null,async start=>start?all.slice(start+1):all.slice(0,1000),Infinity),/Сдвиг страницы/);
+ await assert.rejects(read([trade(0),trade(0)]),/Порядок сделок после 1/);
+}
+boundaries().catch(e=>{console.error(e);process.exitCode=1});
