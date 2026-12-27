@@ -17,13 +17,8 @@ async function get(path){
  });
 }
 async function run(){
- const html=await get('/rates/derivativesMarketRates');
- const paths=[...html.matchAll(/<script[^>]*\bsrc=["']([^"']+)["']/gi)].map(x=>x[1]).filter(p=>p.startsWith('/')&&!p.startsWith('//'));
- console.log('НКЦ',html.length,paths.map(p=>p.split('?')[0]).join(' ').slice(-1400));
- function inspect(s){
-  for(const x of [...s.matchAll(/.{0,100}(?:derivativesMarketRates|derivatives_market_rates|mr1\b).{0,145}/ig)].slice(0,10))console.log('НКЦ',x[0]);
- }
- inspect(html);
- for(const p of paths.filter(p=>/rates|derivatives|bundle|app[.-]|main[.-]/i.test(p)).slice(-7))inspect(await get(p));
+ const js=await get('/js/ncc/dbg/derivativesMarketRates.js');
+ const lines=js.split('\\n').map(s=>s.trim()).filter(s=>s.length<550&&/\/iss\/|url:|\/rates\/|\.get\(|\.post\(|params\[|params\.|formatDateToISS\(|\.json|\.csv|\/rms\/|assetcode|fetch\(/i.test(s));
+ for(const line of [...new Set(lines)].slice(-50))console.log('НКЦ',line.slice(0,195));
 }
 run().catch(e=>{console.error('НКЦ',e.message);process.exitCode=1});
