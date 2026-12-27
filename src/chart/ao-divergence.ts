@@ -25,7 +25,10 @@ export function findDivergences(candles: readonly MoexCandle[], ao: readonly Poi
   // Последние lookback свечей для вторых точек; первая может быть ещё на
   // lookback свечей раньше. Сдвиг окна отображения не меняет выбор пары.
   const start = Math.max(0, candles.length - lookback);
-  const scanStart = Math.max(strength, start - lookback + 1);
+  // Два ценовых пивота, совпавших с одним пивотом осциллятора, могут
+  // отстоять до 2 * strength. Захватываем этот запас для дедупликации
+  // на границе окна, чтобы старый отрезок не появлялся снова с другой стрелкой.
+  const scanStart = Math.max(strength, start - lookback + 1 - 2 * strength);
   const last = candles.length - 1;
   const values = new Map(ao.map(point => [point.time, point.value]));
   const indicator = (index: number) => values.get(candles[index]?.time) ?? NaN;

@@ -114,3 +114,24 @@ test('При разрыве торговых сессий линия прове�
   expect(findDivergences(data, osc, 1).some(d => d.kind === 'bullish'
     && d.price[0].time === data[1].time && d.price[1].time === data[5].time)).toBe(true);
 });
+
+test('Сдвиг окна: сигнал не появляется задним числом и не меняет точки', () => {
+  let seed = 73;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  for (let run = 0; run < 100; run++) {
+    const data = candles(Array.from({ length: 220 }, () => random() * 15), 'low');
+    const values = ao(data.map(() => random() * 20));
+    const seen = new Map<string, string>();
+    for (let end = 1; end <= data.length; end++) {
+      for (const d of findDivergences(data.slice(0, end), values.slice(0, end), 3, 40)) {
+        const key = d.kind + ':' + d.price[1].time, snapshot = JSON.stringify(d);
+        if (seen.has(key)) expect(snapshot).toBe(seen.get(key));
+        else expect(d.confirmedAt).toBe(data[end - 1].time);
+        seen.set(key, snapshot);
+      }
+    }
+  }
+});
