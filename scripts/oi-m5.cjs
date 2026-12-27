@@ -44,7 +44,7 @@ function append(s,r){
  assert(s.code===r.SECID&&s.session===r.TRADE_SESSION_DATE&&day(s.session));
  assert(day(d)&&d<=s.session&&/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(t));
  const stamp=d+' '+t;
- assert(/^\d+$/.test(id)&&BigInt(id)>BigInt(s.id)&&stamp>=s.last,'Порядок сделок');
+ assert(/^\d+$/.test(id)&&BigInt(id)>BigInt(s.id)&&stamp>=s.last,`Порядок сделок после ${s.count}: ${s.last} #${s.id} → ${stamp} #${id}`);
  assert(positive(oi)&&positive(r.QUANTITY)&&Number.isFinite(p)&&p>0,'Поля сделки');
  const start=stamp.slice(0,14)+String(5*Math.floor(+t.slice(3,5)/5)).padStart(2,'0');
  if(s.bins.at(-1)?.start!==start)s.bins.push({start,oi:[oi,oi,oi,oi],price:[p,p,p,p],volume:0,count:0});
@@ -57,27 +57,39 @@ function append(s,r){
 }
 // Повторное чтение одной строки защищает от сдвига начала ленты.
 // После смены сессии либо несовпадения якоря собираем заново с начала.
+function anchor(old,r){
+ return r&&r.SECID===old.code&&r.TRADE_SESSION_DATE===old.session&&orderId(r)===old.id&&
+   r.TRADEDATE+' '+r.TRADETIME===old.last&&r.OPENPOSITION===old.bins.at(-1).oi[3]&&r.PRICE===old.bins.at(-1).price[3];
+}
 async function readTape(code,old,fetchPage,deadline){
- let s,offset=0;
+ try{return await readOnce(code,old,fetchPage,deadline)}
+ catch(e){
+  // При несовместимых страницах не склеиваем результаты разных попыток.
+  if(!/^(Сдвиг страницы|Порядок сделок)/.test(e.message)||Date.now()>=deadline)throw e;
+  if(require.main===module)console.warn(code,e.message,'— одна повторная загрузка с начала');
+  return readOnce(code,null,fetchPage,deadline);
+ }
+}
+async function readOnce(code,old,fetchPage,deadline){
+ let s;
  if(old){
   const page=await fetchPage(old.count-1);
   const r=page[0];
-  if(r&&r.SECID===code&&r.TRADE_SESSION_DATE===old.session&&orderId(r)===old.id&&
-   r.TRADEDATE+' '+r.TRADETIME===old.last&&r.OPENPOSITION===old.bins.at(-1).oi[3]&&r.PRICE===old.bins.at(-1).price[3]){
+  if(anchor(old,r)){
    s=structuredClone(old);
    Object.defineProperty(s,'resumedAt',{value:old.count});
    for(const row of page.slice(1))append(s,row);
    if(page.length<1000){s.status='open';return s}
-   offset=s.count;
   }
  }
  while(Date.now()<deadline){
-  const rows=await fetchPage(offset);
+  const rows=await fetchPage(s?s.count-1:0);
+  if(s)assert(anchor(s,rows[0]),'Сдвиг страницы после '+s.count);
+  const first=s?1:0;
   if(!rows.length&&!s)throw Error('Пустая лента');
   s??={code,session:rows[0].TRADE_SESSION_DATE,id:'0',last:'',count:0,volume:0,bins:[],status:'open'};
-  for(const r of rows)append(s,r);
+  for(const r of rows.slice(first))append(s,r);
   if(rows.length<1000){s.status='open';return s}
-  offset=s.count;
  }
  assert(s&&s.count);
  s.status='catching-up';
