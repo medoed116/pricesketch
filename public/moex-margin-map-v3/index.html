@@ -100,8 +100,9 @@ footer{margin-top:22px;color:var(--muted);font-size:13px}
   const x=liveReport.instruments&&liveReport.instruments[code];
   if(!x){root.textContent='Для инструмента нет валидного снимка.';return;}
   const fmt=n=>Number.isFinite(n)?n.toLocaleString('ru-RU',{maximumFractionDigits:4}):'—';
+  const esc=s=>String(s).replace(/[&<>\"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[ch]));
   const rows=(label,items)=>'<h3>'+label+'</h3>'+(items.length?items.map(z=>'<div class="zone"><div><span class="price">'+fmt(z.price)+'</span><div class="meter"><i style="width:'+Math.max(0,Math.min(100,z.relativeWeight))+'%"></i></div></div><span class="muted">'+fmt(z.distancePct)+'% · '+fmt(z.relativeWeight)+'%</span></div>').join(''):'<p class="muted">Нет положительных вкладов ОИ.</p>');
-  root.innerHTML='<div class="instrument"><div class="quality">Качество: предварительный снимок, не сверенный с дневным RFUD</div><div class="center-price">'+fmt(x.referencePrice)+'</div><div class="muted">Последнее закрытие M5: '+x.lastClosedBar+' · последняя сделка: '+x.lastTrade+'</div><div class="muted">Окно: '+x.bars+' завершённых M5 · сценарный отступ: '+fmt(x.scenarioOffsetPct)+'%</div></div><div class="ladder">'+rows('Зоны ниже цены',x.zones.below)+rows('Зоны выше цены',x.zones.above)+'</div>';
+  root.innerHTML='<div class="instrument"><div class="quality">Качество: предварительный снимок, не сверенный с дневным RFUD</div><div class="center-price">'+fmt(x.referencePrice)+'</div><div class="muted">Последнее закрытие M5: '+esc(x.lastClosedBar)+' · последняя сделка: '+esc(x.lastTrade)+'</div><div class="muted">Окно: '+x.bars+' завершённых M5 · сценарный отступ: '+fmt(x.scenarioOffsetPct)+'%</div></div><div class="ladder">'+rows('Зоны ниже цены',x.zones.below)+rows('Зоны выше цены',x.zones.above)+'</div>';
  }
  async function refreshLive(){
   $('liveStatus').textContent='Обновление…';
