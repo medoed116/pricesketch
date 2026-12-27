@@ -16,7 +16,7 @@ h1{font-size:clamp(25px,5vw,38px);margin:5px 0}h2{font-size:19px;margin:0 0 12px
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}
 button,.file{display:inline-block;background:#233c5b;color:var(--text);border:1px solid #42658c;border-radius:9px;padding:10px 14px;font:inherit;cursor:pointer}
 input[type=file]{max-width:100%}.notice{border-left:3px solid var(--warn);padding:10px 13px;background:#282619;border-radius:5px;color:#f6e5bd}
-.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.hidden{display:none}.error{color:#ffaaa5;white-space:pre-wrap}
+.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.hidden{display:none}.error{color:#ffaaa5;white-space:pre-wrap}.ladder{display:grid;gap:8px}.zone{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#111c2a}.meter{height:6px;background:#29394d;border-radius:9px;overflow:hidden;margin-top:5px}.meter i{display:block;height:100%;background:var(--accent)}.price{font-variant-numeric:tabular-nums;font-weight:700}.instrument{padding:10px 0;border-bottom:1px solid var(--line)}.center-price{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;margin:8px 0}.quality{color:var(--warn);font-size:13px}
 footer{margin-top:22px;color:var(--muted);font-size:13px}
 @media(max-width:560px){main{padding:18px 12px 36px}.panel{padding:14px}th,td{padding:8px 5px;font-size:13px}}
 </style>
@@ -28,6 +28,14 @@ footer{margin-top:22px;color:var(--muted);font-size:13px}
 <div class="actions"><span class="status" id="status">Ожидает отчёт</span><span class="muted" id="checked">Данные не загружены</span></div>
 <p>Это отдельная страница исследовательской версии V3.1. Она показывает только содержимое проверочного JSON-отчёта, сформированного расчётным процессом. Пока отчёт не загружен, никаких актуальных уровней или прогнозов здесь нет.</p>
 <div class="notice"><b>Ограничение модели.</b> Открытый интерес агрегирован и не раскрывает позиции отдельных участников. Расчётные зоны не являются реальными ценами принудительной ликвидации, сигналами на вход или гарантированным прогнозом. Проспективная проверка ещё должна накопить полную выборку.</div>
+</section>
+<section class="panel">
+<h2>Оперативные сценарные зоны</h2>
+<div class="actions"><span class="status" id="liveStatus">Проверка данных…</span><span class="muted" id="liveUpdated">Ожидание снимка</span><button id="refreshLive" type="button">Обновить</button></div>
+<p class="notice">Это сценарные зоны концентрации агрегированного открытого интереса, а не реальные цены ликвидаций. Последний M5-интервал исключается до его полного завершения. Данные могут быть предварительными до биржевой сверки.</p>
+<label for="liveInstrument">Инструмент</label>
+<select id="liveInstrument" style="display:block;width:100%;margin:8px 0;padding:10px;background:#111c2a;color:var(--text);border:1px solid var(--line);border-radius:8px"><option>IMOEXF</option><option>CNYRUBF</option><option>USDRUBF</option></select>
+<div id="liveMap" class="muted">Загружаю последний публичный снимок…</div>
 </section>
 <section class="panel">
 <h2>Загрузить отчёт V3.1</h2>
@@ -83,6 +91,37 @@ footer{margin-top:22px;color:var(--muted);font-size:13px}
  }
  $('reportFile').addEventListener('change',async e=>{clear();const f=e.target.files&&e.target.files[0];if(!f)return;try{render(JSON.parse(await f.text()));}catch(err){$('error').textContent=err.message||String(err);}});
  $('clear').addEventListener('click',()=>{$('reportFile').value='';clear();});
+ const liveUrl='https://raw.githubusercontent.com/medoed116/pricesketch/data/oi-m5-v3-live/oi-v3-live.json';
+ let liveReport=null;
+ function renderLive(){
+  const root=$('liveMap'),code=$('liveInstrument').value;
+  if(!liveReport){root.textContent='Публичный снимок ещё не опубликован или недоступен.';return;}
+  if(liveReport.status!=='provisional'){root.textContent='Карта недоступна: '+String(liveReport.reason||'нет подтверждённого снимка');return;}
+  const x=liveReport.instruments&&liveReport.instruments[code];
+  if(!x){root.textContent='Для инструмента нет валидного снимка.';return;}
+  const fmt=n=>Number.isFinite(n)?n.toLocaleString('ru-RU',{maximumFractionDigits:4}):'—';
+  const rows=(label,items)=>'<h3>'+label+'</h3>'+(items.length?items.map(z=>'<div class="zone"><div><span class="price">'+fmt(z.price)+'</span><div class="meter"><i style="width:'+Math.max(0,Math.min(100,z.relativeWeight))+'%"></i></div></div><span class="muted">'+fmt(z.distancePct)+'% · '+fmt(z.relativeWeight)+'%</span></div>').join(''):'<p class="muted">Нет положительных вкладов ОИ.</p>');
+  root.innerHTML='<div class="instrument"><div class="quality">Качество: предварительный снимок, не сверенный с дневным RFUD</div><div class="center-price">'+fmt(x.referencePrice)+'</div><div class="muted">Последнее закрытие M5: '+x.lastClosedBar+' · последняя сделка: '+x.lastTrade+'</div><div class="muted">Окно: '+x.bars+' завершённых M5 · сценарный отступ: '+fmt(x.scenarioOffsetPct)+'%</div></div><div class="ladder">'+rows('Зоны ниже цены',x.zones.below)+rows('Зоны выше цены',x.zones.above)+'</div>';
+ }
+ async function refreshLive(){
+  $('liveStatus').textContent='Обновление…';
+  try{
+   const response=await fetch(liveUrl+'?t='+Date.now(),{cache:'no-store'});
+   if(!response.ok)throw Error('HTTP '+response.status);
+   const r=await response.json();
+   if(r.version!==1||r.method!=='oi-m5-v3.1-live-scenario'||!['provisional','unavailable'].includes(r.status))throw Error('Некорректная схема live-снимка');
+   if(r.status==='provisional'){
+    if(!r.instruments||!['IMOEXF','CNYRUBF','USDRUBF'].every(k=>r.instruments[k]&&Number.isFinite(r.instruments[k].referencePrice)&&r.instruments[k].bars===12))throw Error('Неполный набор инструментов');
+    const age=Date.now()-Date.parse(r.checkedAt);
+    if(!Number.isFinite(age)||age< -60000||age>150*60*1000)throw Error('Снимок устарел или имеет неверное время');
+   }
+   liveReport=r;$('liveStatus').textContent=r.status==='provisional'?'Предварительные данные':'Расчёт недоступен';
+   $('liveUpdated').textContent='Сбор: '+(r.checkedAt||'время не указано');renderLive();
+  }catch(e){liveReport=null;$('liveStatus').textContent='Нет свежих данных';$('liveUpdated').textContent='Ошибка загрузки';$('liveMap').textContent=e.message||String(e);}
+ }
+ $('refreshLive').addEventListener('click',refreshLive);
+ $('liveInstrument').addEventListener('change',renderLive);
+ refreshLive();
  clear();
 })();
 </script>
