@@ -49,6 +49,42 @@ function group(rows,asset){
   return [d,...org,...individual];
  });
 }
+// Сравниваем два периода без перехода через границу. Сигнал доступен
+// лишь после публикации итогов. Это описание связи, не доходность стратегии.
+function study(rows,positions,lo,hi){
+ const groups=Array.from({length:2},()=>({n:0,highVolume:0,down:0,absPct:0,nextAbsPct:0,
+  decreases:[0,0,0,0],same:0,opposite:0,nextSame:0,nextOpposite:0}));
+ for(let i=lo;i+1<hi;i++){
+  const x=rows[i],prev=rows[i-1],next=rows[i+1];
+  const volumes=rows.slice(i-20,i).map(r=>r.VOLUME).sort((a,b)=>a-b);
+  const g=groups[+(100*x.OPENPOSITION<=99*prev.OPENPOSITION)];
+  const d=positions[i].slice(1).map((v,k)=>v-positions[i-1][k+1]);
+  const net=d[2]-d[3],r=x.CLOSE-prev.CLOSE,f=next.CLOSE-x.CLOSE;
+  g.n++;g.down+=+(r<0);
+  g.highVolume+=+(x.VOLUME>=1.5*(volumes[9]+volumes[10])/2);
+  g.absPct+=Math.abs(r/prev.CLOSE)*100;g.nextAbsPct+=Math.abs(f/x.CLOSE)*100;
+  d.forEach((v,k)=>{if(v<0)g.decreases[k]++});
+  g.same+=+(net*r>0);g.opposite+=+(net*r<0);
+  g.nextSame+=+(net*f>0);g.nextOpposite+=+(net*f<0);
+ }
+ for(const g of groups)if(g.n){g.absPct/=g.n;g.nextAbsPct/=g.n}
+ return {other:groups[0],drop:groups[1]};
+}
+async function compare(code,data){
+ const {collect}=require('./research-moex-margin.cjs');
+ // Фиксированная дата среза для воспроизводимости исходной выборки.
+ const rows=unpack(await collect(code,undefined,Date.parse('2026-12-27T08:00:00Z')));
+ assert.equal(rows.length,data.length);
+ rows.forEach((x,i)=>{
+  assert.equal(x.TRADEDATE,data[i][0]);
+  assert.equal(x.OPENPOSITION,data[i].slice(1).reduce((a,b)=>a+b,0),code+' '+x.TRADEDATE);
+ });
+ const split=Math.floor(rows.length*2/3);
+ const report={first:study(rows,data,20,split),last:study(rows,data,split,rows.length)};
+ assert.equal(report.last.drop.n+report.last.other.n,167);
+ console.log('ОИ',code,JSON.stringify(report.last));
+ return report;
+}
 async function run(){
  const a={ASSET:'X',TRADEDATE:'2025-01-03',IS_FIZ:0,OPEN_POSITION_LONG:1,OPEN_POSITION_SHORT:2};
  const b={...a,IS_FIZ:1,OPEN_POSITION_LONG:2,OPEN_POSITION_SHORT:1};
@@ -61,7 +97,7 @@ async function run(){
   const data=group(unpack(j.open_positions),asset);
   assert.equal(data.length,504,'Неполный период исследования');
   console.log('ОИ',code,asset,data.length,data[0][0],data.at(-1)[0]);
-  result.history[code]={asset,data};
+  result.history[code]={asset,data,report:await compare(code,data)};
  }
  fs.writeFileSync('MOEX-OI.json',JSON.stringify(result),{flag:'wx'});
 }
