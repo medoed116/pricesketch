@@ -2,6 +2,7 @@
 // Operational snapshot for the V3.1 research page. This is a scenario map,
 // not a liquidation-price model and not part of the frozen prospective test.
 const { RULES, candidates } = require('./oi-m5-v3.cjs');
+const { inspect } = require('./oi-m5-study.cjs');
 const CODES = Object.freeze(['IMOEXF', 'CNYRUBF', 'USDRUBF']);
 const BAR_MS = 300000;
 const MAX_SNAPSHOT_AGE_MS = 150 * 60 * 1000;
@@ -35,6 +36,8 @@ function buildLiveMap(archive, now = Date.now()) {
     if (!s || s.code !== code || !date(s.session) || s.status !== 'open' ||
         !Array.isArray(s.bins) || !s.bins.length || !integer(s.count) ||
         !integer(s.volume) || !integer(s.base)) return unavailable('missing-or-unverified-' + code, archive.checkedAt);
+    const invalid = inspect(s, code);
+    if (invalid) return unavailable('invalid-archive-' + code + '-' + invalid, archive.checkedAt);
     const lastTrade = stamp(s.last);
     if (!Number.isFinite(lastTrade) || lastTrade > checked + MAX_FUTURE_SKEW_MS ||
         checked - lastTrade > MAX_LAST_TRADE_AGE_MS) return unavailable('stale-trades-' + code, archive.checkedAt);
