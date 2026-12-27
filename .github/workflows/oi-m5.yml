@@ -123,7 +123,7 @@ jobs:
 
   publish-live:
     needs: archive
-    if: needs.archive.outputs.live_ready == 'true'
+    if: needs.archive.outputs.live_ready == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
