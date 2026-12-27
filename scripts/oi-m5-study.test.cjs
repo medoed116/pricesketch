@@ -25,6 +25,14 @@ assert.equal(report(db({ ...s, status: 'open' })).totals.modelHit, null);
 assert.equal(report(db({ ...s, status: 'mismatch' }), db(s)).totals.n, 0);
 assert.equal(report(db(s), db(s)).totals.n, 4);
 assert.throws(() => report(db(s, s)), /identity/);
+const historical = Array.from({ length: 60 }, (_, i) => {
+  const session = new Date(Date.UTC(2026, 9, i + 1)).toISOString().slice(0, 10);
+  const prevDate = new Date(Date.UTC(2026, 9, i)).toISOString().slice(0, 10);
+  return { ...s, session, prevDate, bins: s.bins.map(b => ({ ...b, start: session + b.start.slice(10) })) };
+});
+const cap = report(db({ ...s, status: 'open' }), db(...historical));
+assert.equal(cap.perContract[code].observed, 61);
+assert.equal(cap.perContract[code].verified, 60);
 const invalid = structuredClone(s);
 invalid.bins[2].oi[2] = 1050;
 assert.equal(inspect(invalid, code), 'bar');

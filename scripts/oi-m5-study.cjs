@@ -116,7 +116,10 @@ function report(archive, ledger = { version: 1, history: {} }) {
         seen.add(s.session); merged.set(s.session, s);
       }
     }
-    const entries = [...merged.values()].sort((a, b) => a.session.localeCompare(b.session)).slice(-60);
+    const ordered = [...merged.values()].sort((a, b) => a.session.localeCompare(b.session));
+    // The collector keeps up to 60 completed trade dates PLUS the active tape.
+    // Keep the latter in diagnostics, without discarding a historical date.
+    const entries = ordered.slice(-(ordered.at(-1)?.status === 'verified' ? 60 : 61));
     const counts = { observed: entries.length, verified: 0, excluded: {}, windows: 0, gaps: 0, days: [] };
     const rows = [];
     for (const s of entries) {
