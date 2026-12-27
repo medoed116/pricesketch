@@ -23,18 +23,10 @@ jobs:
     # Берём код только из main при workflow_run, артефакты Pages не читаем.
     if: >-
       github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.event == 'workflow_dispatch' &&
-       github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
        github.event.workflow_run.head_branch == 'main' &&
-       (contains(github.event.workflow_run.created_at, 'T06:3') ||
-        contains(github.event.workflow_run.created_at, 'T08:3') ||
-        contains(github.event.workflow_run.created_at, 'T10:3') ||
-        contains(github.event.workflow_run.created_at, 'T12:3') ||
-        contains(github.event.workflow_run.created_at, 'T14:3') ||
-        contains(github.event.workflow_run.created_at, 'T16:3') ||
-        contains(github.event.workflow_run.created_at, 'T18:3') ||
-        contains(github.event.workflow_run.created_at, 'T20:3') ||
-        contains(github.event.workflow_run.created_at, 'T21:0')))
+       (github.event.workflow_run.event == 'schedule' ||
+        github.event.workflow_run.event == 'workflow_dispatch')))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
