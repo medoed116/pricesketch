@@ -62,7 +62,16 @@ function anchor(old,r){
    r.TRADEDATE+' '+r.TRADETIME===old.last&&r.OPENPOSITION===old.bins.at(-1).oi[3]&&r.PRICE===old.bins.at(-1).price[3];
 }
 async function readTape(code,old,fetchPage,deadline){
- let s,offset=0;
+ try{return await readOnce(code,old,fetchPage,deadline)}
+ catch(e){
+  // При несовместимых страницах не склеиваем результаты разных попыток.
+  if(!/^(Сдвиг страницы|Порядок сделок)/.test(e.message)||Date.now()>=deadline)throw e;
+  if(require.main===module)console.warn(code,e.message,'— одна повторная загрузка с начала');
+  return readOnce(code,null,fetchPage,deadline);
+ }
+}
+async function readOnce(code,old,fetchPage,deadline){
+ let s;
  if(old){
   const page=await fetchPage(old.count-1);
   const r=page[0];
@@ -71,18 +80,16 @@ async function readTape(code,old,fetchPage,deadline){
    Object.defineProperty(s,'resumedAt',{value:old.count});
    for(const row of page.slice(1))append(s,row);
    if(page.length<1000){s.status='open';return s}
-   offset=s.count;
   }
  }
  while(Date.now()<deadline){
-  const rows=await fetchPage(s?offset-1:0);
+  const rows=await fetchPage(s?s.count-1:0);
   if(s)assert(anchor(s,rows[0]),'Сдвиг страницы после '+s.count);
   const first=s?1:0;
   if(!rows.length&&!s)throw Error('Пустая лента');
   s??={code,session:rows[0].TRADE_SESSION_DATE,id:'0',last:'',count:0,volume:0,bins:[],status:'open'};
   for(const r of rows.slice(first))append(s,r);
   if(rows.length<1000){s.status='open';return s}
-  offset=s.count;
  }
  assert(s&&s.count);
  s.status='catching-up';

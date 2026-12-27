@@ -69,6 +69,17 @@ async function boundaries(){
  const result=await read(all,null,offsets);
  assert.deepEqual(offsets,[0,999,1998]);
  assert.equal(result.volume,1999);
+ const missing=await read(all.filter((_,i)=>i!==42&&i!==43));
+ assert.equal(missing.id,result.id);
+ assert.deepEqual(await read(all,missing),result);
+ const attempts=[];
+ const repaired=await readTape(code,null,async start=>{
+  attempts.push(start);
+  if(attempts.length===2)return all.slice(start+1);
+  return all.slice(start,start+1000);
+ },Infinity);
+ assert.deepEqual(attempts,[0,999,0,999,1998]);
+ assert.deepEqual(repaired,result);
  await assert.rejects(readTape(code,null,async start=>start?all.slice(start+1):all.slice(0,1000),Infinity),/Сдвиг страницы/);
  await assert.rejects(read([trade(0),trade(0)]),/Порядок сделок после 1/);
 }
