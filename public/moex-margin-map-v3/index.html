@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101722">
+<title>MOEX Margin Map · V3.1</title>
+<style>
+:root{color-scheme:dark;--bg:#101722;--panel:#182333;--line:#2a3a4e;--muted:#9aabc0;--text:#edf3fb;--accent:#83b8ff;--warn:#f0c36d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{width:min(1040px,100%);margin:auto;padding:24px 16px 48px}header{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
+h1{font-size:clamp(25px,5vw,38px);margin:5px 0}h2{font-size:19px;margin:0 0 12px}.muted,small{color:var(--muted)}a{color:var(--accent)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:16px}
+.status{display:inline-block;padding:5px 10px;border-radius:20px;background:#49391c;color:#ffe0a0;font-size:13px;font-weight:650}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.metric{background:#111c2a;border:1px solid var(--line);border-radius:10px;padding:12px}.metric b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}
+button,.file{display:inline-block;background:#233c5b;color:var(--text);border:1px solid #42658c;border-radius:9px;padding:10px 14px;font:inherit;cursor:pointer}
+input[type=file]{max-width:100%}.notice{border-left:3px solid var(--warn);padding:10px 13px;background:#282619;border-radius:5px;color:#f6e5bd}
+.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.hidden{display:none}.error{color:#ffaaa5;white-space:pre-wrap}
+footer{margin-top:22px;color:var(--muted);font-size:13px}
+@media(max-width:560px){main{padding:18px 12px 36px}.panel{padding:14px}th,td{padding:8px 5px;font-size:13px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="muted">PriceSketch · исследовательская карта ОИ</div><h1>MOEX Margin Map V3.1</h1></div><a href="https://moex-margin-map-ps27.auburnolm18.chatgpt.site/?v=2" rel="noopener">Открыть сохранённую V2 ↗</a></header>
+<section class="panel">
+<div class="actions"><span class="status" id="status">Ожидает отчёт</span><span class="muted" id="checked">Данные не загружены</span></div>
+<p>Это отдельная страница исследовательской версии V3.1. Она показывает только содержимое проверочного JSON-отчёта, сформированного расчётным процессом. Пока отчёт не загружен, никаких актуальных уровней или прогнозов здесь нет.</p>
+<div class="notice"><b>Ограничение модели.</b> Открытый интерес агрегирован и не раскрывает позиции отдельных участников. Расчётные зоны не являются реальными ценами принудительной ликвидации, сигналами на вход или гарантированным прогнозом. Проспективная проверка ещё должна накопить полную выборку.</div>
+</section>
+<section class="panel">
+<h2>Загрузить отчёт V3.1</h2>
+<p class="muted">В GitHub открой Actions → «Архив ОИ M5» → последний успешный запуск → скачай артефакт с именем oi-v3-* → выбери файл oi-v3.json ниже. Файл обрабатывается локально в браузере и никуда не отправляется.</p>
+<div class="actions"><input id="reportFile" type="file" accept="application/json,.json"><button id="clear" type="button">Очистить</button></div>
+<p class="error" id="error" role="alert"></p>
+</section>
+<section class="panel">
+<h2>Покрытие проверочной выборки</h2>
+<div class="grid" id="coverage"><div class="metric"><span class="muted">Статус</span><b>Нет отчёта</b></div></div>
+<div id="coverageTable" class="hidden"></div>
+</section>
+<section class="panel">
+<h2>Итоговая оценка</h2>
+<div id="decision" class="muted">Итоговый эффект не публикуется до завершения полного проспективного периода.</div>
+</section>
+<section class="panel">
+<h2>Методика и ограничения</h2>
+<ul>
+<li>Три инструмента: IMOEXF, CNYRUBF и USDRUBF.</li>
+<li>Проспективная выборка: 30 последовательных торговых дат, начало — 29.12.2026.</li>
+<li>Сравнение OИ-зон с объёмным контролем на сопоставимом расстоянии.</li>
+<li>Пороговые критерии и статистический протокол зафиксированы заранее.</li>
+<li>Даже положительный результат потребует независимого подтверждения на новых данных.</li>
+</ul>
+<p><a href="https://github.com/medoed116/pricesketch/blob/main/docs/trading-intelligence/oi-m5-v3-protocol.md">Полный протокол V3.1 в репозитории ↗</a></p>
+</section>
+<footer>V3.1 — исследовательский интерфейс. Не является инвестиционной рекомендацией. V2 сохранена отдельно и не изменяется этой страницей.</footer>
+</main>
+<script>
+(() => {
+ const $ = id => document.getElementById(id);
+ const fmt = (n, digits=0) => Number.isFinite(n) ? n.toLocaleString('ru-RU',{maximumFractionDigits:digits}) : '—';
+ const statusNames = {waiting:'Ожидание полной выборки', 'blocked-chain':'Нарушена непрерывность дат', 'blocked-calendar':'Не совпадает календарь контрактов', 'insufficient-windows':'Недостаточно полных окон', 'insufficient-pairs':'Недостаточно парных наблюдений', 'not-supported':'Критерии эффективности не пройдены', 'independent-validation-required':'Нужна независимая проверка'};
+ function clear(){ $('status').textContent='Ожидает отчёт'; $('checked').textContent='Данные не загружены'; $('coverage').innerHTML='<div class="metric"><span class="muted">Статус</span><b>Нет отчёта</b></div>'; $('coverageTable').classList.add('hidden'); $('coverageTable').innerHTML=''; $('decision').textContent='Итоговый эффект не публикуется до завершения полного проспективного периода.'; $('error').textContent=''; }
+ function render(r){
+  if(!r || r.method!=='oi-m5-v3.1-prospective' || r.version!==1 || !r.coverage || typeof r.coverage!=='object') throw Error('Файл не соответствует формату отчёта V3.1.');
+  const codes=['IMOEXF','CNYRUBF','USDRUBF'];
+  for(const c of codes){const x=r.coverage[c]; if(!x || !Number.isFinite(x.verified)||!Number.isFinite(x.opportunities)||!Number.isFinite(x.pairs)) throw Error('В отчёте отсутствуют корректные показатели '+c+'.');}
+  $('status').textContent=statusNames[r.status]||('Статус: '+String(r.status||'неизвестен'));
+  $('checked').textContent='Сформирован: '+(r.checkedAt||'время не указано');
+  $('coverage').innerHTML='';
+  const total=codes.reduce((a,c)=>a+r.coverage[c].verified,0);
+  const pairs=codes.reduce((a,c)=>a+r.coverage[c].pairs,0);
+  const opp=codes.reduce((a,c)=>a+r.coverage[c].opportunities,0);
+  for(const [label,value] of [['Проверено дат (сумма по контрактам)',fmt(total)],['Парные наблюдения',fmt(pairs)],['Возможности сравнения',fmt(opp)]]){const d=document.createElement('div');d.className='metric';const s=document.createElement('span');s.className='muted';s.textContent=label;const b=document.createElement('b');b.textContent=value;d.append(s,b);$('coverage').append(d);}
+  const table=document.createElement('table');table.innerHTML='<thead><tr><th>Инструмент</th><th>Дней</th><th>Возможностей</th><th>Пар</th></tr></thead>';
+  const body=document.createElement('tbody');
+  for(const c of codes){const x=r.coverage[c],tr=document.createElement('tr');[c,fmt(x.verified),fmt(x.opportunities),fmt(x.pairs)].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td)});body.append(tr);}
+  table.append(body);$('coverageTable').replaceChildren(table);$('coverageTable').classList.remove('hidden');
+  if(r.decision){const d=r.decision;const lines=['Эффект модели относительно объёмного контроля: '+fmt(d.effect*100,2)+' п.п.','Парных наблюдений: '+fmt(d.pairs)+'; независимых различающихся уровней: '+fmt(d.distinct),'Причины статуса: '+((d.reasons||[]).join(', ')||'нет')];$('decision').textContent=lines.join('\n');$('decision').style.whiteSpace='pre-line';}
+  else {$('decision').textContent='Полный 30-дневный период ещё не завершён. Итоговый эффект намеренно не рассчитывается и не показывается.';}
+ }
+ $('reportFile').addEventListener('change',async e=>{clear();const f=e.target.files&&e.target.files[0];if(!f)return;try{render(JSON.parse(await f.text()));}catch(err){$('error').textContent=err.message||String(err);}});
+ $('clear').addEventListener('click',()=>{$('reportFile').value='';clear();});
+ clear();
+})();
+</script>
+</body>
+</html>
