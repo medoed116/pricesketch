@@ -16,7 +16,7 @@ import { mountHandleCrosshair } from './handle-crosshair';
 import { isHidden, onLayerChange, revealDrawings } from './visibility';
 import { installDrawingInput } from './input';
 import { isAnnotation, createDrawing, editDocument, emptyDocument, stepHistory } from './model';
-import { reconcilePositionProjection } from './position-projection';
+import { isJournalSliceVisible, reconcilePositionProjection } from './position-projection';
 import { createKeyedSerialQueue } from './sync-queue';
 import { createPositionLineActionBus } from './position-line-actions';
 import type { PositionLineAction, PositionLineActionResult } from './position-line-actions';
@@ -652,7 +652,7 @@ export function mountDrawingEngine(
           } });
         }
         const hiddenIds = new Set(positions.filter(item => item.ticker === ticker && item.drawingVisibility === 'hidden').map(item => item.id));
-        for (const slice of journal.filter(item => item.ticker === ticker && !hiddenIds.has(item.positionId))) {
+        for (const slice of journal.filter(item => item.ticker === ticker && isJournalSliceVisible(item, hiddenIds))) {
           const matchesSlice = (line: Drawing) => line.type === 'info-line' && line.positionLink?.role === 'closed_slice'
             && line.positionLink.positionId === slice.positionId;
           const referenced = slice.drawingId ? source.lines.find(line => line.id === slice.drawingId && matchesSlice(line)) : undefined;

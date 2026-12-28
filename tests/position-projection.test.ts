@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { reconcilePositionProjection } from '../src/drawings/position-projection';
+import { isJournalSliceVisible, reconcilePositionProjection } from '../src/drawings/position-projection';
 import { createKeyedSerialQueue } from '../src/drawings/sync-queue';
 import { createDrawing, editDocument, emptyDocument } from '../src/drawings/model';
 import type { Drawing } from '../src/drawings/model';
@@ -13,6 +13,44 @@ function linkedLine(id: string, owner?: 'portfolio'): Drawing {
 }
 
 describe('position drawing projection', () => {
+  test('journal slice visibility is independent and can explicitly override a hidden parent position', () => {
+    const hiddenParents = new Set(['p1']);
+    expect(isJournalSliceVisible({ positionId: 'p1' }, hiddenParents)).toBe(false);
+    expect(isJournalSliceVisible({ positionId: 'p1', drawingVisibility: 'visible' }, hiddenParents)).toBe(true);
+    expect(isJournalSliceVisible({ positionId: 'p1', drawingVisibility: 'hidden' }, new Set())).toBe(false);
+    expect(isJournalSliceVisible({ positionId: 'p2' }, hiddenParents)).toBe(true);
+  });
+
+  test('hiding one partial close preserves sibling journal lines from the same position', () => {
+    const parentId = 'position-with-three-closes';
+    const hiddenParents = new Set<string>();
+    const slices = [
+      { id: 'slice-1', positionId: parentId, drawingVisibility: 'visible' as const },
+      { id: 'slice-2', positionId: parentId, drawingVisibility: 'hidden' as const },
+      { id: 'slice-3', positionId: parentId, drawingVisibility: 'visible' as const },
+    ];
+    const lineFor = (sliceId: string): Drawing => {
+      const line = createDrawing('info-line', [{ time: 1, price: 100 }, { time: 2, price: 110 }]);
+      line.id = `financial-slice:${sliceId}`;
+      line.locked = true;
+      line.positionLink = { positionId: parentId, role: 'closed_slice', projectionOwner: 'portfolio',
+        direction: 'long', lots: 1, entryPrice: 100, entryFeeAllocated: 0 };
+      return line;
+    };
+    const existing = { ...emptyDocument, lines: slices.map(slice => lineFor(slice.id)) };
+    const visibleLines = slices.filter(slice => isJournalSliceVisible(slice, hiddenParents)).map(slice => lineFor(slice.id));
+    const next = reconcilePositionProjection(existing, visibleLines);
+    expect(next.lines.map(line => line.id).sort()).toEqual([
+      'financial-slice:slice-1', 'financial-slice:slice-3',
+    ]);
+    expect(next.lines.every(line => line.positionLink?.positionId === parentId)).toBe(true);
+    expect(new Set(next.lines.map(line => line.id)).size).toBe(2);
+    const restored = reconcilePositionProjection(next, slices.map(slice => lineFor(slice.id)));
+    expect(restored.lines.map(line => line.id).sort()).toEqual([
+      'financial-slice:slice-1', 'financial-slice:slice-2', 'financial-slice:slice-3',
+    ]);
+  });
+
   test('keeps legacy PR142 links, replaces only owned lines, and preserves user history', () => {
     const legacy = linkedLine('legacy-pr142');
     const oldProjection = linkedLine('owned-old', 'portfolio');
