@@ -24,7 +24,7 @@ export interface PositionSettings {
   importedTradeIds?: string[];
 }
 
-export type TradeJournalEntry = ClosedSliceRecord & { drawingId?: string };
+export type TradeJournalEntry = ClosedSliceRecord & { drawingId?: string; drawingVisibility?: 'visible' | 'hidden'; drawingSyncStatus?: 'pending' | 'synced' | 'error' };
 export interface PositionPortfolioState {
   settings: PositionSettings;
   positions: PositionRecord[];
@@ -117,6 +117,7 @@ function validJournal(value: unknown): value is TradeJournalEntry {
     && (value.entryFeeSources === undefined || validFeeSources(value.entryFeeSources))
     && (value.exitFeeSources === undefined || validFeeSources(value.exitFeeSources))
     && (value.drawingId === undefined || typeof value.drawingId === 'string')
+    && (value.drawingVisibility === undefined || ['visible', 'hidden'].includes(String(value.drawingVisibility)))
     && (value.drawingSyncStatus === undefined || ['pending', 'synced', 'error'].includes(String(value.drawingSyncStatus)));
 }
 function defaultOnError<T>(read: () => T, fallback: T): { value: T; invalid: boolean } {
