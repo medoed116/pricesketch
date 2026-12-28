@@ -7,6 +7,7 @@ import { installBackup } from './storage/backup';
 import { installDebugPanel } from './ui/debug-panel';
 import { installMarketScreen } from './ui/market-screen';
 import { installMoexCheck } from './ui/moex-check';
+import { getChartTheme, setChartTheme } from './chart/chart-theme';
 import './ui/styles.css';
 import './ui/debug-panel.css';
 import './ui/moex-check.css';
@@ -24,6 +25,24 @@ import './ui/chart-workspace.css';
 import drawingDialogs from './ui/drawing-dialogs.html?raw';
 
 document.getElementById('drawing-dialogs')!.insertAdjacentHTML('afterend', drawingDialogs);
+
+const chartThemeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-chart-theme]')];
+function syncChartThemeButtons(): void {
+  const selected = getChartTheme();
+  for (const button of chartThemeButtons) {
+    const active = button.dataset.chartTheme === selected;
+    button.setAttribute('aria-pressed', String(active));
+  }
+}
+for (const button of chartThemeButtons) {
+  button.addEventListener('click', () => {
+    const theme = button.dataset.chartTheme;
+    if (theme !== 'dark' && theme !== 'light') return;
+    setChartTheme(theme);
+    syncChartThemeButtons();
+  });
+}
+syncChartThemeButtons();
 
 document.querySelector<HTMLButtonElement>('#clear-candle-cache')!.addEventListener('click', async () => {
   if (!window.confirm('Очистить кэш свечей?')) return;

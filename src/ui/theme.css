@@ -210,3 +210,13 @@ html.ios-standalone { overflow: hidden; background: #29292c; }
   padding-bottom: max(34px, calc(env(safe-area-inset-bottom, 0px) + 2px));
   background: #29292c;
 }
+
+/* Chart-only appearance selector in About; the application chrome stays unchanged. */
+#about-dialog .chart-theme-setting { display: grid; gap: 8px; }
+#about-dialog .chart-theme-setting h3 { margin: 0; font-size: 14px; }
+#about-dialog .chart-theme-setting p { margin: 0; color: #c7c7ce; font-size: 12px; }
+#about-dialog .chart-theme-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#about-dialog .chart-theme-options button { min-height: 42px; }
+#about-dialog .chart-theme-options button[aria-pressed=true] {
+  background: #e8e8ed; color: #202022; border-color: #a0a0a8;
+}

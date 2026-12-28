@@ -11,6 +11,7 @@ import type { ChartMode } from './workspace-model';
 import { displayFormatters, displayTimezone, onDisplayTimezoneChange } from './display-time';
 import { priceStep } from '../drawings/price-labels';
 import { createPriceChart } from './price-chart';
+import { unregisterPriceChart } from './chart-theme';
 import { installPriceScaleControls } from './price-scale';
 import { installCandleCountdown } from './candle-countdown';
 import { holdLens } from '../drawings/handle-lens';
@@ -78,7 +79,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
   let mode = initialMode;
   let renderer: ReturnType<typeof addRenderer>;
   try { renderer = addRenderer(chart, mode); }
-  catch (error) { chart.remove(); throw error; }
+  catch (error) { unregisterPriceChart(chart); chart.remove(); throw error; }
   let countdown = renderer.attachCountdown(container);
   let drawings = renderer.attachDrawings();
   const priceControls = installPriceScaleControls(chart);
@@ -316,7 +317,7 @@ export function mountPriceView(container: HTMLElement, initialMode: BasicChartMo
     countdown.dispose();
     drawings.dispose();
     snapshot = undefined;
-    try { chart.remove(); }
+    try { unregisterPriceChart(chart); chart.remove(); }
     finally { mounted.delete(container); }
   }
   return {
