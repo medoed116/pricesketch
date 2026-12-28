@@ -1,4 +1,12 @@
 import type { Drawing, DrawingDocument } from './model';
+import type { TradeJournalEntry } from '../storage/position-portfolio';
+
+/** A slice can explicitly override its parent position's hidden state. */
+export function isJournalSliceVisible(slice: Pick<TradeJournalEntry, 'positionId' | 'drawingVisibility'>,
+  hiddenPositionIds: ReadonlySet<string>): boolean {
+  if (slice.drawingVisibility === 'hidden') return false;
+  return !hiddenPositionIds.has(slice.positionId) || slice.drawingVisibility === 'visible';
+}
 
 /** Заменяет только принадлежащие портфелю линии. Пользовательские и legacy PR142 связи не трогает. */
 export function reconcilePositionProjection(
