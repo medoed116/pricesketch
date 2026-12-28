@@ -1,8 +1,142 @@
 {
   "version": 1,
   "method": "oi-m5-v3.1-live-scenario",
-  "status": "unavailable",
-  "reason": "stale-trades-IMOEXF",
-  "checkedAt": "2026-12-27T20:52:07.727Z",
-  "instruments": {}
+  "status": "provisional",
+  "checkedAt": "2026-12-28T06:52:41.758Z",
+  "ageMs": 1333,
+  "maxSnapshotAgeMs": 9000000,
+  "maxLastTradeAgeMs": 1800000,
+  "disclaimer": "Сценарные зоны концентрации агрегированного ОИ; не фактические цены ликвидаций.",
+  "instruments": {
+    "IMOEXF": {
+      "session": "2026-12-28",
+      "referencePrice": 2212.5,
+      "lastClosedBar": "2026-12-28 09:35",
+      "lastTrade": "2026-12-28 09:37:21",
+      "bars": 12,
+      "scenarioOffsetPct": 0.2,
+      "zones": {
+        "below": [
+          {
+            "price": 2202.54375,
+            "distancePct": 0.4500000000000082,
+            "relativeWeight": 100
+          },
+          {
+            "price": 2209.18125,
+            "distancePct": 0.1499999999999959,
+            "relativeWeight": 33.24336679864432
+          },
+          {
+            "price": 2204.75625,
+            "distancePct": 0.35000000000000414,
+            "relativeWeight": 25.466339165500013
+          }
+        ],
+        "above": [
+          {
+            "price": 2218.03125,
+            "distancePct": 0.25,
+            "relativeWeight": 100
+          },
+          {
+            "price": 2216.9249999999997,
+            "distancePct": 0.1999999999999877,
+            "relativeWeight": 57.98293232007483
+          },
+          {
+            "price": 2215.81875,
+            "distancePct": 0.1499999999999959,
+            "relativeWeight": 26.2988772352729
+          }
+        ]
+      },
+      "quality": "provisional-unreconciled"
+    },
+    "CNYRUBF": {
+      "session": "2026-12-28",
+      "referencePrice": 12.271,
+      "lastClosedBar": "2026-12-28 09:35",
+      "lastTrade": "2026-12-28 09:37:29",
+      "bars": 12,
+      "scenarioOffsetPct": 0.20360694260031126,
+      "zones": {
+        "below": [
+          {
+            "price": 12.252593500000001,
+            "distancePct": 0.1499999999999945,
+            "relativeWeight": 100
+          },
+          {
+            "price": 12.240322500000001,
+            "distancePct": 0.24999999999999567,
+            "relativeWeight": 56.06319287691732
+          },
+          {
+            "price": 12.246458,
+            "distancePct": 0.20000000000000231,
+            "relativeWeight": 23.000299248519323
+          }
+        ],
+        "above": [
+          {
+            "price": 12.3016775,
+            "distancePct": 0.24999999999999567,
+            "relativeWeight": 100
+          },
+          {
+            "price": 12.2894065,
+            "distancePct": 0.1499999999999945,
+            "relativeWeight": 56.06319287691732
+          },
+          {
+            "price": 12.295542000000001,
+            "distancePct": 0.20000000000000231,
+            "relativeWeight": 23.000299248519323
+          }
+        ]
+      },
+      "quality": "provisional-unreconciled"
+    },
+    "USDRUBF": {
+      "session": "2026-12-28",
+      "referencePrice": 82.2,
+      "lastClosedBar": "2026-12-28 09:35",
+      "lastTrade": "2026-12-28 09:37:29",
+      "bars": 12,
+      "scenarioOffsetPct": 0.2,
+      "zones": {
+        "below": [
+          {
+            "price": 82.0356,
+            "distancePct": 0.20000000000000065,
+            "relativeWeight": 100
+          },
+          {
+            "price": 81.91230000000002,
+            "distancePct": 0.3499999999999839,
+            "relativeWeight": 17.051868848046105
+          },
+          {
+            "price": 81.9945,
+            "distancePct": 0.25000000000000083,
+            "relativeWeight": 14.03545296947063
+          }
+        ],
+        "above": [
+          {
+            "price": 82.3644,
+            "distancePct": 0.20000000000000065,
+            "relativeWeight": 100
+          },
+          {
+            "price": 82.3233,
+            "distancePct": 0.1500000000000005,
+            "relativeWeight": 14.03545296947063
+          }
+        ]
+      },
+      "quality": "provisional-unreconciled"
+    }
+  }
 }
