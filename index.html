@@ -207,6 +207,14 @@
     <dialog class="drawing-style" id="about-dialog" aria-labelledby="about-title">
       
       <div class="drawing-style-fields">
+      <section class="about-information chart-theme-setting" aria-labelledby="chart-theme-title">
+        <h3 id="chart-theme-title">Стиль графика</h3>
+        <p>Выберите оформление графического поля для дня или ночи.</p>
+        <div class="chart-theme-options" role="group" aria-label="Стиль графика">
+          <button class="drawing-dialog-button" type="button" data-chart-theme="dark" aria-pressed="true">Тёмный</button>
+          <button class="drawing-dialog-button" type="button" data-chart-theme="light" aria-pressed="false">Светлый</button>
+        </div>
+      </section>
       <details id="about-service-tools" class="about-information about-information-collapsible">
         <summary>Служебные инструменты</summary>
         <div class="about-information-content about-service-grid">

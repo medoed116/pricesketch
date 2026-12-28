@@ -1,10 +1,11 @@
 import { ColorType, CrosshairMode, TrackingModeExitMode, createChart } from 'lightweight-charts';
 import { displayFormatters, displayTimezone } from './display-time';
+import { registerPriceChart } from './chart-theme';
 
 /** Shared visual configuration. No global controls, subscriptions or storage writes. */
 export function createPriceChart(container: HTMLElement) {
   const timeFormat = displayFormatters(displayTimezone());
-  return createChart(container, {
+  const chart = createChart(container, {
     autoSize: true,
     layout: {
       background: { type: ColorType.Solid, color: '#101721' },
@@ -30,4 +31,6 @@ export function createPriceChart(container: HTMLElement) {
     handleScale: { pinch: true },
     handleScroll: { horzTouchDrag: true, vertTouchDrag: false },
   });
+  registerPriceChart(chart);
+  return chart;
 }
