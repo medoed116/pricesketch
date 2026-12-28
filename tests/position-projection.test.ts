@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { reconcilePositionProjection } from '../src/drawings/position-projection';
+import { isJournalSliceVisible, reconcilePositionProjection } from '../src/drawings/position-projection';
 import { createKeyedSerialQueue } from '../src/drawings/sync-queue';
 import { createDrawing, editDocument, emptyDocument } from '../src/drawings/model';
 import type { Drawing } from '../src/drawings/model';
@@ -13,6 +13,14 @@ function linkedLine(id: string, owner?: 'portfolio'): Drawing {
 }
 
 describe('position drawing projection', () => {
+  test('journal slice visibility is independent and can explicitly override a hidden parent position', () => {
+    const hiddenParents = new Set(['p1']);
+    expect(isJournalSliceVisible({ positionId: 'p1' }, hiddenParents)).toBe(false);
+    expect(isJournalSliceVisible({ positionId: 'p1', drawingVisibility: 'visible' }, hiddenParents)).toBe(true);
+    expect(isJournalSliceVisible({ positionId: 'p1', drawingVisibility: 'hidden' }, new Set())).toBe(false);
+    expect(isJournalSliceVisible({ positionId: 'p2' }, hiddenParents)).toBe(true);
+  });
+
   test('keeps legacy PR142 links, replaces only owned lines, and preserves user history', () => {
     const legacy = linkedLine('legacy-pr142');
     const oldProjection = linkedLine('owned-old', 'portfolio');
