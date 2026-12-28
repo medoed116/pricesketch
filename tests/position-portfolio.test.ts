@@ -110,6 +110,24 @@ describe('position portfolio storage', () => {
     expect(restored.openLots).toBe(10);
   });
 
+  test('journal visibility metadata round-trips without changing financial fields', () => {
+    const spec = { ticker: 'TEST', kind: 'stock' as const, lotSize: 1, tickSize: 0.01, tickValue: 0.01,
+      fee: { brokerPct: 0, exchangeRubPerUnit: 0 } };
+    const opened = openPositionRecord({ id: 'visibility-p', ticker: 'TEST', direction: 'long', lots: 2,
+      entryPrice: 100, entryFee: 0, openedAtTime: 1, spec, brokerEntryFee: 0, exchangeEntryFee: 0 });
+    const closed = applyPartialClose(opened, 1, 110, spec, 2, 'visibility-s');
+    const entry = { ...closed.closedSlice, ticker: 'TEST', drawingVisibility: 'hidden' as const,
+      drawingSyncStatus: 'synced' as const, drawingId: 'financial-slice:visibility-s' };
+    const storage = new MemoryStorage();
+    const initial = loadPositionPortfolio(storage);
+    expect(savePositionPortfolio({ ...initial, positions: [closed.position], journal: [entry] }, storage)).toBe(true);
+    const restored = loadPositionPortfolio(storage).journal[0]!;
+    expect(restored.drawingVisibility).toBe('hidden');
+    expect(restored.drawingSyncStatus).toBe('synced');
+    expect(restored.netPnL).toBe(entry.netPnL);
+    expect(restored.closeLots).toBe(entry.closeLots);
+  });
+
   test('backup buckets round-trip and a failed restore reports failure without claiming success', () => {
     const source = new MemoryStorage();
     const defaults = loadPositionPortfolio(source);
