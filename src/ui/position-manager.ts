@@ -727,6 +727,27 @@ export function installPositionManager(chart: ChartBridge): {
     render();
     return pending ? 'saved_pending_projection' : 'saved';
   }
+  // Видимость закрытого среза — только метаданные графической проекции, не финансовые данные.
+  async function toggleJournalVisibility(entry: TradeJournalEntry, visibility: 'visible' | 'hidden'): Promise<void> {
+    try {
+      await withOperationLock(`journal:${entry.id}`, async () => {
+        const current = state.journal.find(item => item.id === entry.id && item.ticker === entry.ticker);
+        if (!current) return 'not_saved';
+        if (!persist({ ...state, journal: state.journal.map(item => item.id === current.id
+          ? { ...item, drawingVisibility: visibility, drawingSyncStatus: 'pending' as const } : item) })) return 'not_saved';
+        const synced = await syncProjection(current.ticker);
+        const statusSaved = persist({ ...state, journal: state.journal.map(item => item.id === current.id
+          ? { ...item, ...(synced && visibility === 'visible' ? { drawingId: item.drawingId ?? `financial-slice:${item.id}` } : {}),
+            drawingSyncStatus: synced ? 'synced' as const : 'error' as const } : item) });
+        const pending = !synced || !statusSaved;
+        announce(pending ? 'Настройка сохранена; линия журнала ожидает синхронизации. Повторите действие.'
+          : visibility === 'visible' ? 'Линия закрытой сделки восстановлена.' : 'Линия закрытой сделки скрыта.', pending);
+        render();
+        return pending ? 'saved_pending_projection' : 'saved';
+      });
+    } catch (error) { announce(error instanceof Error ? error.message : 'Не удалось изменить отображение линии журнала.', true); }
+  }
+
   async function togglePositionVisibility(position: PositionRecord, visibility: 'visible' | 'hidden'): Promise<void> {
     try {
       await withOperationLock(`position:${position.id}`, async () => {
@@ -1140,7 +1161,15 @@ export function installPositionManager(chart: ChartBridge): {
         row('Валовый PnL', money(entry.grossPnL)), row('Чистый PnL', money(entry.netPnL)), row('PnL % от номинала входа', percent(pnlPercent)));
       card.append(fees);
       const actions = document.createElement('div'); actions.className = 'position-controls';
-      actions.append(button('Редактировать', () => { editingJournalId = editingJournalId === entry.id ? undefined : entry.id; renderJournal(); }),
+      const visibilityPending = entry.drawingSyncStatus === 'error' || entry.drawingSyncStatus === 'pending';
+      const hidden = entry.drawingVisibility === 'hidden';
+      const visibilityLabel = visibilityPending ? (hidden ? 'Повторить скрытие' : 'Восстановить линию')
+        : hidden ? 'Показать на графике' : 'Скрыть на графике';
+      const visibility = button(visibilityLabel, () => void toggleJournalVisibility(entry, visibilityPending
+        ? (hidden ? 'hidden' : 'visible') : hidden ? 'visible' : 'hidden'));
+      visibility.dataset.journalVisibility = entry.drawingVisibility ?? 'visible';
+      actions.append(visibility,
+        button('Редактировать', () => { editingJournalId = editingJournalId === entry.id ? undefined : entry.id; renderJournal(); }),
         button('Удалить', () => { void withOperationLock(`journal:${entry.id}`, () => removeJournalEntry(entry))
           .catch(error => announce(error instanceof Error ? error.message : 'Не удалось удалить запись.', true)); }, 'position-danger'));
       card.append(actions);
