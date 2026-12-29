@@ -21,7 +21,7 @@ on:
   schedule:
     - cron: '20 20 * * 1-5'
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: moex-positioning-v3-3-history
   cancel-in-progress: false
@@ -51,7 +51,17 @@ jobs:
           echo "MOEX_CURL_CA_BUNDLE=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
       - name: Validate daily history collector
         run: node scripts/moex-positioning-history.test.cjs
-      - name: Collect previous trading dates
+      - name: Load persistent history from dedicated data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch data/moex-positioning-v3-3-history "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+          if [ -f data/moex-positioning-history.json ]; then
+            cp data/moex-positioning-history.json moex-positioning-history.json
+          fi
+      - name: Collect requested historical dates
         env:
           INPUT_DATES: ${{ github.event.inputs.dates }}
         shell: bash
@@ -64,6 +74,20 @@ jobs:
           fi
           if [ "${#DATES[@]}" -gt 14 ]; then echo "Maximum 14 dates per run" >&2; exit 2; fi
           node scripts/moex-positioning-history.cjs moex-positioning-history.json "${DATES[@]}"
+      - name: Persist history without touching live snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp moex-positioning-history.json data/moex-positioning-history.json
+          cd data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add moex-positioning-history.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Update MOEX daily positioning history"
+          git push origin HEAD:data/moex-positioning-v3-3-history
       - uses: actions/upload-artifact@v4
         with:
           name: moex-positioning-v3-3-daily-history
