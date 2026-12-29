@@ -1,0 +1,128 @@
+{
+  "version": 2,
+  "method": "moex-iss-forts-openpositions-range-v1",
+  "source": "MOEX ISS statistics futures FORTS openpositions",
+  "sourceUrlTemplate": "https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/{asset}.json",
+  "granularity": "daily",
+  "checkedAt": "2026-12-29T20:22:58.820Z",
+  "instruments": {
+    "IMOEXF": {
+      "firstDate": "2023-11-14",
+      "lastDate": "2026-12-28",
+      "tradingDates": 795,
+      "sourceRows": 1590,
+      "incompleteCohortDates": [],
+      "files": [
+        {
+          "path": "IMOEXF/2023.json",
+          "records": 34,
+          "bytes": 15786
+        },
+        {
+          "path": "IMOEXF/2024.json",
+          "records": 256,
+          "bytes": 122544
+        },
+        {
+          "path": "IMOEXF/2025.json",
+          "records": 254,
+          "bytes": 124867
+        },
+        {
+          "path": "IMOEXF/2026.json",
+          "records": 251,
+          "bytes": 124332
+        }
+      ]
+    },
+    "CNYRUBF": {
+      "firstDate": "2022-04-21",
+      "lastDate": "2026-12-28",
+      "tradingDates": 1191,
+      "sourceRows": 2378,
+      "incompleteCohortDates": [
+        "2022-04-21",
+        "2022-04-22",
+        "2022-04-25",
+        "2022-04-27"
+      ],
+      "files": [
+        {
+          "path": "CNYRUBF/2022.json",
+          "records": 176,
+          "bytes": 86060
+        },
+        {
+          "path": "CNYRUBF/2023.json",
+          "records": 254,
+          "bytes": 128444
+        },
+        {
+          "path": "CNYRUBF/2024.json",
+          "records": 256,
+          "bytes": 131534
+        },
+        {
+          "path": "CNYRUBF/2025.json",
+          "records": 254,
+          "bytes": 130729
+        },
+        {
+          "path": "CNYRUBF/2026.json",
+          "records": 251,
+          "bytes": 129973
+        }
+      ]
+    },
+    "USDRUBF": {
+      "firstDate": "2019-01-03",
+      "lastDate": "2026-12-28",
+      "tradingDates": 2008,
+      "sourceRows": 4016,
+      "incompleteCohortDates": [],
+      "files": [
+        {
+          "path": "USDRUBF/2019.json",
+          "records": 248,
+          "bytes": 124328
+        },
+        {
+          "path": "USDRUBF/2020.json",
+          "records": 245,
+          "bytes": 122659
+        },
+        {
+          "path": "USDRUBF/2021.json",
+          "records": 250,
+          "bytes": 125640
+        },
+        {
+          "path": "USDRUBF/2022.json",
+          "records": 250,
+          "bytes": 125109
+        },
+        {
+          "path": "USDRUBF/2023.json",
+          "records": 254,
+          "bytes": 127633
+        },
+        {
+          "path": "USDRUBF/2024.json",
+          "records": 256,
+          "bytes": 128222
+        },
+        {
+          "path": "USDRUBF/2025.json",
+          "records": 254,
+          "bytes": 127749
+        },
+        {
+          "path": "USDRUBF/2026.json",
+          "records": 251,
+          "bytes": 126682
+        }
+      ]
+    }
+  },
+  "recordCount": 3994
+}
