@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { sectionOf, attributes, titleOf, candidate, scanCandidates } = require('./moex-open-positions-discovery.cjs');
+const { sectionOf, attributes, titleOf, candidate, scanCandidates, hasRequiredApiFailures } = require('./moex-open-positions-discovery.cjs');
 
 assert.deepEqual(sectionOf([{ charsetinfo: { name: 'utf-8' } }, { openpositions: [{ asset_code: 'TEST', tradedate: '2026-12-29' }] }], 'openpositions'), {
   openpositions: [{ asset_code: 'TEST', tradedate: '2026-12-29' }]
