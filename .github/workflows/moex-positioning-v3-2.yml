@@ -1,0 +1,79 @@
+name: MOEX Positioning V3.2
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/moex-positioning-snapshot.cjs'
+      - 'scripts/moex-positioning-snapshot.test.cjs'
+      - 'public/moex-margin-map-v3-2/index.html'
+      - '.github/workflows/moex-positioning-v3-2.yml'
+  push:
+    branches: [main, feature/moex-margin-map-v3-2-data-model]
+    paths:
+      - 'scripts/moex-positioning-snapshot.cjs'
+      - 'scripts/moex-positioning-snapshot.test.cjs'
+      - '.github/workflows/moex-positioning-v3-2.yml'
+permissions:
+  contents: read
+concurrency:
+  group: moex-positioning-v3-2
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Prepare isolated official MOEX CA trust
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/moex-ca"
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o "$RUNNER_TEMP/moex-ca/root.crt"
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt -o "$RUNNER_TEMP/moex-ca/sub.crt"
+          openssl verify -CAfile "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"
+          : > "$RUNNER_TEMP/moex-ca/bundle.pem"
+          for cert in "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"; do
+            openssl x509 -in "$cert" -outform PEM >> "$RUNNER_TEMP/moex-ca/bundle.pem"
+            printf '\\n' >> "$RUNNER_TEMP/moex-ca/bundle.pem"
+          done
+          echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
+      - name: Validate collector
+        run: node scripts/moex-positioning-snapshot.test.cjs
+      - name: Fetch official MOEX positioning snapshot
+        run: node scripts/moex-positioning-snapshot.cjs positioning.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moex-positioning-v3-2
+          path: positioning.json
+          retention-days: 7
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: collect
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: moex-positioning-v3-2
+          path: output
+      - name: Publish snapshot to data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone --depth 1 --branch data/moex-positioning-v3-2 https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git data
+          cp output/positioning.json data/positioning.json
+          cd data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add positioning.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Publish MOEX positioning V3.2 snapshot"
+          git push origin HEAD:data/moex-positioning-v3-2

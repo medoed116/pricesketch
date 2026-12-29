@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#09111d"><title>PriceSketch · MOEX Positioning V3.2</title>
+<style>
+:root{color-scheme:dark;--bg:#09111d;--panel:#111d2c;--line:#263a50;--text:#edf5ff;--muted:#91a6bf;--cyan:#42d8ef;--green:#42c99b;--red:#ff7286;--gold:#ffd36b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#1b3854,transparent 55%),var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1120px;margin:auto;padding:20px 15px 42px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.eyebrow{font-size:11px;letter-spacing:.14em;color:#8baac5;font-weight:800}.title{font-size:clamp(25px,5vw,38px);font-weight:800;letter-spacing:-.04em;margin:4px 0}.muted{color:var(--muted)}.status{border:1px solid #36556b;background:#102638;color:#b7eafa;border-radius:30px;padding:7px 11px;font-size:12px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tab{border:1px solid var(--line);background:#101b2a;color:var(--text);border-radius:10px;padding:11px 14px;font:inherit;font-weight:700;cursor:pointer}.tab.active{border-color:var(--cyan);background:#123047}
+.panel{border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,#142236,#0e1927);padding:16px;margin-top:13px}
+h2{font-size:17px;margin:0 0 12px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.metric{background:#0a1523;border:1px solid #23364a;border-radius:12px;padding:12px;min-width:0}.metric small{display:block;color:var(--muted);font-size:11px}.metric strong{display:block;font-size:clamp(17px,3vw,23px);margin-top:4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.chart{display:grid;gap:14px}.group{display:grid;grid-template-columns:115px 1fr;gap:12px;align-items:center}.group-name{font-weight:700}.barwrap{display:grid;gap:6px;min-width:0}.bar{height:19px;display:flex;overflow:hidden;border-radius:6px;background:#09111d}.long{background:var(--green)}.short{background:var(--red)}.barlabels{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}.legend{display:flex;gap:15px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:0 0 12px}.swatch{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}.note{font-size:12px;color:var(--muted);line-height:1.6}.warning{border-left:3px solid var(--gold);padding:10px 12px;background:#30271955;color:#e8d5a7;border-radius:5px;font-size:12px;margin-top:14px}.error{color:#ff9eaa}.hidden{display:none}
+@media(max-width:650px){main{padding:16px 11px 30px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.group{grid-template-columns:1fr;gap:5px}.panel{padding:13px}.barlabels{font-size:10px}}
+</style></head>
+<body><main>
+<header><div><div class="eyebrow">PRICESKETCH · MARKET STRUCTURE</div><div class="title">MOEX Positioning Map</div><div class="muted">V3.2 · фактическое агрегированное позиционирование</div></div><div class="status" id="status">Загрузка данных…</div></header>
+<nav id="tabs"><button class="tab active" data-code="IMOEXF">IMOEXF</button><button class="tab" data-code="CNYRUBF">CNYRUBF</button><button class="tab" data-code="USDRUBF">USDRUBF</button></nav>
+<section class="panel"><h2 id="instrumentTitle">Позиционирование</h2><div class="grid">
+<div class="metric"><small>Открытый интерес · контрактов</small><strong id="total">—</strong></div>
+<div class="metric"><small>Long · физлица + юрлица</small><strong id="long">—</strong></div>
+<div class="metric"><small>Short · физлица + юрлица</small><strong id="short">—</strong></div>
+<div class="metric"><small>Снимок MOEX, МСК</small><strong id="stamp">—</strong></div>
+</div></section>
+<section class="panel"><h2>Распределение позиций</h2><div class="legend"><span><i class="swatch" style="background:var(--green)"></i>Long</span><span><i class="swatch" style="background:var(--red)"></i>Short</span></div>
+<div class="chart" id="chart"></div><div class="note" style="margin-top:14px">Полосы показывают доли long/short внутри каждой группы участников. Это не доля от всего рынка.</div></section>
+<section class="panel"><h2>Метод и ограничения</h2><p class="note">Источник: официальный онлайн-раздел открытых позиций MOEX. Обновление источника заявлено биржей с интервалом около пяти минут. Показаны агрегированные позиции физических и юридических лиц.</p>
+<div class="warning">Это не карта индивидуальных ликвидаций. В данных нет цены входа, плеча, equity, портфельных взаимозачётов и брокерских порогов принудительного закрытия. Цвета не означают вероятность ликвидации.</div></section>
+</main>
+<script>
+(()=>{
+ const DATA='https://raw.githubusercontent.com/medoed116/pricesketch/data/moex-positioning-v3-2/positioning.json';
+ const meta={IMOEXF:'Индекс МосБиржи',CNYRUBF:'Юань / рубль',USDRUBF:'Доллар / рубль'};
+ let report=null,selected='IMOEXF';
+ const $=id=>document.getElementById(id);
+ const fmt=v=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:0});
+ function bar(name,long,short){
+  const sum=long+short,lp=sum?100*long/sum:0,sp=100-lp;
+  return '<div class="group"><div class="group-name">'+name+'</div><div class="barwrap"><div class="bar"><i class="long" style="width:'+lp+'%"></i><i class="short" style="width:'+sp+'%"></i></div><div class="barlabels"><span>Long '+fmt(long)+' · '+lp.toFixed(1)+'%</span><span>Short '+fmt(short)+' · '+sp.toFixed(1)+'%</span></div></div></div>';
+ }
+ function render(){
+  const x=report.instruments[selected];$('instrumentTitle').textContent=selected+' · '+meta[selected];
+  $('total').textContent=fmt(x.total);$('long').textContent=fmt(x.longTotal);$('short').textContent=fmt(x.shortTotal);
+  $('stamp').textContent=x.tradedAt.slice(11)+' МСК';
+  $('chart').innerHTML=bar('Физические лица',x.longFiz,x.shortFiz)+bar('Юридические лица',x.longJur,x.shortJur);
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.code===selected));
+ }
+ async function load(){
+  try{
+   const response=await fetch(DATA+'?t='+Date.now(),{cache:'no-store'});
+   if(!response.ok)throw Error('HTTP '+response.status);
+   const data=await response.json();
+   if(data.version!==1||data.method!=='moex-open-position-online-v1')throw Error('Неизвестный формат снимка');
+   const age=Date.now()-Date.parse(data.checkedAt);
+   if(!Number.isFinite(age)||age< -60000||age>20*60*1000)throw Error('Снимок устарел');
+   for(const code of Object.keys(meta)){
+    const x=data.instruments?.[code];
+    const values=x&&[x.total,x.grossSides,x.longFiz,x.shortFiz,x.longJur,x.shortJur,x.longTotal,x.shortTotal];
+    if(!values||!values.every(Number.isSafeInteger)||x.total!==x.longTotal||x.longTotal!==x.shortTotal||
+       x.longTotal!==x.longFiz+x.longJur||x.shortTotal!==x.shortFiz+x.shortJur||
+       x.grossSides!==x.longTotal+x.shortTotal)throw Error('Некорректные данные '+code);
+   }
+   report=data;$('status').classList.remove('error');$('status').textContent='Данные MOEX · '+data.sourceUpdate;render();
+  }catch(e){
+   report=null;
+   $('status').textContent=String(e.message||e);
+   $('status').classList.add('error');
+   $('instrumentTitle').textContent='Данные временно недоступны';
+   $('total').textContent='—';$('long').textContent='—';$('short').textContent='—';$('stamp').textContent='—';
+   $('chart').replaceChildren();
+  }
+ }
+ document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{selected=b.dataset.code;if(report)render();}));
+ load();setInterval(()=>{if(document.visibilityState==='visible')load();},60000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')load();});
+})();
+</script></body></html>

@@ -42,6 +42,10 @@ jobs:
         run: node scripts/moex-margin-map-v3-page.test.cjs
       - name: Проверить расчёт оперативных сценарных зон V3.1
         run: node scripts/oi-m5-v3-live.test.cjs
+      - name: Проверить диагностику экспорта открытых позиций MOEX
+        run: node scripts/moex-open-positions-discovery.test.cjs
+      - name: Проверить нормализацию MOEX FUTOI
+        run: node scripts/moex-futoi-normalize.test.cjs
       - name: Build isolated Worker smoke harness (no browser)
         run: bun x vite build --config tests/worker-smoke/vite.config.ts
 
@@ -69,6 +73,8 @@ jobs:
       - run: python tests/fibonacci-browser-harness.py
       - name: Проверить MOEX V3.1 в настоящем браузере (desktop + mobile)
         run: python tests/moex-margin-map-v3-browser.py
+      - name: Проверить MOEX V3.2 positioning в настоящем браузере (desktop + mobile)
+        run: python tests/moex-positioning-v3-2-browser.py
       - name: Сохранить скриншоты MOEX heatmap
         if: always()
         uses: actions/upload-artifact@v4
@@ -173,10 +179,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/moex-ca"
-          curl --fail --show-error --silent --location --retry 2 --max-time 20 \
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 \
             https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
             -o "$RUNNER_TEMP/moex-ca/root.crt"
-          curl --fail --show-error --silent --location --retry 2 --max-time 20 \
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 \
             https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt \
             -o "$RUNNER_TEMP/moex-ca/sub.crt"
           openssl x509 -in "$RUNNER_TEMP/moex-ca/root.crt" -noout -subject -issuer -fingerprint -sha256
@@ -259,3 +265,46 @@ jobs:
             dist/data/data-report.json
             dist/data/market/MMU7/
           if-no-files-found: ignore
+
+
+  moex-open-positions-discovery:
+    name: moex-open-positions-discovery
+    # Network-heavy source discovery is a manual diagnostic; unit tests and the
+    # production snapshot collector remain part of the PR validation path.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Prepare isolated official MOEX CA trust
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/moex-ca"
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 \
+            https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
+            -o "$RUNNER_TEMP/moex-ca/root.crt"
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 \
+            https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt \
+            -o "$RUNNER_TEMP/moex-ca/sub.crt"
+          openssl verify -CAfile "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"
+          : > "$RUNNER_TEMP/moex-ca/bundle.pem"
+          for cert in "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"; do
+            openssl x509 -in "$cert" -outform PEM >> "$RUNNER_TEMP/moex-ca/bundle.pem"
+            printf '\\n' >> "$RUNNER_TEMP/moex-ca/bundle.pem"
+          done
+          echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
+      - name: Discover official export routes from MOEX pages and first-party scripts
+        run: node scripts/moex-open-positions-discovery.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moex-open-positions-discovery
+          path: artifacts/moex-open-positions-discovery.json
+          if-no-files-found: warn
