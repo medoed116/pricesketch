@@ -414,7 +414,9 @@ async function main() {
     credentialsUsed: false,
     results,
     onlinePositionProbes,
-    instrumentProbe
+    instrumentProbe,
+    contractMetadataProbes,
+    historicalPositionProbes
   };
   fs.mkdirSync('artifacts', { recursive: true });
   fs.writeFileSync(path.join('artifacts', 'moex-open-positions-discovery.json'), JSON.stringify(report, null, 2) + '\n');
