@@ -49,38 +49,31 @@ jobs:
           done
           echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
           echo "MOEX_CURL_CA_BUNDLE=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
-      - name: Probe official ISS date-range endpoint with pagination
+      - name: Download full MOEX ISS date-range response (single request per asset)
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p moex-range-probe/pages
+          mkdir -p moex-range-probe
           for asset in IMOEX CNY Si; do
-            start=0
-            while [ "$start" -lt 10000 ]; do
-              file="moex-range-probe/pages/$asset-$start.json"
-              url="https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/$asset.json?from=2019-01-01&till=2026-12-28&iss.meta=off&limit=500&start=$start"
-              curl --fail --show-error --silent --location --connect-timeout 20 --max-time 60 --retry 3 --retry-all-errors --cacert "$RUNNER_TEMP/moex-ca/bundle.pem" --output "$file" "$url"
-              count=$(node -e "const j=require('./$file');process.stdout.write(String(j.open_positions?.data?.length||0))")
-              echo "$asset start=$start rows=$count"
-              if [ "$count" -lt 500 ]; then break; fi
-              start=$((start+500))
-            done
+            file="moex-range-probe/$asset.json"
+            url="https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/$asset.json?from=2019-01-01&till=2026-12-28&iss.meta=off"
+            curl --fail --show-error --silent --location --connect-timeout 20 --max-time 90 --retry 3 --retry-all-errors --cacert "$RUNNER_TEMP/moex-ca/bundle.pem" --output "$file" "$url"
             ASSET="$asset" node - <<'NODE'
             const fs=require('fs'),asset=process.env.ASSET;
-            const pages=fs.readdirSync('moex-range-probe/pages').filter(x=>x.startsWith(asset+'-')).sort((a,b)=>Number(a.match(/-(\d+)\.json$/)[1])-Number(b.match(/-(\d+)\.json$/)[1]));
-            let columns=null,rows=[];
-            for(const file of pages){
-              const section=JSON.parse(fs.readFileSync('moex-range-probe/pages/'+file,'utf8')).open_positions;
-              if(!Array.isArray(section?.columns)||!Array.isArray(section?.data))throw Error('Malformed ISS page '+file);
-              if(columns&&JSON.stringify(columns)!==JSON.stringify(section.columns))throw Error('ISS columns changed between pages');
-              columns=section.columns;rows.push(...section.data);
-            }
+            const file='moex-range-probe/'+asset+'.json';
+            const section=JSON.parse(fs.readFileSync(file,'utf8')).open_positions;
+            if(!Array.isArray(section?.columns)||!Array.isArray(section?.data))throw Error('Malformed ISS response '+asset);
+            const ix=Object.fromEntries(section.columns.map((k,i)=>[k,i]));
+            for(const key of ['tradedate','asset','is_fiz'])if(!Number.isInteger(ix[key]))throw Error('Missing '+key+' column for '+asset);
             const seen=new Set();
-            for(const row of rows){const key=row[columns.indexOf('tradedate')]+'|'+row[columns.indexOf('is_fiz')];if(seen.has(key))throw Error('Duplicate date/cohort '+key);seen.add(key);}
-            fs.writeFileSync('moex-range-probe/'+asset+'.json',JSON.stringify({open_positions:{columns,data:rows}}));
-            const dates=[...new Set(rows.map(r=>r[columns.indexOf('tradedate')]))].sort();
-            console.log(asset,'rows',rows.length,'dates',dates.length,'first',dates[0],'last',dates.at(-1));
-          NODE
+            for(const row of section.data){
+              const key=row[ix.tradedate]+'|'+row[ix.is_fiz];
+              if(seen.has(key))throw Error('Duplicate date/cohort '+key);
+              seen.add(key);
+            }
+            const dates=[...new Set(section.data.map(r=>r[ix.tradedate]))].sort();
+            console.log(asset,'rows',section.data.length,'dates',dates.length,'first',dates[0],'last',dates.at(-1));
+            NODE
           done
       - uses: actions/upload-artifact@v4
         with:
