@@ -24,10 +24,13 @@ assert.equal(snapshot.groups.FIZ.longCount, 9477);
 assert.equal(snapshot.groups.YUR.shortCount, 46);
 
 assert.throws(() => rowsFromIss({ securities: { columns: ['ticker'], data: [['BR']] } }), /отсутствуют поля/);
+assert.throws(() => rowsFromIss({ securities: { columns: [...columns.filter(x => x !== 'tradetime'), 'moment'], data: [[5991,1,'BR','FIZ',1,1,0,1,0,'2026-12-29','19:44:32','2026-12-29 19:45:13']] } }), /TRADETIME/);
 assert.throws(() => normalizeRows([{ ...rows[0], POS: 1 }]), /POS не равен/);
 assert.throws(() => normalizeRows([{ ...rows[0], POS_SHORT: 10 }]), /Нарушены знаки/);
 assert.throws(() => normalizeRows([rows[0], rows[0]]), /Дублирующая группа/);
 assert.throws(() => normalizeRows(rows, { date: '2026-12-28' }), /Несовпадение даты/);
+assert.throws(() => normalizeRows([{ ...rows[0], TRADEDATE: '2026-02-30' }]), /Несовпадение даты/);
+assert.throws(() => normalizeRows([rows[0], { ...rows[1], TRADETIME: '19:49:32' }]), /Разное TRADETIME/);
 const incomplete = normalizeRows([rows[0]])[0];
 assert.equal(incomplete.complete, false);
 assert.equal(incomplete.balance, 'incomplete');
