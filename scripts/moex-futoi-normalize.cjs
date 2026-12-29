@@ -4,8 +4,8 @@
 // two-character FUTOI tickers to perpetual contracts; that mapping requires
 // official evidence and must be supplied by the caller.
 const REQUIRED = Object.freeze([
-  'TICKER', 'CLGROUP', 'POS', 'POS_LONG', 'POS_SHORT',
-  'POS_LONG_NUM', 'POS_SHORT_NUM', 'TRADEDATE', 'SYSTIME'
+  'SESS_ID', 'SEQNUM', 'TICKER', 'CLGROUP', 'POS', 'POS_LONG', 'POS_SHORT',
+  'POS_LONG_NUM', 'POS_SHORT_NUM', 'TRADEDATE', 'TRADETIME', 'SYSTIME'
 ]);
 
 function rowsFromIss(payload) {
@@ -37,13 +37,20 @@ function normalizeRows(input, options = {}) {
     const ticker = String(row.TICKER ?? row.ticker ?? '').trim().toUpperCase();
     const clgroup = String(row.CLGROUP ?? row.clgroup ?? '').trim().toUpperCase();
     const date = String(row.TRADEDATE ?? row.tradedate ?? '').slice(0, 10);
+    const tradeTime = String(row.TRADETIME ?? row.tradetime ?? '');
     const systime = String(row.SYSTIME ?? row.systime ?? '');
+    const sessionId = safeInt(row.SESS_ID ?? row.sess_id, 'SESS_ID');
+    const seqnum = safeInt(row.SEQNUM ?? row.seqnum, 'SEQNUM');
     if (!/^[A-Z0-9]{1,8}$/.test(ticker)) throw new Error('Некорректный TICKER в строке ' + i);
     if (!['FIZ', 'YUR'].includes(clgroup)) throw new Error('Неизвестный CLGROUP в строке ' + i);
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || (expectedDate && date !== expectedDate)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (expectedDate && date !== expectedDate)) {
       throw new Error('Несовпадение даты FUTOI в строке ' + i);
     }
-    if (!systime || !Number.isFinite(Date.parse(systime.replace(' ', 'T') + (/[zZ]|[+-]\\d\\d:\\d\\d$/.test(systime) ? '' : '+03:00')))) {
+    if (!/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(tradeTime)) {
+      throw new Error('Некорректный TRADETIME FUTOI в строке ' + i);
+    }
+    const parsedSystemTime = Date.parse(systime.replace(' ', 'T') + (/[zZ]|[+-]\d\d:\d\d$/.test(systime) ? '' : '+03:00'));
+    if (!systime || !Number.isFinite(parsedSystemTime)) {
       throw new Error('Некорректный SYSTIME FUTOI в строке ' + i);
     }
     const pos = safeInt(row.POS ?? row.pos, 'POS');
@@ -55,10 +62,13 @@ function normalizeRows(input, options = {}) {
       throw new Error('Нарушены знаки FUTOI: long должен быть >=0, short <=0');
     }
     if (pos !== long + short) throw new Error('POS не равен POS_LONG + POS_SHORT');
-    const key = ticker + '|' + date;
-    const item = groups.get(key) ?? { ticker, date, systime, groups: {} };
+    // Each 5-minute publication is a separate snapshot. Never collapse a
+    // whole trading date into one row; SEQNUM/SYSTIME identify the package.
+    const key = [ticker, date, sessionId, seqnum, systime].join('|');
+    const item = groups.get(key) ?? {
+      ticker, date, tradeTime, systime, sessionId, seqnum, groups: {}
+    };
     if (item.groups[clgroup]) throw new Error('Дублирующая группа ' + key + '|' + clgroup);
-    if (systime > item.systime) item.systime = systime;
     item.groups[clgroup] = { net: pos, long, short, longCount, shortCount };
     groups.set(key, item);
   }
@@ -67,7 +77,8 @@ function normalizeRows(input, options = {}) {
     const net = (fiz?.net ?? 0) + (yur?.net ?? 0);
     const complete = !!fiz && !!yur;
     return {
-      ticker: item.ticker, date: item.date, systime: item.systime,
+      ticker: item.ticker, date: item.date, tradeTime: item.tradeTime,
+      systime: item.systime, sessionId: item.sessionId, seqnum: item.seqnum,
       complete, groups: item.groups,
       totals: {
         long: (fiz?.long ?? 0) + (yur?.long ?? 0),
@@ -77,7 +88,8 @@ function normalizeRows(input, options = {}) {
       },
       balance: complete && net === 0 ? 'balanced' : complete ? 'net-mismatch' : 'incomplete'
     };
-  }).sort((a, b) => a.ticker.localeCompare(b.ticker));
+  }).sort((a, b) => a.ticker.localeCompare(b.ticker) ||
+    a.date.localeCompare(b.date) || a.systime.localeCompare(b.systime));
 }
 
 module.exports = { REQUIRED, rowsFromIss, normalizeRows };
