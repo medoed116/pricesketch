@@ -59,7 +59,7 @@ async function fetchDaily(meta,date,fetchImpl=null) {
     if(marker<0)throw Error('curl не вернул метаданные ответа');
     text=result.stdout.slice(0,marker);
     const metaLine=result.stdout.slice(marker+'\\n__PS_META__'.length).trim();
-    const match=metaLine.match(/^(\\d{3}) (https:\\/\\/\\S+)$/);
+    const match=metaLine.match(/^(\\d{3}) (https:.+)$/);
     if(!match)throw Error('Некорректные метаданные curl');
     if(Number(match[1])<200||Number(match[1])>=300)throw Error('HTTP '+match[1]);
     finalUrl=match[2];
