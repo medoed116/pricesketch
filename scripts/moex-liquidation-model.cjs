@@ -31,11 +31,11 @@ function normalizeCandles(candles) {
   }
   return map;
 }
-function addLot(lots, price, quantity, date) {
+function addLot(lots, price, quantity, date, baseline = false) {
   if (quantity <= 0) return;
   const last = lots[lots.length - 1];
-  if (last && last.price === price && last.date === date) last.quantity += quantity;
-  else lots.push({ price, quantity, date });
+  if (last && last.price === price && last.date === date && last.baseline === baseline) last.quantity += quantity;
+  else lots.push({ price, quantity, date, baseline });
 }
 function reduceLots(lots, quantity) {
   let remaining = quantity;
@@ -60,7 +60,15 @@ function reconstruct(records, candles, code, lookbackDays = 252) {
     const candle = prices.get(r.date);
     if (!candle) { diagnostics.missingPriceDates.push(r.date); continue; }
     diagnostics.pricedRecords++;
-    if (diagnostics.baselineExcluded === null) { diagnostics.baselineExcluded = r.date; continue; }
+    if (diagnostics.baselineExcluded === null) {
+      diagnostics.baselineExcluded = r.date;
+      for (const cohort of COHORTS) {
+        const state = lots[cohort.id];
+        const recordKeys = cohort.id === 'fiz' ? { long: 'longFiz', short: 'shortFiz' } : { long: 'longJur', short: 'shortJur' };
+        for (const side of ['long','short']) addLot(state[side], candle.close, r[recordKeys[side]], r.date, true);
+      }
+      continue;
+    }
     let missing = false;
     for (const c of COHORTS) {
       const state = lots[c.id];
