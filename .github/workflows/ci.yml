@@ -67,6 +67,15 @@ jobs:
       - run: python -m pip install playwright==1.52.0
       - run: python -m playwright install --with-deps chromium webkit
       - run: python tests/fibonacci-browser-harness.py
+      - name: Проверить MOEX V3.1 в настоящем браузере (desktop + mobile)
+        run: python tests/moex-margin-map-v3-browser.py
+      - name: Сохранить скриншоты MOEX heatmap
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: moex-v3-1-browser-screenshots
+          path: test-results/moex-heatmap-*.png
+          if-no-files-found: ignore
 
 
   moex-tls-origin:

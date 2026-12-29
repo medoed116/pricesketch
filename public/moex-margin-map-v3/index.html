@@ -2,130 +2,124 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#101722">
-<title>MOEX Margin Map · V3.1</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090e18">
+<title>MOEX Liquidation Heatmap · V3.1</title>
 <style>
-:root{color-scheme:dark;--bg:#101722;--panel:#182333;--line:#2a3a4e;--muted:#9aabc0;--text:#edf3fb;--accent:#83b8ff;--warn:#f0c36d}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-main{width:min(1040px,100%);margin:auto;padding:24px 16px 48px}header{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
-h1{font-size:clamp(25px,5vw,38px);margin:5px 0}h2{font-size:19px;margin:0 0 12px}.muted,small{color:var(--muted)}a{color:var(--accent)}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:16px}
-.status{display:inline-block;padding:5px 10px;border-radius:20px;background:#49391c;color:#ffe0a0;font-size:13px;font-weight:650}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.metric{background:#111c2a;border:1px solid var(--line);border-radius:10px;padding:12px}.metric b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}
-button,.file{display:inline-block;background:#233c5b;color:var(--text);border:1px solid #42658c;border-radius:9px;padding:10px 14px;font:inherit;cursor:pointer}
-input[type=file]{max-width:100%}.notice{border-left:3px solid var(--warn);padding:10px 13px;background:#282619;border-radius:5px;color:#f6e5bd}
-.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.hidden{display:none}.error{color:#ffaaa5;white-space:pre-wrap}.ladder{display:grid;gap:8px}.zone{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#111c2a}.meter{height:6px;background:#29394d;border-radius:9px;overflow:hidden;margin-top:5px}.meter i{display:block;height:100%;background:var(--accent)}.price{font-variant-numeric:tabular-nums;font-weight:700}.instrument{padding:10px 0;border-bottom:1px solid var(--line)}.center-price{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;margin:8px 0}.quality{color:var(--warn);font-size:13px}
-footer{margin-top:22px;color:var(--muted);font-size:13px}
-@media(max-width:560px){main{padding:18px 12px 36px}.panel{padding:14px}th,td{padding:8px 5px;font-size:13px}}
+:root{color-scheme:dark;--bg:#090e18;--panel:#111a29;--panel2:#0d1522;--line:#24344a;--muted:#91a2b9;--text:#edf4ff;--cyan:#43d9ff;--green:#35d49a;--red:#ff647c;--yellow:#ffe06a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#1b3150 0,transparent 55%),var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{width:min(1180px,100%);margin:auto;padding:20px 16px 42px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.brand{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:#8da7c7;font-weight:750}.title{font-size:clamp(25px,5vw,38px);font-weight:780;letter-spacing:-.04em;margin:3px 0}.sub{color:var(--muted);max-width:720px}
+.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid #34516a;border-radius:99px;padding:6px 10px;color:#a8d9eb;background:#102538;font-size:12px;font-weight:700}.dot{width:7px;height:7px;border-radius:50%;background:var(--yellow);box-shadow:0 0 10px var(--yellow)}
+.panel{background:linear-gradient(145deg,rgba(20,32,49,.97),rgba(13,21,34,.98));border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px;box-shadow:0 12px 35px #0003}
+.instruments{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.instrument{background:#0d1726;border:1px solid #263951;border-radius:12px;padding:12px;color:var(--text);text-align:left;cursor:pointer;min-width:0}.instrument.active{border-color:#45c8ec;box-shadow:inset 0 0 0 1px #45c8ec55,0 0 20px #27c4ef16;background:#10243a}.instrument strong{display:block;font-size:14px}.instrument span{display:block;color:var(--muted);font-size:12px;margin-top:3px}.instrument .q{font-size:17px;color:#eaf7ff;font-weight:750;margin-top:8px;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:12px}.stat{background:#0b1421;border:1px solid #1e3045;border-radius:10px;padding:10px;min-width:0}.stat label{display:block;color:var(--muted);font-size:11px}.stat b{display:block;font-size:16px;margin-top:3px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+h2{font-size:16px;margin:0 0 10px}.chart-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}.chart-title{font-weight:750;font-size:17px}.chart-sub{color:var(--muted);font-size:12px}
+.legend{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px}.gradient{width:116px;height:8px;border-radius:9px;background:linear-gradient(90deg,#273a80,#247cba,#24c6a0,#e6df62,#ff9b42,#ff4e67)}
+.heat-wrap{position:relative;margin-top:12px;background:linear-gradient(90deg,#0b1421,#0c1726);border:1px solid #23344a;border-radius:12px;overflow:hidden}
+#heat{display:block;width:100%;height:410px}
+#heat .axis{fill:#90a3bb;font-size:11px}#heat .grid{stroke:#293a50;stroke-width:1;stroke-dasharray:3 5}#heat .current{stroke:#f3f7ff;stroke-width:1.5;stroke-dasharray:6 4}#heat .current-label{fill:#fff;font-size:11px;font-weight:700}
+.zone-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.zone-side{background:#0b1421;border:1px solid #203148;border-radius:11px;padding:12px;min-width:0}.zone-side h3{margin:0 0 9px;font-size:13px}.zone-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid #1b2a3d}.zone-row:first-of-type{border-top:0}.zone-price{font-weight:750;font-variant-numeric:tabular-nums}.zone-meta{font-size:11px;color:var(--muted)}.mini{height:5px;background:#1c2b3d;border-radius:9px;margin-top:5px;overflow:hidden}.mini i{display:block;height:100%;border-radius:9px}
+.notice{font-size:12px;color:#c5d1e0;background:#111e2d;border:1px solid #2a4058;border-radius:10px;padding:11px 12px;margin-top:12px}.notice strong{color:#ffe39a}.empty{color:var(--muted);font-size:12px;padding:10px 0}
+.footer{color:#778ba5;font-size:11px;margin:15px 3px}.error{color:#ff9b9b}
+@media(max-width:680px){main{padding:15px 11px 32px}.instruments{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.instrument{padding:9px 8px}.instrument strong{font-size:12px}.instrument .q{font-size:14px}.stats{grid-template-columns:repeat(2,1fr)}.panel{padding:12px;border-radius:13px}#heat{height:360px}.zone-list{grid-template-columns:1fr}.chart-head{display:block}.legend{margin-top:8px}}
 </style>
 </head>
 <body>
 <main>
-<header><div><div class="muted">PriceSketch · исследовательская карта ОИ</div><h1>MOEX Margin Map V3.1</h1></div><a href="https://moex-margin-map-ps27.auburnolm18.chatgpt.site/?v=2" rel="noopener">Открыть сохранённую V2 ↗</a></header>
+<header>
+ <div><div class="brand">PriceSketch · Market Intelligence</div><div class="title">MOEX Liquidation Heatmap</div><div class="sub">Тепловая карта сценарных зон риска по открытому интересу фьючерсов. Интенсивность показывает относительный вес расчётной зоны.</div></div>
+ <div class="pill"><i class="dot"></i><span id="status">Загрузка снимка…</span></div>
+</header>
 <section class="panel">
-<div class="actions"><span class="status" id="status">Ожидает отчёт</span><span class="muted" id="checked">Данные не загружены</span></div>
-<p>Это отдельная страница исследовательской версии V3.1. Она показывает только содержимое проверочного JSON-отчёта, сформированного расчётным процессом. Пока отчёт не загружен, никаких актуальных уровней или прогнозов здесь нет.</p>
-<div class="notice"><b>Ограничение модели.</b> Открытый интерес агрегирован и не раскрывает позиции отдельных участников. Расчётные зоны не являются реальными ценами принудительной ликвидации, сигналами на вход или гарантированным прогнозом. Проспективная проверка ещё должна накопить полную выборку.</div>
+ <h2>Инструмент</h2>
+ <div class="instruments" id="instruments">
+  <button class="instrument active" data-code="IMOEXF"><strong>IMOEXF</strong><span>Индекс МосБиржи</span><div class="q" id="q-IMOEXF">—</div></button>
+  <button class="instrument" data-code="CNYRUBF"><strong>CNYRUBF</strong><span>Юань / рубль</span><div class="q" id="q-CNYRUBF">—</div></button>
+  <button class="instrument" data-code="USDRUBF"><strong>USDRUBF</strong><span>Доллар / рубль</span><div class="q" id="q-USDRUBF">—</div></button>
+ </div>
+ <div class="stats">
+  <div class="stat"><label>Текущая опорная цена</label><b id="reference">—</b></div>
+  <div class="stat"><label>Сценарный отступ</label><b id="buffer">—</b></div>
+  <div class="stat"><label>Последняя закрытая M5</label><b id="lastbar">—</b></div>
+  <div class="stat"><label>Торговая дата</label><b id="session">—</b></div>
+ </div>
 </section>
 <section class="panel">
-<h2>Оперативные сценарные зоны</h2>
-<div class="actions"><span class="status" id="liveStatus">Проверка данных…</span><span class="muted" id="liveUpdated">Ожидание снимка</span><button id="refreshLive" type="button">Обновить</button></div>
-<p class="notice">Это сценарные зоны концентрации агрегированного открытого интереса, а не реальные цены ликвидаций. Последний M5-интервал исключается до его полного завершения. Данные могут быть предварительными до биржевой сверки.</p>
-<label for="liveInstrument">Инструмент</label>
-<select id="liveInstrument" style="display:block;width:100%;margin:8px 0;padding:10px;background:#111c2a;color:var(--text);border:1px solid var(--line);border-radius:8px"><option>IMOEXF</option><option>CNYRUBF</option><option>USDRUBF</option></select>
-<div id="liveMap" class="muted">Загружаю последний публичный снимок…</div>
+ <div class="chart-head"><div><div class="chart-title" id="chartTitle">IMOEXF · карта зон</div><div class="chart-sub">Вертикальная шкала — цена · длина и цвет полосы — относительный вес ОИ</div></div><div class="legend"><span>Ниже</span><i class="gradient"></i><span>Выше</span></div></div>
+ <div class="heat-wrap"><svg id="heat" viewBox="0 0 900 410" role="img" aria-label="Тепловая карта сценарных зон открытого интереса"></svg></div>
+ <div class="zone-list">
+  <div class="zone-side"><h3 style="color:#43d9ff">Зоны ниже опорной цены</h3><div id="below"></div></div>
+  <div class="zone-side"><h3 style="color:#ff9c72">Зоны выше опорной цены</h3><div id="above"></div></div>
+ </div>
+ <div class="notice"><strong>Как читать:</strong> ярче и длиннее полоса — выше относительный вес расчётного вклада ОИ среди найденных зон этой стороны. Это не вероятность ликвидации и не денежная сумма. На текущем источнике нет временной матрицы «цена × время», поэтому карта показывает распределение по ценовым уровням, не выдумывая историческую интенсивность.</div>
 </section>
-<section class="panel">
-<h2>Загрузить отчёт V3.1</h2>
-<p class="muted">В GitHub открой Actions → «Архив ОИ M5» → последний успешный запуск → скачай артефакт с именем oi-v3-* → выбери файл oi-v3.json ниже. Файл обрабатывается локально в браузере и никуда не отправляется.</p>
-<div class="actions"><input id="reportFile" type="file" accept="application/json,.json"><button id="clear" type="button">Очистить</button></div>
-<p class="error" id="error" role="alert"></p>
-</section>
-<section class="panel">
-<h2>Покрытие проверочной выборки</h2>
-<div class="grid" id="coverage"><div class="metric"><span class="muted">Статус</span><b>Нет отчёта</b></div></div>
-<div id="coverageTable" class="hidden"></div>
-</section>
-<section class="panel">
-<h2>Итоговая оценка</h2>
-<div id="decision" class="muted">Итоговый эффект не публикуется до завершения полного проспективного периода.</div>
-</section>
-<section class="panel">
-<h2>Методика и ограничения</h2>
-<ul>
-<li>Три инструмента: IMOEXF, CNYRUBF и USDRUBF.</li>
-<li>Проспективная выборка: 30 последовательных торговых дат, начало — 29.12.2026.</li>
-<li>Сравнение OИ-зон с объёмным контролем на сопоставимом расстоянии.</li>
-<li>Пороговые критерии и статистический протокол зафиксированы заранее.</li>
-<li>Даже положительный результат потребует независимого подтверждения на новых данных.</li>
-</ul>
-<p><a href="https://github.com/medoed116/pricesketch/blob/main/docs/trading-intelligence/oi-m5-v3-protocol.md">Полный протокол V3.1 в репозитории ↗</a></p>
-</section>
-<footer>V3.1 — исследовательский интерфейс. Не является инвестиционной рекомендацией. V2 сохранена отдельно и не изменяется этой страницей.</footer>
+<div class="footer">Источник: автоматический M5-снимок MOEX V3.1 · 12 завершённых интервалов · данные предварительные до сверки с дневным RFUD. Карта не показывает реальные позиции участников и не является торговым сигналом.</div>
 </main>
 <script>
 (() => {
- const $ = id => document.getElementById(id);
- const fmt = (n, digits=0) => Number.isFinite(n) ? n.toLocaleString('ru-RU',{maximumFractionDigits:digits}) : '—';
- const statusNames = {waiting:'Ожидание полной выборки', 'blocked-chain':'Нарушена непрерывность дат', 'blocked-calendar':'Не совпадает календарь контрактов', 'insufficient-windows':'Недостаточно полных окон', 'insufficient-pairs':'Недостаточно парных наблюдений', 'not-supported':'Критерии эффективности не пройдены', 'independent-validation-required':'Нужна независимая проверка'};
- function clear(){ $('status').textContent='Ожидает отчёт'; $('checked').textContent='Данные не загружены'; $('coverage').innerHTML='<div class="metric"><span class="muted">Статус</span><b>Нет отчёта</b></div>'; $('coverageTable').classList.add('hidden'); $('coverageTable').innerHTML=''; $('decision').textContent='Итоговый эффект не публикуется до завершения полного проспективного периода.'; $('error').textContent=''; }
- function render(r){
-  if(!r || r.method!=='oi-m5-v3.1-prospective' || r.version!==1 || !r.coverage || typeof r.coverage!=='object') throw Error('Файл не соответствует формату отчёта V3.1.');
-  const codes=['IMOEXF','CNYRUBF','USDRUBF'];
-  for(const c of codes){const x=r.coverage[c]; if(!x || !Number.isFinite(x.verified)||!Number.isFinite(x.opportunities)||!Number.isFinite(x.pairs)) throw Error('В отчёте отсутствуют корректные показатели '+c+'.');}
-  $('status').textContent=statusNames[r.status]||('Статус: '+String(r.status||'неизвестен'));
-  $('checked').textContent='Сформирован: '+(r.checkedAt||'время не указано');
-  $('coverage').innerHTML='';
-  const total=codes.reduce((a,c)=>a+r.coverage[c].verified,0);
-  const pairs=codes.reduce((a,c)=>a+r.coverage[c].pairs,0);
-  const opp=codes.reduce((a,c)=>a+r.coverage[c].opportunities,0);
-  for(const [label,value] of [['Проверено дат (сумма по контрактам)',fmt(total)],['Парные наблюдения',fmt(pairs)],['Возможности сравнения',fmt(opp)]]){const d=document.createElement('div');d.className='metric';const s=document.createElement('span');s.className='muted';s.textContent=label;const b=document.createElement('b');b.textContent=value;d.append(s,b);$('coverage').append(d);}
-  const table=document.createElement('table');table.innerHTML='<thead><tr><th>Инструмент</th><th>Дней</th><th>Возможностей</th><th>Пар</th></tr></thead>';
-  const body=document.createElement('tbody');
-  for(const c of codes){const x=r.coverage[c],tr=document.createElement('tr');[c,fmt(x.verified),fmt(x.opportunities),fmt(x.pairs)].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td)});body.append(tr);}
-  table.append(body);$('coverageTable').replaceChildren(table);$('coverageTable').classList.remove('hidden');
-  if(r.decision){const d=r.decision;const lines=['Эффект модели относительно объёмного контроля: '+fmt(d.effect*100,2)+' п.п.','Парных наблюдений: '+fmt(d.pairs)+'; независимых различающихся уровней: '+fmt(d.distinct),'Причины статуса: '+((d.reasons||[]).join(', ')||'нет')];$('decision').textContent=lines.join('\n');$('decision').style.whiteSpace='pre-line';}
-  else {$('decision').textContent='Полный 30-дневный период ещё не завершён. Итоговый эффект намеренно не рассчитывается и не показывается.';}
+ const URL='https://raw.githubusercontent.com/medoed116/pricesketch/data/oi-m5-v3-live/oi-v3-live.json';
+ const codes=['IMOEXF','CNYRUBF','USDRUBF'];
+ const labels={IMOEXF:'IMOEXF · Индекс МосБиржи',CNYRUBF:'CNYRUBF · Юань / рубль',USDRUBF:'USDRUBF · Доллар / рубль'};
+ let report=null,selected='IMOEXF';
+ const $=id=>document.getElementById(id);
+ const fmt=(v,d=4)=>Number.isFinite(v)?v.toLocaleString('ru-RU',{maximumFractionDigits:d}):'—';
+ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const color=v=>v>=85?'#ffdf65':v>=60?'#ffad55':v>=35?'#46d7bd':v>=15?'#39a9e8':'#5874cb';
+ function renderList(id,zones){
+  const el=$(id);
+  if(!zones.length){el.innerHTML='<div class="empty">Зон с положительным вкладом в этом снимке нет.</div>';return;}
+  el.innerHTML=zones.slice().sort((a,b)=>b.price-a.price).map(z=>'<div class="zone-row"><div><div class="zone-price">'+fmt(z.price)+'</div><div class="zone-meta">Удаление '+fmt(z.distancePct,3)+'%</div><div class="mini"><i style="width:'+Math.max(0,Math.min(100,z.relativeWeight))+'%;background:'+color(z.relativeWeight)+'"></i></div></div><b>'+fmt(z.relativeWeight,1)+'%</b></div>').join('');
  }
- $('reportFile').addEventListener('change',async e=>{clear();const f=e.target.files&&e.target.files[0];if(!f)return;try{render(JSON.parse(await f.text()));}catch(err){$('error').textContent=err.message||String(err);}});
- $('clear').addEventListener('click',()=>{$('reportFile').value='';clear();});
- const liveUrl='https://raw.githubusercontent.com/medoed116/pricesketch/data/oi-m5-v3-live/oi-v3-live.json';
- let liveReport=null;
- function renderLive(){
-  const root=$('liveMap'),code=$('liveInstrument').value;
-  if(!liveReport){root.textContent='Публичный снимок ещё не опубликован или недоступен.';return;}
-  if(liveReport.status!=='provisional'){root.textContent='Карта недоступна: '+String(liveReport.reason||'нет подтверждённого снимка');return;}
-  const x=liveReport.instruments&&liveReport.instruments[code];
-  if(!x){root.textContent='Для инструмента нет валидного снимка.';return;}
-  const fmt=n=>Number.isFinite(n)?n.toLocaleString('ru-RU',{maximumFractionDigits:4}):'—';
-  const esc=s=>String(s).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
-  const rows=(label,items)=>'<h3>'+label+'</h3>'+(items.length?items.map(z=>'<div class="zone"><div><span class="price">'+fmt(z.price)+'</span><div class="meter"><i style="width:'+Math.max(0,Math.min(100,z.relativeWeight))+'%"></i></div></div><span class="muted">'+fmt(z.distancePct)+'% · '+fmt(z.relativeWeight)+'%</span></div>').join(''):'<p class="muted">Нет положительных вкладов ОИ.</p>');
-  root.innerHTML='<div class="instrument"><div class="quality">Качество: предварительный снимок, не сверенный с дневным RFUD</div><div class="center-price">'+fmt(x.referencePrice)+'</div><div class="muted">Последнее закрытие M5: '+esc(x.lastClosedBar)+' · последняя сделка: '+esc(x.lastTrade)+'</div><div class="muted">Окно: '+x.bars+' завершённых M5 · сценарный отступ: '+fmt(x.scenarioOffsetPct)+'%</div></div><div class="ladder">'+rows('Зоны ниже цены',x.zones.below)+rows('Зоны выше цены',x.zones.above)+'</div>';
+ function draw(x){
+  const svg=$('heat'),W=900,H=410,L=104,R=24,T=22,B=24,plotW=W-L-R,plotH=H-T-B;
+  const all=[...x.zones.below,...x.zones.above];
+  const ref=x.referencePrice;
+  let span=Math.max(ref*x.scenarioOffsetPct/100*1.8,...all.map(z=>Math.abs(z.price-ref)*1.35),ref*.001);
+  span=Math.max(span,ref*.001);
+  const min=ref-span,max=ref+span;
+  const y=p=>T+(max-p)/(max-min)*plotH;
+  const ticks=6,parts=[];
+  parts.push('<defs><linearGradient id="heatFade" x1="0" x2="1"><stop offset="0" stop-color="#2b4a9a" stop-opacity=".12"/><stop offset=".45" stop-color="#22b9c9" stop-opacity=".55"/><stop offset="1" stop-color="#ffe06a" stop-opacity=".95"/></linearGradient><filter id="glow" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="5"/></filter></defs>');
+  for(let i=0;i<=ticks;i++){const p=max-(max-min)*i/ticks,yy=y(p);parts.push('<line class="grid" x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'"/><text class="axis" x="'+(L-12)+'" y="'+(yy+4)+'" text-anchor="end">'+fmt(p,Math.min(5,Math.max(0,ref<20?4:ref<200?3:1)))+'</text>');}
+  parts.push('<text class="axis" x="'+L+'" y="13">ЦЕНА</text>');
+  parts.push('<line class="current" x1="'+L+'" y1="'+y(ref)+'" x2="'+(W-R)+'" y2="'+y(ref)+'"/><rect x="'+L+'" y="'+(y(ref)-12)+'" width="'+plotW+'" height="24" fill="#e9f4ff" opacity=".07"/><text class="current-label" x="'+(W-R-4)+'" y="'+(y(ref)-7)+'" text-anchor="end">ОПОРНАЯ '+fmt(ref)+'</text>');
+  for(const z of x.zones.below){const yy=y(z.price),c=color(z.relativeWeight),w=plotW*(.28+.68*z.relativeWeight/100);parts.push('<rect x="'+L+'" y="'+(yy-8)+'" width="'+w+'" height="16" rx="4" fill="'+c+'" opacity=".18" filter="url(#glow)"/><rect x="'+L+'" y="'+(yy-4)+'" width="'+w+'" height="8" rx="3" fill="'+c+'" opacity=".88"/><text x="'+(L+8)+'" y="'+(yy-8)+'" fill="#a9edff" font-size="10">'+fmt(z.price)+'</text>');}
+  for(const z of x.zones.above){const yy=y(z.price),c=color(z.relativeWeight),w=plotW*(.28+.68*z.relativeWeight/100);parts.push('<rect x="'+L+'" y="'+(yy-8)+'" width="'+w+'" height="16" rx="4" fill="'+c+'" opacity=".18" filter="url(#glow)"/><rect x="'+L+'" y="'+(yy-4)+'" width="'+w+'" height="8" rx="3" fill="'+c+'" opacity=".88"/><text x="'+(L+8)+'" y="'+(yy-8)+'" fill="#ffd0a6" font-size="10">'+fmt(z.price)+'</text>');}
+  if(!all.length)parts.push('<text x="'+(L+plotW/2)+'" y="'+(T+plotH/2)+'" fill="#91a2b9" font-size="15" text-anchor="middle">Нет рассчитанных зон с положительным вкладом ОИ</text>');
+  parts.push('<text class="axis" x="'+L+'" y="'+(H-5)+'">ОТНОСИТЕЛЬНАЯ ИНТЕНСИВНОСТЬ →</text>');
+  svg.innerHTML=parts.join('');
  }
- async function refreshLive(){
-  $('liveStatus').textContent='Обновление…';
+ function select(code){
+  selected=code;document.querySelectorAll('.instrument').forEach(b=>b.classList.toggle('active',b.dataset.code===code));
+  if(!report||!report.instruments[code])return;
+  const x=report.instruments[code];
+  $('chartTitle').textContent=labels[code]+' · тепловая карта';
+  $('reference').textContent=fmt(x.referencePrice);
+  $('buffer').textContent=fmt(x.scenarioOffsetPct,3)+'%';
+  $('lastbar').textContent=x.lastClosedBar;
+  $('session').textContent=x.session;
+  $('q-'+code).textContent=fmt(x.referencePrice);
+  renderList('below',x.zones.below);renderList('above',x.zones.above);draw(x);
+ }
+ async function load(){
+  $('status').textContent='Обновление…';
   try{
-   const response=await fetch(liveUrl+'?t='+Date.now(),{cache:'no-store'});
-   if(!response.ok)throw Error('HTTP '+response.status);
-   const r=await response.json();
-   if(r.version!==1||r.method!=='oi-m5-v3.1-live-scenario'||!['provisional','unavailable'].includes(r.status))throw Error('Некорректная схема live-снимка');
-   if(r.status==='provisional'){
-    if(!r.instruments||!['IMOEXF','CNYRUBF','USDRUBF'].every(k=>r.instruments[k]&&Number.isFinite(r.instruments[k].referencePrice)&&r.instruments[k].bars===12))throw Error('Неполный набор инструментов');
-    const age=Date.now()-Date.parse(r.checkedAt);
-    if(!Number.isFinite(age)||age< -60000||age>25*60*1000)throw Error('Снимок устарел или имеет неверное время');
-   }
-   liveReport=r;$('liveStatus').textContent=r.status==='provisional'?'Предварительные данные':'Расчёт недоступен';
-   $('liveUpdated').textContent='Сбор: '+(r.checkedAt||'время не указано');renderLive();
-  }catch(e){liveReport=null;$('liveStatus').textContent='Нет свежих данных';$('liveUpdated').textContent='Ошибка загрузки';$('liveMap').textContent=e.message||String(e);}
+   const res=await fetch(URL+'?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);
+   const r=await res.json();
+   if(r.version!==1||r.method!=='oi-m5-v3.1-live-scenario'||r.status!=='provisional')throw Error('Нет доступного предварительного снимка');
+   const age=Date.now()-Date.parse(r.checkedAt);
+   if(!Number.isFinite(age)||age< -60000||age>25*60*1000)throw Error('Снимок устарел');
+   for(const c of codes){const x=r.instruments?.[c];if(!x||!Number.isFinite(x.referencePrice)||x.bars!==12||!x.zones||!Array.isArray(x.zones.below)||!Array.isArray(x.zones.above))throw Error('Неполные данные '+c);}
+   report=r;for(const c of codes)$('q-'+c).textContent=fmt(r.instruments[c].referencePrice);
+   $('status').textContent='Предварительные данные · '+new Date(r.checkedAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'})+' МСК';
+   select(selected);
+  }catch(e){$('status').innerHTML='<span class="error">'+esc(e.message||String(e))+'</span>';}
  }
- $('refreshLive').addEventListener('click',refreshLive);
- $('liveInstrument').addEventListener('change',renderLive);
- refreshLive();
- window.setInterval(()=>{if(document.visibilityState==='visible')refreshLive();},60000);
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshLive();});
- clear();
+ document.querySelectorAll('.instrument').forEach(b=>b.addEventListener('click',()=>select(b.dataset.code)));
+ load();setInterval(()=>{if(document.visibilityState==='visible')return load();},60000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')return load();});
 })();
 </script>
 </body>
