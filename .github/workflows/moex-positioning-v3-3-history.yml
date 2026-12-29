@@ -19,7 +19,7 @@ on:
         required: true
         default: '2026-12-28'
   schedule:
-    - cron: '20 20 * * 1-5'
+    - cron: '20 20 * * *'
 permissions:
   contents: write
 concurrency:
@@ -28,7 +28,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -70,7 +70,8 @@ jobs:
           if [ -n "${INPUT_DATES:-}" ]; then
             IFS=',' read -ra DATES <<< "$INPUT_DATES"
           else
-            DATES=("$(date -u -d 'yesterday' +%F)")
+            DATES=()
+            for offset in 1 2 3 4 5 6 7; do DATES+=("$(date -u -d "$offset days ago" +%F)"); done
           fi
           if [ "${#DATES[@]}" -gt 14 ]; then echo "Maximum 14 dates per run" >&2; exit 2; fi
           node scripts/moex-positioning-history.cjs moex-positioning-history.json "${DATES[@]}"
