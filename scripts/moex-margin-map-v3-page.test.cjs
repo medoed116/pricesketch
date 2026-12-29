@@ -55,6 +55,8 @@ async function main(){
  assert.match(elements.below.innerHTML,/Физлица/);
  assert.match(elements.above.innerHTML,/Физлица/);
  assert.match(elements.heading.textContent,/IMOEXF/);
+ elements.zoom.value='5';elements.zoom.dispatch('change');assert.match(elements.heat.innerHTML,/Нет уровней в выбранном ценовом диапазоне/);
+ elements.zoom.value='20';elements.zoom.dispatch('change');
  assert(calls.some(x=>x==='./margin.json'));
  await buttons[1].dispatch('click');await settle();
  assert.match(elements.heading.textContent,/CNYRUBF/);
