@@ -27,9 +27,13 @@ assert.throws(() => rowsFromIss({ securities: { columns: ['ticker'], data: [['BR
 assert.throws(() => rowsFromIss({ securities: { columns: [...columns.filter(x => x !== 'tradetime'), 'moment'], data: [[5991,1,'BR','FIZ',1,1,0,1,0,'2026-12-29','19:44:32','2026-12-29 19:45:13']] } }), /TRADETIME/);
 assert.throws(() => normalizeRows([{ ...rows[0], POS: 1 }]), /POS не равен/);
 assert.throws(() => normalizeRows([{ ...rows[0], POS_SHORT: 10 }]), /Нарушены знаки/);
+assert.throws(() => normalizeRows([{ ...rows[0], POS_LONG_NUM: null }]), /Некорректное целое поле FUTOI: POS_LONG_NUM/);
+assert.throws(() => normalizeRows([{ ...rows[0], POS: '' }]), /Некорректное целое поле FUTOI: POS/);
+assert.throws(() => normalizeRows([{ ...rows[0], SESS_ID: true }]), /Некорректное целое поле FUTOI: SESS_ID/);
 assert.throws(() => normalizeRows([rows[0], rows[0]]), /Дублирующая группа/);
 assert.throws(() => normalizeRows(rows, { date: '2026-12-28' }), /Несовпадение даты/);
 assert.throws(() => normalizeRows([{ ...rows[0], TRADEDATE: '2026-02-30' }]), /Несовпадение даты/);
+assert.throws(() => normalizeRows([{ ...rows[0], TRADEDATE: '2026-12-29T00:00:00' }]), /Несовпадение даты/);
 assert.throws(() => normalizeRows([{ ...rows[0], TRADETIME: '25:00:00' }]), /Некорректный TRADETIME/);
 assert.throws(() => normalizeRows([{ ...rows[0], SYSTIME: '19:45:13' }]), /Некорректный SYSTIME/);
 assert.throws(() => normalizeRows([{ ...rows[0], SYSTIME: '2026-02-30 19:45:13' }]), /Некорректный SYSTIME/);
