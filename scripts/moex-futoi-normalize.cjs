@@ -37,8 +37,9 @@ function normalizeRows(input, options = {}) {
     const ticker = String(row.TICKER ?? row.ticker ?? '').trim().toUpperCase();
     const clgroup = String(row.CLGROUP ?? row.clgroup ?? '').trim().toUpperCase();
     const date = String(row.TRADEDATE ?? row.tradedate ?? '').slice(0, 10);
-    const tradeTime = String(row.TRADETIME ?? row.tradetime ?? '');
-    const systime = String(row.SYSTIME ?? row.systime ?? '');
+    const tradeTime = String(row.TRADETIME ?? row.tradetime ?? row.MOMENT ?? row.moment ?? '');
+    const rawSystemTime = String(row.SYSTIME ?? row.systime ?? '');
+    const systime = rawSystemTime.includes(' ') ? rawSystemTime : (date + ' ' + rawSystemTime);
     const sessionId = safeInt(row.SESS_ID ?? row.sess_id, 'SESS_ID');
     const seqnum = safeInt(row.SEQNUM ?? row.seqnum, 'SEQNUM');
     if (!/^[A-Z0-9]{1,8}$/.test(ticker)) throw new Error('Некорректный TICKER в строке ' + i);
