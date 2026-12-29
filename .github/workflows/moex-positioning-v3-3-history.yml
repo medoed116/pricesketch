@@ -55,7 +55,7 @@ jobs:
           set -euo pipefail
           URL='https://web.moex.com/moex-web-iss-api/api/v1/open-position/F/IMOEX?lang=ru&date=2026-12-28'
           curl --silent --show-error --max-time 20 --cacert "$RUNNER_TEMP/moex-ca/bundle.pem" --output "$RUNNER_TEMP/moex-history-probe.json" --write-out 'curl HTTP %{http_code}; TLS verify %{ssl_verify_result}; bytes %{size_download}\\n' "$URL"
-          node -e "fetch(process.argv[1]).then(async r=>{console.log('Node fetch HTTP',r.status,'bytes',(await r.arrayBuffer()).byteLength)}).catch(e=>{console.error('Node fetch failure',e.message,'cause',e.cause?.code,e.cause?.message);process.exit(1)})" "$URL"
+          node -e "const fs=require('fs');const p=process.argv[1];const d=JSON.parse(fs.readFileSync(p,'utf8'));if(!Array.isArray(d))throw Error('Unexpected MOEX payload');console.log('MOEX JSON parsed; envelope sections:',d.length)" "$RUNNER_TEMP/moex-history-probe.json"
       - name: Validate daily history collector
         run: node scripts/moex-positioning-history.test.cjs
       - name: Collect previous trading dates
