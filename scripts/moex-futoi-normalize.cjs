@@ -16,7 +16,6 @@ function rowsFromIss(payload) {
   const columns = table.columns.map(x => String(x).toUpperCase());
   const missing = REQUIRED.filter(x => !columns.includes(x));
   if (missing.length) throw new Error('В FUTOI отсутствуют поля: ' + missing.join(', '));
-  if (missing.length) throw new Error('В FUTOI отсутствуют поля: ' + missing.join(', '));
   return table.data.map((values, index) => {
     if (!Array.isArray(values) || values.length !== columns.length) {
       throw new Error('Некорректная строка FUTOI #' + index);
@@ -52,8 +51,11 @@ function normalizeRows(input, options = {}) {
     if (!/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(tradeTime)) {
       throw new Error('Некорректный TRADETIME FUTOI в строке ' + i);
     }
-    const validSystemTime = /^\d{4}-\d{2}-\d{2} ([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(systime) &&
-      Number.isFinite(Date.parse(systime.replace(' ', 'T') + '+03:00'));
+    const systemTimeMatch = /^(\d{4}-\d{2}-\d{2}) ((?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)$/.exec(systime);
+    const systemDate = systemTimeMatch?.[1] ?? '';
+    const validSystemDate = /^\d{4}-\d{2}-\d{2}$/.test(systemDate) &&
+      Number.isFinite(Date.parse(systemDate)) && new Date(systemDate).toISOString().slice(0, 10) === systemDate;
+    const validSystemTime = !!systemTimeMatch && validSystemDate;
     if (!validSystemTime) {
       throw new Error('Некорректный SYSTIME FUTOI в строке ' + i);
     }
