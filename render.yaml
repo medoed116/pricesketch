@@ -5,6 +5,10 @@ services:
     autoDeployTrigger: checksPass
     buildCommand: "echo 'Static MOEX map: no build step required'"
     staticPublishPath: ./public/moex-margin-map-v3-2
+    buildFilter:
+      paths:
+        - public/moex-margin-map-v3-2/**
+        - render.yaml
     headers:
       - path: /*
         name: Cache-Control
