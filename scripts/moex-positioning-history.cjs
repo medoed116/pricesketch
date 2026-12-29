@@ -51,15 +51,15 @@ async function fetchDaily(meta,date,fetchImpl=null) {
    } else {
     // Node's built-in fetch does not use the HTTPS proxy configured on GitHub-hosted
     // runners. curl does, while retaining normal TLS verification and proxy settings.
-    const args=['--fail','--show-error','--silent','--location','--connect-timeout','20','--max-time','45','--retry','5','--retry-all-errors','--retry-delay','2','--max-filesize',String(MAX_BYTES),'--write-out','\\n__PS_META__%{http_code} %{url_effective}'];
+    const args=['--fail','--show-error','--silent','--location','--connect-timeout','20','--max-time','45','--retry','5','--retry-all-errors','--retry-delay','2','--max-filesize',String(MAX_BYTES),'--write-out','\n__PS_META__%{http_code} %{url_effective}'];
     if(process.env.MOEX_CURL_CA_BUNDLE)args.push('--cacert',process.env.MOEX_CURL_CA_BUNDLE);
     args.push(url);
     const result=await execFileAsync('curl',args,{encoding:'utf8',timeout:240000,maxBuffer:MAX_BYTES+4096,windowsHide:true});
-    const marker=result.stdout.lastIndexOf('\\n__PS_META__');
+    const marker=result.stdout.lastIndexOf('\n__PS_META__');
     if(marker<0)throw Error('curl не вернул метаданные ответа');
     text=result.stdout.slice(0,marker);
-    const metaLine=result.stdout.slice(marker+'\\n__PS_META__'.length).trim();
-    const match=metaLine.match(/^(\\d{3}) (https:.+)$/);
+    const metaLine=result.stdout.slice(marker+'\n__PS_META__'.length).trim();
+    const match=metaLine.match(/^(\d{3}) (https:.+)$/);
     if(!match)throw Error('Некорректные метаданные curl');
     if(Number(match[1])<200||Number(match[1])>=300)throw Error('HTTP '+match[1]);
     finalUrl=match[2];
