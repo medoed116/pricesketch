@@ -6,7 +6,7 @@ function contiguousClosedBars(s,checkedAt,now){
  if(!Array.isArray(s?.bins))return 0;
  let run=0,previous=NaN;
  for(const b of s.bins){
-  const start=typeof b?.start==='string'&&/^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d$/.test(b.start)
+  const start=typeof b?.start==='string'&&/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(b.start)
    ?Date.parse(b.start.replace(' ','T')+':00+03:00'):NaN;
   if(!Number.isFinite(start)||start+BAR_MS>checkedAt||start+BAR_MS>now){run=0;previous=NaN;continue;}
   run=Number.isFinite(previous)&&start-previous===BAR_MS?run+1:1;
@@ -30,6 +30,6 @@ if(require.main===module){
  const path='oi-state/archive.json';
  const db=fs.existsSync(path)?JSON.parse(fs.readFileSync(path,'utf8')):null;
  const collect=shouldCollect(process.env.GITHUB_EVENT_NAME,db,Date.now());
- fs.appendFileSync(process.env.GITHUB_OUTPUT,'collect='+collect+'\\n');
+ fs.appendFileSync(process.env.GITHUB_OUTPUT,'collect='+collect+'\n');
  console.log(collect?'Собираем M5: архив устарел, неполон или не содержит 12 непрерывных закрытых M5':'Свежий срез всех трёх контрактов содержит 12 непрерывных закрытых M5');
 }
