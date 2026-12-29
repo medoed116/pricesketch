@@ -4,7 +4,7 @@
   "source": "MOEX ISS statistics futures FORTS openpositions",
   "sourceUrlTemplate": "https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/{asset}.json",
   "granularity": "daily",
-  "checkedAt": "2026-12-29T22:50:20.465Z",
+  "checkedAt": "2026-12-29T22:51:10.625Z",
   "instruments": {
     "IMOEXF": {
       "firstDate": "2023-11-14",
@@ -33,8 +33,7 @@
           "records": 252,
           "bytes": 124828
         }
-      ],
-      "dailyMergedAt": "2026-12-29T22:50:20.465Z"
+      ]
     },
     "CNYRUBF": {
       "firstDate": "2022-04-21",
@@ -73,8 +72,7 @@
           "records": 252,
           "bytes": 130488
         }
-      ],
-      "dailyMergedAt": "2026-12-29T22:50:20.465Z"
+      ]
     },
     "USDRUBF": {
       "firstDate": "2019-01-03",
@@ -123,8 +121,7 @@
           "records": 252,
           "bytes": 127184
         }
-      ],
-      "dailyMergedAt": "2026-12-29T22:50:20.465Z"
+      ]
     }
   },
   "recordCount": 3997
