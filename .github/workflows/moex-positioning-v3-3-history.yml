@@ -120,6 +120,7 @@ jobs:
             cp data/moex-positioning-history.json moex-positioning-history.json
           fi
           if [ -d data/moex-positioning-history ]; then
+            rm -rf moex-history-archive
             cp -R data/moex-positioning-history moex-history-archive
           else
             echo 'Annual archive is missing from the dedicated data branch' >&2
