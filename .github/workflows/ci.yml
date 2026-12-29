@@ -269,7 +269,9 @@ jobs:
 
   moex-open-positions-discovery:
     name: moex-open-positions-discovery
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/moex-margin-map-v3-2-data-model')
+    # Network-heavy source discovery is a manual diagnostic; unit tests and the
+    # production snapshot collector remain part of the PR validation path.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
