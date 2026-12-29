@@ -49,4 +49,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/moex-margin-map-v3/margin.json
           git commit -m "Refresh official MOEX futures margin rates"
-          git push origin HEAD:\${GITHUB_REF_NAME}
+          git push origin HEAD:$GITHUB_REF_NAME
