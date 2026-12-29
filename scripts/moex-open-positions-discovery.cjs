@@ -421,12 +421,16 @@ async function main() {
   fs.mkdirSync('artifacts', { recursive: true });
   fs.writeFileSync(path.join('artifacts', 'moex-open-positions-discovery.json'), JSON.stringify(report, null, 2) + '\n');
   const requiredPages = results.filter(x => x.label !== 'OPEN_POSITIONS');
-  const pagesFailed = requiredPages.length !== 3 || requiredPages.some(x => x.error || x.status !== 200);
+  const pageProbeFailures = requiredPages.filter(x => x.error || x.status !== 200);
+  if (pageProbeFailures.length) {
+    console.warn('PAGE_HTML_DIAGNOSTIC_UNAVAILABLE:', pageProbeFailures.map(x => x.label).join(', '),
+      '— non-fatal because the official online-position API is probed independently.');
+  }
   const probesFailed = onlinePositionProbes.length !== 3 || onlinePositionProbes.some(x =>
     x.error || x.status !== 200 || !x.rowCount || x.missingExpectedFields?.length
   );
   const instrumentsFailed = instrumentProbe?.error || instrumentProbe?.status !== 200 || !instrumentProbe?.assetCount;
-  if (pagesFailed || probesFailed || instrumentsFailed) process.exitCode = 1;
+  if (probesFailed || instrumentsFailed) process.exitCode = 1;
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
 module.exports = { sectionOf, attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, findAdapterEvidence, findWebpackModuleEvidence, probeOnlinePositions, probeOpenPositionInstruments, probeContractMetadata, probeHistoricalPositions };
