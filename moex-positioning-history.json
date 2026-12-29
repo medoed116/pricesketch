@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "method": "moex-open-position-daily-history-v1",
+  "checkedAt": "2026-12-29T19:41:44.743Z",
+  "source": "MOEX official open-position historical API",
+  "granularity": "daily",
+  "records": [
+    {
+      "date": "2026-12-28",
+      "tradedAt": "2026-12-28",
+      "secId": "CNYRUBF",
+      "assetCode": "CNY",
+      "longFiz": 4613859,
+      "shortFiz": 809765,
+      "longJur": 15316785,
+      "shortJur": 19120879,
+      "longTotal": 19930644,
+      "shortTotal": 19930644,
+      "openInterest": 19930644
+    },
+    {
+      "date": "2026-12-28",
+      "tradedAt": "2026-12-28",
+      "secId": "IMOEXF",
+      "assetCode": "IMOEX",
+      "longFiz": 905727,
+      "shortFiz": 684451,
+      "longJur": 78964,
+      "shortJur": 300240,
+      "longTotal": 984691,
+      "shortTotal": 984691,
+      "openInterest": 984691
+    },
+    {
+      "date": "2026-12-28",
+      "tradedAt": "2026-12-28",
+      "secId": "USDRUBF",
+      "assetCode": "Si",
+      "longFiz": 1352005,
+      "shortFiz": 104604,
+      "longJur": 2685901,
+      "shortJur": 3933302,
+      "longTotal": 4037906,
+      "shortTotal": 4037906,
+      "openInterest": 4037906
+    }
+  ]
+}
