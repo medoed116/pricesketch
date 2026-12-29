@@ -295,7 +295,8 @@ async function probeOpenPositionInstruments() {
     envelopeKeys: envelope && typeof envelope === 'object' ? Object.keys(envelope) : [],
     assetCount: assets?.length ?? null,
     targetMatches: Object.fromEntries(targetCodes.map(code => [code, serialized.includes(code)])),
-    sampleAssets: assets?.slice(0, 5) ?? null,\n    relevantAssets,
+    sampleAssets: assets?.slice(0, 5) ?? null,
+    relevantAssets,
     parseError,
     headers: response.headers
   };
