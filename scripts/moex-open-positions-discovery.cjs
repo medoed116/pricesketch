@@ -44,7 +44,7 @@ async function getOnce(url, maxBytes) {
   const response = await fetch(requested, {
     redirect: 'follow',
     signal: AbortSignal.timeout(TIMEOUT_MS),
-    headers: { 'user-agent': 'PriceSketch-MOEX-source-audit/1.0', accept: 'text/html,application/javascript,*/*;q=0.5' }
+    headers: { 'user-agent': 'PriceSketch-MOEX-source-audit/1.0', accept: 'application/json,text/html,application/javascript,*/*;q=0.5' }
   });
   const finalUrl = new URL(response.url);
   if (!allowedHost(finalUrl.hostname) || finalUrl.protocol !== 'https:') {
@@ -181,6 +181,28 @@ async function inspectPage(label, url) {
   };
 }
 
+async function probeOnlinePositions(label, assetCode) {
+  const url = `https://www.moex.com/api/v2/open-position-online/F/${encodeURIComponent(assetCode)}?lang=ru`;
+  const response = await get(url, 1024 * 1024);
+  const contentType = response.headers.contentType ?? '';
+  let payload = null;
+  let parseError = null;
+  try { payload = JSON.parse(response.body); } catch (error) { parseError = String(error.message).slice(0, 240); }
+  const rows = Array.isArray(payload?.open_positions_online) ? payload.open_positions_online : null;
+  const first = rows?.[0] ?? null;
+  const expectedFields = ['tradedate', 'tradetime', 'cnt_long', 'cnt_short', 'pos_long', 'pos_short'];
+  return {
+    label, assetCode, requestedUrl: url, finalUrl: response.url, status: response.status,
+    contentType, topLevelKeys: payload && typeof payload === 'object' ? Object.keys(payload) : [],
+    rowCount: rows?.length ?? null,
+    firstRow: first,
+    firstRowFields: first && typeof first === 'object' ? Object.keys(first) : [],
+    missingExpectedFields: first ? expectedFields.filter(key => !(key in first)) : expectedFields,
+    parseError,
+    headers: response.headers
+  };
+}
+
 async function main() {
   const results = [];
   for (const [label, url] of PAGES) {
@@ -194,19 +216,34 @@ async function main() {
       console.error(label, 'FAILED:', error.message);
     }
   }
+  const onlinePositionProbes = [];
+  for (const assetCode of ['IMOEXF', 'CNYRUBF', 'USDRUBF']) {
+    try {
+      const probe = await probeOnlinePositions(assetCode, assetCode);
+      onlinePositionProbes.push(probe);
+      console.log('ONLINE_POSITIONS', assetCode, probe.status, 'rows=', probe.rowCount, 'fields=', probe.firstRowFields.join(','));
+    } catch (error) {
+      onlinePositionProbes.push({ label: assetCode, assetCode, error: String(error.message).slice(0, 500) });
+      console.error('ONLINE_POSITIONS', assetCode, 'FAILED:', error.message);
+    }
+  }
   const report = {
-    version: 1,
+    version: 2,
     checkedAt: new Date().toISOString(),
-    method: 'official-moex-page-and-first-party-script-discovery',
+    method: 'official-moex-page-first-party-script-discovery-and-live-endpoint-probe',
     tls: 'Node certificate verification enabled; NODE_EXTRA_CA_CERTS supplied by existing workflow',
     credentialsUsed: false,
-    results
+    results,
+    onlinePositionProbes
   };
   fs.mkdirSync('artifacts', { recursive: true });
   fs.writeFileSync(path.join('artifacts', 'moex-open-positions-discovery.json'), JSON.stringify(report, null, 2) + '\n');
-  if (results.length !== PAGES.length || results.some(x => x.error || x.status !== 200)) {
-    process.exitCode = 1;
-  }
+  const requiredPages = results.filter(x => x.label !== 'OPEN_POSITIONS');
+  const pagesFailed = requiredPages.length !== 3 || requiredPages.some(x => x.error || x.status !== 200);
+  const probesFailed = onlinePositionProbes.length !== 3 || onlinePositionProbes.some(x =>
+    x.error || x.status !== 200 || !x.rowCount || x.missingExpectedFields?.length
+  );
+  if (pagesFailed || probesFailed) process.exitCode = 1;
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence };
+module.exports = { attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, probeOnlinePositions };
