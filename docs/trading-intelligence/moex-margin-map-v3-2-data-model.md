@@ -51,6 +51,16 @@ MOEX's December 2026 perpetual-futures guide confirms:
 
 Reference: https://www.moex.com/media/files/rynki/4643-gid-vechnye-fyuchersy-dekabr-2026.pdf
 
+### D. Perpetual-futures forced-execution events are not margin liquidations
+
+MOEX's SPECTRA / PLAZA II protocol documents special trade flags for termination of perpetual-futures obligations: voluntary exercise, forced execution of an unmatched opposing position, linked-contract execution, and partial voluntary exercise with forced closure of one party. Clearing reports also expose `pos_enforcement_exec` and `pay_enforcement_exec` for this forced-exercise mechanism.
+
+This is a contract-exercise / obligation-termination process, not evidence of broker margin liquidation. The word "forced" in these protocol fields must not be interpreted as a margin call, stop-out, liquidation, or an exchange-wide liquidation event. Do not add these counts to a liquidation series or use them to calibrate price-level liquidation zones. They may be investigated as a separate operational event series only if the corresponding authenticated clearing/trade data becomes available and its coverage is proven.
+
+References:
+- https://ftp.moex.com/pub/ClientsAPI/Spectra/CGate/test/docs/p2gate_en.html
+- https://ftp.moex.com/pub/ClientsAPI/Spectra/Docs/p2gate_en.pdf
+
 ## Mapping and scope
 
 The initial instrument scope remains exactly:
