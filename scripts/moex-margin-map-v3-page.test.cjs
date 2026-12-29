@@ -23,8 +23,8 @@ elements.cohort.value='all';elements.side.value='all';elements.period.value='365
 const buttons=['IMOEXF','CNYRUBF','USDRUBF'].map(code=>new El('button',{code}));
 const document={getElementById:id=>elements[id]||(elements[id]=new El(id)),querySelectorAll:s=>s==='.instrument'?buttons:[]};
 const margin={version:1,retrievedAt:'2026-12-30T00:00:00.000Z',instruments:{
- IMOEXF:{buy:2210.35,sell:2211.56,asOf:'2026-12-26',concentrationLevel:1},
- CNYRUBF:{buy:982.85,sell:983.39,asOf:'2026-12-26',concentrationLevel:1},
+ IMOEXF:{buy:2172.15,sell:2173.34,asOf:'2026-12-26',concentrationLevel:1},
+ CNYRUBF:{buy:983.94,sell:984.47,asOf:'2026-12-26',concentrationLevel:1},
  USDRUBF:{buy:12297.05,sell:12301.09,asOf:'2026-12-26',concentrationLevel:1}
 }};
 const calls=[];
