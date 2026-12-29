@@ -114,7 +114,7 @@ function render(){
  $('price').textContent=fmt(x.price,codeDecimals(selected));
  $('margin').textContent=fmt(m.margin.long,2)+' / '+fmt(m.margin.short,2);
  $('move').textContent=fmt(x.dist.long,codeDecimals(selected))+' / '+fmt(x.dist.short,codeDecimals(selected))+' п.';
- $('history').textContent=x.history.from+' — '+x.history.to+' · пропуски цен: '+x.history.excluded.missingPrice;
+ $('history').textContent=x.history.from+' — '+x.history.to+' · пропуски: цены '+x.history.excluded.missingPrice+', изменения '+x.history.excluded.missingChanges;
  list('below',x.merged.below,'long');list('above',x.merged.above,'short');draw(x.merged);
 }
 async function choose(code){
