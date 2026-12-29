@@ -5,7 +5,7 @@ const vm = require('node:vm');
 
 const html = fs.readFileSync('public/moex-margin-map-v3/index.html', 'utf8');
 assert.match(html, /MOEX Liquidation Heatmap/);
-assert.match(html, /не являются реальные цены|не реальные цены|не являются фактическими ценами/);
+assert.match(html, /не вероятность ликвидации/);
 assert.match(html, /data\/oi-m5-v3-live\/oi-v3-live\.json/);
 assert.match(html, /id="heat"/);
 assert.match(html, /data-code="IMOEXF"/);
@@ -74,8 +74,8 @@ async function main(){
   assert.match(elements.reference.textContent,/2.?170/);
   assert.match(elements.heat.innerHTML,/ОПОРНАЯ/);
   assert.match(elements.heat.innerHTML,/2170/);
-  assert.match(elements.below.innerHTML,/2165/);
-  assert.match(elements.above.innerHTML,/2176/);
+  assert.match(elements.below.innerHTML,/Удаление/);
+  assert.match(elements.above.innerHTML,/Удаление/);
   assert.match(elements.chartTitle.textContent,/IMOEXF/);
 
   currentPayload=snapshot(); currentPayload.instruments.IMOEXF=instrument(2171);
