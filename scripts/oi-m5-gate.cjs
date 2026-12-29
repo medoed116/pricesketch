@@ -8,7 +8,9 @@ function contiguousClosedBars(s,checkedAt,now){
  for(const b of s.bins){
   const start=typeof b?.start==='string'&&/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(b.start)
    ?Date.parse(b.start.replace(' ','T')+':00+03:00'):NaN;
-  if(!Number.isFinite(start)||start+BAR_MS>checkedAt||start+BAR_MS>now){run=0;previous=NaN;continue;}
+  if(!Number.isFinite(start)){run=0;previous=NaN;continue;}
+  // Незакрытый последний интервал не должен обнулять уже собранную серию закрытых баров.
+  if(start+BAR_MS>checkedAt||start+BAR_MS>now)continue;
   run=Number.isFinite(previous)&&start-previous===BAR_MS?run+1:1;
   previous=start;
  }
