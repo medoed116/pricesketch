@@ -1,0 +1,58 @@
+name: MOEX Positioning V3.3 Daily History
+on:
+  workflow_dispatch:
+    inputs:
+      dates:
+        description: 'Comma-separated YYYY-MM-DD dates (up to 14)'
+        required: true
+        default: '2026-12-28'
+  schedule:
+    - cron: '20 20 * * 1-5'
+permissions:
+  contents: read
+concurrency:
+  group: moex-positioning-v3-3-history
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Prepare isolated official MOEX CA trust
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/moex-ca"
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o "$RUNNER_TEMP/moex-ca/root.crt"
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt -o "$RUNNER_TEMP/moex-ca/sub.crt"
+          openssl verify -CAfile "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"
+          : > "$RUNNER_TEMP/moex-ca/bundle.pem"
+          for cert in "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"; do
+            openssl x509 -in "$cert" -outform PEM >> "$RUNNER_TEMP/moex-ca/bundle.pem"
+            printf '\\n' >> "$RUNNER_TEMP/moex-ca/bundle.pem"
+          done
+          echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
+      - name: Validate daily history collector
+        run: node scripts/moex-positioning-history.test.cjs
+      - name: Collect previous trading dates
+        env:
+          INPUT_DATES: ${{ github.event.inputs.dates }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_DATES:-}" ]; then
+            IFS=',' read -ra DATES <<< "$INPUT_DATES"
+          else
+            DATES=("$(date -u -d 'yesterday' +%F)")
+          fi
+          if [ "${#DATES[@]}" -gt 14 ]; then echo "Maximum 14 dates per run" >&2; exit 2; fi
+          node scripts/moex-positioning-history.cjs moex-positioning-history.json "${DATES[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moex-positioning-v3-3-daily-history
+          path: moex-positioning-history.json
+          retention-days: 30
