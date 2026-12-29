@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "method": "moex-open-position-online-v1",
+  "checkedAt": "2026-12-29T17:03:47.409Z",
+  "source": "MOEX official open-position online API",
+  "sourceUpdate": "2026-12-29 20:01:00 MSK",
+  "refreshIntervalMinutes": 5,
+  "disclaimer": "Наблюдаемые агрегированные позиции; не индивидуальные маржинальные требования и не цены ликвидации.",
+  "instruments": {
+    "IMOEXF": {
+      "secId": "IMOEXF",
+      "assetCode": "IMOEX",
+      "label": "Индекс МосБиржи",
+      "tradedAt": "2026-12-29 20:01:00",
+      "longFiz": 877264,
+      "shortFiz": 712411,
+      "longJur": 105571,
+      "shortJur": 270424,
+      "total": 1965670,
+      "longTotal": 982835,
+      "shortTotal": 982835
+    },
+    "CNYRUBF": {
+      "secId": "CNYRUBF",
+      "assetCode": "CNY",
+      "label": "Юань / рубль",
+      "tradedAt": "2026-12-29 20:01:00",
+      "longFiz": 5160623,
+      "shortFiz": 475426,
+      "longJur": 14496456,
+      "shortJur": 19181653,
+      "total": 39314158,
+      "longTotal": 19657079,
+      "shortTotal": 19657079
+    },
+    "USDRUBF": {
+      "secId": "USDRUBF",
+      "assetCode": "Si",
+      "label": "Доллар / рубль",
+      "tradedAt": "2026-12-29 20:01:00",
+      "longFiz": 1588341,
+      "shortFiz": 77391,
+      "longJur": 2453734,
+      "shortJur": 3964684,
+      "total": 8084150,
+      "longTotal": 4042075,
+      "shortTotal": 4042075
+    }
+  }
+}
