@@ -5,8 +5,8 @@ function payload(asset,date='2026-12-28'){
  const values={IMOEX:[905727,684451,78964,300240,1969382],CNY:[4613859,809765,15316785,19120879,39861288],Si:[1352005,104604,2685901,3933302,8075812]}[asset];
  const [long_fiz,short_fiz,long_jur,short_jur,total]=values;
  return [{charsetinfo:{name:'utf-8'}},{openpositions:[
-  {asset,type:'F',title:'Кол-во контрактов, шт.',tradedate:date,tradetime:'23:59:59',long_fiz,short_fiz,long_jur,short_jur,total},
-  ...['Изменение, шт.','Изменение, %','Количество участников'].map(title=>({asset,type:'F',title,tradedate:date,tradetime:'23:59:59',long_fiz:0,short_fiz:0,long_jur:0,short_jur:0,total:0}))
+  {asset,type:'F',title:'Кол-во контрактов, шт.',tradedate:date,long_fiz,short_fiz,long_jur,short_jur,total},
+  ...['Изменение, шт.','Изменение, %','Количество участников'].map(title=>({asset,type:'F',title,tradedate:date,long_fiz:0,short_fiz:0,long_jur:0,short_jur:0,total:0}))
  ]}];
 }
 for(const m of INSTRUMENTS){const r=normalizeDaily(m,'2026-12-28',payload(m.assetCode));assert.equal(r.longTotal,r.shortTotal);assert.equal(r.openInterest,r.longTotal);}
