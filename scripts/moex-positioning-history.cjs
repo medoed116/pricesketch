@@ -47,7 +47,7 @@ async function fetchDaily(meta,date,fetchImpl=fetch) {
    return normalizeDaily(meta,date,json);
   }catch(e){last=e;if(attempt<3)await new Promise(r=>setTimeout(r,400*attempt));}
  }
- throw Error(meta.secId+' '+date+': '+String(last?.message||last).slice(0,300));
+ const cause=last?.cause;const detail=[last?.message,cause?.code,cause?.message,cause?.cause?.code,cause?.cause?.message].filter(Boolean).join(' | ');throw Error(meta.secId+' '+date+': '+detail.slice(0,500));
 }
 function mergeHistory(previous,records,checkedAt=new Date().toISOString()){
  const existing=previous&&previous.version===1&&previous.method==='moex-open-position-daily-history-v1'&&Array.isArray(previous.records)?previous.records:[];
