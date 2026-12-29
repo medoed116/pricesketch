@@ -62,7 +62,7 @@ async function get(url, maxBytes) {
 
 function attributes(html, name) {
   const values = [];
-  const re = new RegExp('\\b' + name + '\\s*=\\s*(["\\'])(.*?)\\1', 'gi');
+  const re = new RegExp(`\\b${name}\\s*=\\s*(["'])(.*?)\\1`, 'gi');
   for (const match of html.matchAll(re)) values.push(match[2].replace(/&amp;/g, '&'));
   return values;
 }
