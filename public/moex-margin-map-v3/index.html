@@ -22,16 +22,16 @@
 <svg id="heat" viewBox="0 0 960 460" role="img" aria-label="Карта оценочных уровней маржинального риска"></svg>
 <div class="lists"><div class="side"><h3 style="color:var(--cyan)">Потенциальный риск Long — ниже</h3><div id="below"></div></div><div class="side"><h3 style="color:var(--orange)">Потенциальный риск Short — выше</h3><div id="above"></div></div></div>
 <div class="note"><strong>Методика и ограничения.</strong> MOEX публикует агрегированные изменения открытых позиций, но не индивидуальные цены входа. Поэтому для новых чистых изменений ОИ цена входа приближённо принимается равной дневному закрытию; сокращение позиций распределяется FIFO внутри группы. Ценовой уровень — цена входа ± движение, эквивалентное опубликованному ГО на контракт. Это сценарная оценка, не зарегистрированные биржей ликвидации: брокерские пороги зависят от портфеля, категории клиента, залога, лимитов концентрации и правил принудительного закрытия. Базовый остаток до начала выбранной истории не восстановлен.</div>
-</section><div class="foot" id="foot">Источники: официальная дневная история MOEX ISS и дневные свечи RFUD. ГО — значения, опубликованные MOEX на 26.12.2026. Уровни обновляются при обновлении источников.</div>
+</section><div class="foot" id="foot">Источники: официальная дневная история MOEX ISS и дневные свечи RFUD. ГО — значения с официальных карточек MOEX (дата значения указана в статусе). Значения относятся к концентрационному лимиту 1.</div>
 </main>
 <script>
 (()=>{
 'use strict';
 const ROOT='https://raw.githubusercontent.com/medoed116/pricesketch/data/moex-positioning-v3-3-history/moex-positioning-history/';
 const META={
- IMOEXF:{asset:'IMOEXF',label:'Индекс МосБиржи',tick:.5,tickValue:5,margin:{long:2210.35,short:2211.56}},
- CNYRUBF:{asset:'CNYRUBF',label:'Юань / рубль',tick:.001,tickValue:1,margin:{long:982.85,short:983.39}},
- USDRUBF:{asset:'USDRUBF',label:'Доллар / рубль',tick:.01,tickValue:10,margin:{long:12297.05,short:12301.09}}
+ IMOEXF:{asset:'IMOEXF',label:'Индекс МосБиржи',tick:.5,tickValue:5,margin:{long:2210.35,short:2211.56},marginAsOf:'2026-12-26'},
+ CNYRUBF:{asset:'CNYRUBF',label:'Юань / рубль',tick:.001,tickValue:1,margin:{long:982.85,short:983.39},marginAsOf:'2026-12-26'},
+ USDRUBF:{asset:'USDRUBF',label:'Доллар / рубль',tick:.01,tickValue:10,margin:{long:12307.35,short:12311.39},marginAsOf:'2026-12-29'}
 };
 const $=id=>document.getElementById(id),cache={},names={fiz:'Физлица',jur:'Юрлица'};
 let selected='IMOEXF',current=null;
@@ -113,7 +113,7 @@ function render(){
 async function choose(code){
  selected=code;document.querySelectorAll('.instrument').forEach(b=>b.classList.toggle('active',b.dataset.code===code));
  $('status').textContent='Загружаю '+code+'…';
- try{const data=await loadContract(code);const result=calculate(data,Number($('period').value));current={data,result};render();$('status').textContent='MOEX · цены '+new Date(result.asOf*1000).toLocaleDateString('ru-RU')+' · ГО на 26.12.2026';}
+ try{const data=await loadContract(code);const result=calculate(data,Number($('period').value));current={data,result};render();$('status').textContent='MOEX · цены '+new Date(result.asOf*1000).toLocaleDateString('ru-RU')+' · ГО на '+m.marginAsOf;}
  catch(e){$('status').innerHTML='<span class="error">'+String(e.message||e).replace(/[&<>]/g,'')+'</span>'}
 }
 document.querySelectorAll('.instrument').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.code)));
