@@ -19,62 +19,48 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --location --max-time 30 \
-            https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
-            -o /tmp/russian_trusted_root_ca.crt
-          curl --fail --silent --show-error --location --max-time 30 \
-            https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt \
-            -o /tmp/russian_trusted_sub_ca.crt
-          openssl x509 -in /tmp/russian_trusted_root_ca.crt -noout -subject -fingerprint -sha256
-          openssl x509 -in /tmp/russian_trusted_sub_ca.crt -noout -subject -issuer -fingerprint -sha256
+          curl --fail --silent --show-error --location --max-time 30 https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o /tmp/russian_trusted_root_ca.crt
+          curl --fail --silent --show-error --location --max-time 30 https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt -o /tmp/russian_trusted_sub_ca.crt
           openssl verify -CAfile /tmp/russian_trusted_root_ca.crt /tmp/russian_trusted_sub_ca.crt
+          cat /tmp/russian_trusted_root_ca.crt /tmp/russian_trusted_sub_ca.crt > /tmp/russian_trusted_chain.crt
           sudo install -m 0644 /tmp/russian_trusted_root_ca.crt /usr/local/share/ca-certificates/russian-trusted-root-ca.crt
           sudo update-ca-certificates
 
-      - name: Compare network access to MOEX and control hosts
+      - name: Compare curl and Node TLS behavior
         shell: bash
-        env:
-          NODE_EXTRA_CA_CERTS: /tmp/russian_trusted_root_ca.crt
         run: |
           set +e
-          probe() {
-            local label="$1"
-            local url="$2"
-            echo
-            echo "===== $label ====="
-            curl --silent --show-error --location \
-              --connect-timeout 8 --max-time 18 \
-              --output /tmp/probe-body \
-              --write-out 'HTTP_STATUS=%{http_code} TLS_VERIFY=%{ssl_verify_result} REMOTE_IP=%{remote_ip} CONNECT=%{time_connect} TLS=%{time_appconnect}\n' \
-              "$url"
-            local rc=$?
-            echo "CURL_EXIT=$rc"
-            if [ -s /tmp/probe-body ]; then head -c 300 /tmp/probe-body; echo; fi
-            rm -f /tmp/probe-body
-          }
-          probe "MOEX ISS JSON" "https://iss.moex.com/iss/index.json?iss.meta=off"
-          probe "MOEX ISS target candles" "https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01&till=2026-12-30"
-          probe "MOEX public website" "https://www.moex.com/"
-          probe "Official CA download host" "https://gu-st.ru/"
-          probe "GitHub raw control" "https://raw.githubusercontent.com/medoed116/pricesketch/data/moex-positioning-v3-3-history/moex-positioning-history/IMOEXF/2026.json"
-          echo
-          echo "===== TCP-only probes ====="
-          for host in iss.moex.com www.moex.com gu-st.ru raw.githubusercontent.com; do
-            echo "--- $host:443 ---"
-            timeout 10 bash -c ":</dev/tcp/$host/443" 2>&1
-            echo "TCP_EXIT=$?"
-          done
-          echo
-          echo "===== Node fetch to MOEX ISS ====="
-          node --input-type=module -e "
+          URL='https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01&till=2026-12-30'
+          echo '===== CURL with system CA store ====='
+          curl --silent --show-error --location --connect-timeout 8 --max-time 20 --output /tmp/moex-curl.json --write-out 'HTTP=%{http_code} VERIFY=%{ssl_verify_result}\n' "$URL"
+          echo "CURL_EXIT=$?"
+          echo '===== NODE with official root + intermediate ====='
+          NODE_EXTRA_CA_CERTS=/tmp/russian_trusted_chain.crt MOEX_URL="$URL" node --input-type=module -e "
             try {
-              const r = await fetch('https://iss.moex.com/iss/index.json?iss.meta=off', { signal: AbortSignal.timeout(15000) });
-              console.log('NODE_HTTP_STATUS=' + r.status);
-              console.log('CONTENT_TYPE=' + (r.headers.get('content-type') || ''));
-              console.log('BODY_PREVIEW=' + (await r.text()).slice(0, 300));
-            } catch (e) {
+              const r = await fetch(process.env.MOEX_URL, {signal: AbortSignal.timeout(15000)});
+              const t = await r.text();
+              console.log('NODE_HTTP=' + r.status);
+              console.log('NODE_BYTES=' + t.length);
+              console.log('NODE_PREVIEW=' + t.slice(0,250));
+            } catch(e) {
               console.log('NODE_ERROR=' + e.name + ': ' + e.message);
-              process.exitCode = 1;
+              console.log('NODE_CAUSE=' + (e.cause?.code || '') + ' ' + (e.cause?.message || ''));
+              console.log('NODE_STACK=' + String(e.stack || '').slice(0,1200));
+              process.exitCode=1;
             }
           "
+          echo "NODE_EXIT=$?"
+          echo '===== NODE with system CA enabled ====='
+          NODE_USE_SYSTEM_CA=1 NODE_EXTRA_CA_CERTS=/tmp/russian_trusted_chain.crt MOEX_URL="$URL" node --input-type=module -e "
+            try {
+              const r = await fetch(process.env.MOEX_URL, {signal: AbortSignal.timeout(15000)});
+              console.log('NODE_SYSTEM_HTTP=' + r.status);
+              console.log('NODE_SYSTEM_BYTES=' + (await r.text()).length);
+            } catch(e) {
+              console.log('NODE_SYSTEM_ERROR=' + e.name + ': ' + e.message);
+              console.log('NODE_SYSTEM_CAUSE=' + (e.cause?.code || '') + ' ' + (e.cause?.message || ''));
+              process.exitCode=1;
+            }
+          "
+          echo "NODE_SYSTEM_EXIT=$?"
           exit 0
