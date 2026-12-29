@@ -78,10 +78,10 @@ async function main(){
   assert.match(elements.above.innerHTML,/Удаление/);
   assert.match(elements.chartTitle.textContent,/IMOEXF/);
 
-  currentPayload=snapshot(); currentPayload.instruments.IMOEXF=instrument(2171);
-  await buttons[0].dispatch('click'); await settle();
+  await buttons[1].dispatch('click');
   assert.equal(requests.length,1,'instrument selection does not refetch');
-  assert.match(elements.reference.textContent,/2.?171/);
+  assert.match(elements.chartTitle.textContent,/CNYRUBF/);
+  assert.match(elements.reference.textContent,/12[,.]306/);
 
   await buttons[2].dispatch('click');
   assert.match(elements.chartTitle.textContent,/USDRUBF/);
