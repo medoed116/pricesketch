@@ -80,6 +80,31 @@ def main():
                 expect(page.locator("#status")).to_contain_text("Некорректные данные IMOEXF", timeout=10000)
                 print("PASS inconsistent participant totals rejection")
                 page.close()
+
+                # Verify the real browser can read the published JSON cross-origin.
+                # Do not assert freshness here: this checks CORS + the published schema,
+                # while the page itself owns the 20-minute stale-data rule.
+                page = browser.new_page(viewport={"width":390,"height":844})
+                page.goto(URL, wait_until="domcontentloaded")
+                live = page.evaluate("""async (url) => {
+                    const response = await fetch(url + '?cors-check=' + Date.now(), {cache: 'no-store'});
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    const data = await response.json();
+                    const codes = ['IMOEXF', 'CNYRUBF', 'USDRUBF'];
+                    for (const code of codes) {
+                        const x = data.instruments?.[code];
+                        if (!x || x.total !== x.longTotal || x.longTotal !== x.shortTotal ||
+                            x.grossSides !== x.longTotal + x.shortTotal ||
+                            x.longTotal !== x.longFiz + x.longJur ||
+                            x.shortTotal !== x.shortFiz + x.shortJur) {
+                            throw new Error('Invalid published snapshot: ' + code);
+                        }
+                    }
+                    return {status: response.status, checkedAt: data.checkedAt, sourceUpdate: data.sourceUpdate};
+                }""", DATA)
+                assert live["status"] == 200, live
+                print(f"PASS real cross-origin snapshot fetch: {live['sourceUpdate']}")
+                page.close()
             finally:
                 browser.close()
     finally:
