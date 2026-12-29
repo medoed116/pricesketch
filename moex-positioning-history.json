@@ -1,7 +1,7 @@
 {
   "version": 1,
   "method": "moex-open-position-daily-history-v1",
-  "checkedAt": "2026-12-29T19:44:29.019Z",
+  "checkedAt": "2026-12-29T19:45:45.723Z",
   "source": "MOEX official open-position historical API",
   "granularity": "daily",
   "records": [
@@ -16,6 +16,7 @@
       "shortJur": 19274211,
       "longTotal": 20695593,
       "shortTotal": 20695593,
+      "grossSides": 41391186,
       "openInterest": 20695593
     },
     {
@@ -29,6 +30,7 @@
       "shortJur": 360091,
       "longTotal": 990281,
       "shortTotal": 990281,
+      "grossSides": 1980562,
       "openInterest": 990281
     },
     {
@@ -42,6 +44,7 @@
       "shortJur": 3917332,
       "longTotal": 4057585,
       "shortTotal": 4057585,
+      "grossSides": 8115170,
       "openInterest": 4057585
     },
     {
@@ -55,6 +58,7 @@
       "shortJur": 18920473,
       "longTotal": 20270766,
       "shortTotal": 20270766,
+      "grossSides": 40541532,
       "openInterest": 20270766
     },
     {
@@ -68,6 +72,7 @@
       "shortJur": 307950,
       "longTotal": 1030594,
       "shortTotal": 1030594,
+      "grossSides": 2061188,
       "openInterest": 1030594
     },
     {
@@ -81,6 +86,7 @@
       "shortJur": 3822646,
       "longTotal": 3976357,
       "shortTotal": 3976357,
+      "grossSides": 7952714,
       "openInterest": 3976357
     },
     {
@@ -94,6 +100,7 @@
       "shortJur": 18920086,
       "longTotal": 20304990,
       "shortTotal": 20304990,
+      "grossSides": 40609980,
       "openInterest": 20304990
     },
     {
@@ -107,6 +114,7 @@
       "shortJur": 268936,
       "longTotal": 997962,
       "shortTotal": 997962,
+      "grossSides": 1995924,
       "openInterest": 997962
     },
     {
@@ -120,6 +128,7 @@
       "shortJur": 3834414,
       "longTotal": 3999507,
       "shortTotal": 3999507,
+      "grossSides": 7999014,
       "openInterest": 3999507
     },
     {
@@ -133,6 +142,7 @@
       "shortJur": 18929670,
       "longTotal": 20129637,
       "shortTotal": 20129637,
+      "grossSides": 40259274,
       "openInterest": 20129637
     },
     {
@@ -146,6 +156,7 @@
       "shortJur": 280595,
       "longTotal": 1028354,
       "shortTotal": 1028354,
+      "grossSides": 2056708,
       "openInterest": 1028354
     },
     {
@@ -159,6 +170,7 @@
       "shortJur": 3950870,
       "longTotal": 4104132,
       "shortTotal": 4104132,
+      "grossSides": 8208264,
       "openInterest": 4104132
     },
     {
@@ -172,6 +184,7 @@
       "shortJur": 19120879,
       "longTotal": 19930644,
       "shortTotal": 19930644,
+      "grossSides": 39861288,
       "openInterest": 19930644
     },
     {
@@ -185,6 +198,7 @@
       "shortJur": 300240,
       "longTotal": 984691,
       "shortTotal": 984691,
+      "grossSides": 1969382,
       "openInterest": 984691
     },
     {
@@ -198,6 +212,7 @@
       "shortJur": 3933302,
       "longTotal": 4037906,
       "shortTotal": 4037906,
+      "grossSides": 8075812,
       "openInterest": 4037906
     }
   ]
