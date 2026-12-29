@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: pricesketch-moex-positioning
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: ./public/moex-margin-map-v3-2
+    headers:
+      - path: /*
+        name: Cache-Control
+        value: no-cache
