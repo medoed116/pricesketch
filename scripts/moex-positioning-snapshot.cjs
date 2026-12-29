@@ -35,7 +35,7 @@ function normalizeInstrument(meta, payload) {
   return {
     secId: meta.secId, assetCode: meta.assetCode, label: meta.label,
     tradedAt: [...stamps][0], longFiz: row.long_fiz, shortFiz: row.short_fiz,
-    longJur: row.long_jur, shortJur: row.short_jur, total: row.total,
+    longJur: row.long_jur, shortJur: row.short_jur, total: long, grossSides: row.total,
     longTotal: long, shortTotal: short
   };
 }
