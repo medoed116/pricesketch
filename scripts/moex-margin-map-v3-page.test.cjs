@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync('public/moex-margin-map-v3/index.html','utf8');
 assert.match(html,/Liquidation Heatmap/);
-assert.match(html,/margin\\.json/);
+assert.ok(html.includes('margin.json'));
 assert.match(html,/CANDLES_ROOT/);
 assert.match(html,/data-code="IMOEXF"/);
 assert.match(html,/data-code="CNYRUBF"/);
