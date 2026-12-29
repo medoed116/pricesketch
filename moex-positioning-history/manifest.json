@@ -4,7 +4,7 @@
   "source": "MOEX ISS statistics futures FORTS openpositions",
   "sourceUrlTemplate": "https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/{asset}.json",
   "granularity": "daily",
-  "checkedAt": "2026-12-29T20:22:58.820Z",
+  "checkedAt": "2026-12-29T20:28:57.542Z",
   "instruments": {
     "IMOEXF": {
       "firstDate": "2023-11-14",
