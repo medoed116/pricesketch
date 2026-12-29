@@ -242,15 +242,25 @@ async function probeOnlinePositions(label, assetCode) {
   let payload = null;
   let parseError = null;
   try { payload = JSON.parse(response.body); } catch (error) { parseError = String(error.message).slice(0, 240); }
-  const rows = Array.isArray(payload?.openpositions) ? payload.openpositions : null;
+  const rows = Array.isArray(payload?.openpositions)
+    ? payload.openpositions
+    : Array.isArray(payload) && Array.isArray(payload[1])
+      ? payload[1]
+      : Array.isArray(payload) && Array.isArray(payload[0])
+        ? payload[0]
+        : null;
   const first = rows?.[0] ?? null;
   const expectedFields = ['tradedate', 'tradetime'];
+  const rowFields = first && typeof first === 'object' ? Object.keys(first) : [];
   return {
     label, assetCode, requestedUrl: url, finalUrl: response.url, status: response.status,
-    contentType, topLevelKeys: payload && typeof payload === 'object' ? Object.keys(payload) : [],
+    contentType, rootType: Array.isArray(payload) ? 'array' : typeof payload,
+    rootLength: Array.isArray(payload) ? payload.length : null,
+    rootPreview: Array.isArray(payload) ? payload.slice(0, 2) : payload,
+    topLevelKeys: payload && typeof payload === 'object' ? Object.keys(payload) : [],
     rowCount: rows?.length ?? null,
     firstRow: first,
-    firstRowFields: first && typeof first === 'object' ? Object.keys(first) : [],
+    firstRowFields: rowFields,
     missingExpectedFields: first ? expectedFields.filter(key => !(key in first)) : expectedFields,
     parseError,
     headers: response.headers
