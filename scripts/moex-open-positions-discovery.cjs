@@ -13,7 +13,7 @@ const PAGES = [
   ['OPEN_POSITIONS', 'https://www.moex.com/ru/derivatives/open-positions']
 ];
 const MAX_HTML = 5 * 1024 * 1024;
-const MAX_SCRIPT = 4 * 1024 * 1024;
+const MAX_SCRIPT = 8 * 1024 * 1024;
 const MAX_SCRIPTS = 24;
 const TIMEOUT_MS = 20000;
 const allowedHost = host => host === 'moex.com' || host.endsWith('.moex.com');
@@ -36,7 +36,7 @@ async function readLimited(response, maxBytes) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-async function get(url, maxBytes) {
+async function getOnce(url, maxBytes) {
   const requested = new URL(url);
   if (requested.protocol !== 'https:' || !allowedHost(requested.hostname)) {
     throw new Error('Запрещённый URL: ' + requested.origin);
@@ -58,6 +58,20 @@ async function get(url, maxBytes) {
     cacheControl: response.headers.get('cache-control'),
     date: response.headers.get('date')
   }, body };
+}
+
+async function get(url, maxBytes) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await getOnce(url, maxBytes);
+    } catch (error) {
+      lastError = error;
+      if (attempt === 2) break;
+      await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+    }
+  }
+  throw lastError;
 }
 
 function attributes(html, name) {
@@ -94,6 +108,24 @@ function scanCandidates(source, base) {
   return [...found.values()].slice(0, 120);
 }
 
+
+function findOpenPositionEvidence(source) {
+  const terms = /open[-_ ]?position|openpositions|position[-_ ]?online|long[_-]?short|pos_long|pos_short/ig;
+  const snippets = [];
+  const seen = new Set();
+  for (const match of source.matchAll(terms)) {
+    const start = Math.max(0, match.index - 260);
+    const end = Math.min(source.length, match.index + match[0].length + 420);
+    const snippet = source.slice(start, end).replace(/\\s+/g, ' ').trim();
+    if (!seen.has(snippet)) {
+      seen.add(snippet);
+      snippets.push(snippet);
+    }
+    if (snippets.length >= 24) break;
+  }
+  return snippets;
+}
+
 async function inspectPage(label, url) {
   const page = await get(url, MAX_HTML);
   const scripts = [...new Set(attributes(page.body, 'src')
@@ -114,7 +146,7 @@ async function inspectPage(label, url) {
       const js = await get(src, MAX_SCRIPT);
       const matches = scanCandidates(js.body, js.url);
       for (const item of matches) candidates.set(item.origin + item.path, item);
-      scriptResults.push({ path: new URL(js.url).pathname, status: js.status, bytes: Buffer.byteLength(js.body), candidateCount: matches.length });
+      scriptResults.push({ path: new URL(js.url).pathname, status: js.status, bytes: Buffer.byteLength(js.body), candidateCount: matches.length, openPositionEvidence: findOpenPositionEvidence(js.body) });
     } catch (error) {
       scriptResults.push({ path: new URL(src).pathname, error: String(error.message).slice(0, 240) });
     }
@@ -122,7 +154,7 @@ async function inspectPage(label, url) {
   return {
     label, requestedUrl: url, finalUrl: page.url, status: page.status,
     title: titleOf(page.body), bytes: Buffer.byteLength(page.body), headers: page.headers,
-    scriptCount: scripts.length, scripts: scriptResults,
+    scriptCount: scripts.length, scripts: scriptResults, openPositionEvidence: findOpenPositionEvidence(page.body),
     exportAndApiCandidates: [...candidates.values()].slice(0, 160)
   };
 }
@@ -155,4 +187,4 @@ async function main() {
   }
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { attributes, titleOf, candidate, scanCandidates };
+module.exports = { attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence };
