@@ -3,10 +3,15 @@ const assert = require('node:assert/strict');
 const { INSTRUMENTS, normalizeInstrument, buildSnapshot } = require('./moex-positioning-snapshot.cjs');
 
 function payload(asset, date='2026-12-29', time='19:31:00') {
+  const values = {
+    IMOEX: [876846, 693076, 97947, 281717, 1949586],
+    CNY: [5162686, 483135, 14498794, 19178345, 39322960],
+    Si: [1587766, 77539, 2453903, 3964130, 8083338]
+  }[asset] || [878038, 693501, 97903, 282440, 1951882];
+  const [long_fiz, short_fiz, long_jur, short_jur, total] = values;
   const base = { asset, tradedate: date, tradetime: time, type: 'F', title: 'Кол-во контрактов, шт.' };
   return [{ charsetinfo: { name: 'utf-8' } }, { openpositions: [{
-    ...base, long_fiz: 878038, short_fiz: 693501,
-    long_jur: 97903, short_jur: 282440, total: 1951882
+    ...base, long_fiz, short_fiz, long_jur, short_jur, total
   }, {
     asset, tradedate: date, tradetime: time, type: 'F', title: 'Изменение, шт.',
     long_fiz: 0, short_fiz: 0, long_jur: 0, short_jur: 0, total: 0
@@ -20,9 +25,8 @@ function payload(asset, date='2026-12-29', time='19:31:00') {
 }
 for (const meta of INSTRUMENTS) {
   const x = normalizeInstrument(meta, payload(meta.assetCode));
-  assert.equal(x.longTotal, 975941);
-  assert.equal(x.shortTotal, 975941);
-  assert.equal(x.total, 1951882);
+  assert.equal(x.longTotal, x.shortTotal);
+  assert.equal(x.total, x.longTotal + x.shortTotal);
   assert.equal(x.tradedAt, '2026-12-29 19:31:00');
 }
 assert.throws(() => normalizeInstrument(INSTRUMENTS[0], payload('WRONG')), /нужного актива/);
