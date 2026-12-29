@@ -89,11 +89,11 @@ async function main(){
 
   currentPayload=snapshot({checkedAt:new Date(NOW-26*60*1000).toISOString()});
   await intervalCallback(); await settle();
-  assert.match(elements.status.textContent,/Снимок устарел/);
+  assert.match(elements.status.innerHTML,/Снимок устарел/);
 
   currentPayload=snapshot({omit:'USDRUBF'});
   await intervalCallback(); await settle();
-  assert.match(elements.status.textContent,/Неполные данные USDRUBF/);
+  assert.match(elements.status.innerHTML,/Неполные данные USDRUBF/);
 
   currentPayload=new Error('network unavailable');
   await intervalCallback(); await settle();
