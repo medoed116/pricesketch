@@ -22,18 +22,17 @@ const found = scanCandidates(
 );
 assert(found.some(x => x.path.includes('/ru/derivatives/open-positions/export.csv')));
 assert(!found.some(x => x.origin.includes('evil.example')));
-console.log('MOEX export discovery unit tests: OK');
 
-const reportWithWorkingApiAndUnavailableHtml = {
-  onlinePositionProbes: [
-    { status: 200, rowCount: 4, missingExpectedFields: [] },
-    { status: 200, rowCount: 4, missingExpectedFields: [] },
-    { status: 200, rowCount: 4, missingExpectedFields: [] }
-  ],
-  instrumentProbe: { status: 200, assetCount: 235 }
-};
-assert.equal(reportWithWorkingApiAndUnavailableHtml.onlinePositionProbes.every(x =>
-  !x.error && x.status === 200 && x.rowCount && !x.missingExpectedFields?.length
-), true);
-assert.equal(reportWithWorkingApiAndUnavailableHtml.instrumentProbe.status, 200);
-console.log('MOEX live API availability is independent from HTML page diagnostics: OK');
+const healthyOnlineApi = [
+  { status: 200, rowCount: 4, missingExpectedFields: [] },
+  { status: 200, rowCount: 4, missingExpectedFields: [] },
+  { status: 200, rowCount: 4, missingExpectedFields: [] }
+];
+const healthyInstrumentCatalog = { status: 200, assetCount: 235 };
+assert.equal(hasRequiredApiFailures(healthyOnlineApi, healthyInstrumentCatalog), false);
+assert.equal(hasRequiredApiFailures([
+  ...healthyOnlineApi.slice(0, 2),
+  { status: 200, rowCount: 4, missingExpectedFields: ['tradetime'] }
+], healthyInstrumentCatalog), true);
+assert.equal(hasRequiredApiFailures(healthyOnlineApi, { status: 200, assetCount: 0 }), true);
+console.log('MOEX export discovery and API failure classification tests: OK');
