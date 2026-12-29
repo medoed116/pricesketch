@@ -29,7 +29,10 @@
 'use strict';
 const ROOT='https://raw.githubusercontent.com/medoed116/pricesketch/data/moex-positioning-v3-3-history/moex-positioning-history/';
 const CANDLES_ROOT=ROOT+'candles/';
-const MARGIN_URL='https://raw.githubusercontent.com/medoed116/pricesketch/feature/moex-margin-map-v3-3-interactive-map/public/moex-margin-map-v3/margin.json';
+const MARGIN_URLS=[
+ 'https://raw.githubusercontent.com/medoed116/pricesketch/main/public/moex-margin-map-v3/margin.json',
+ 'https://raw.githubusercontent.com/medoed116/pricesketch/feature/moex-margin-map-v3-3-interactive-map/public/moex-margin-map-v3/margin.json'
+];
 const META={
  IMOEXF:{asset:'IMOEXF',label:'Индекс МосБиржи',tick:.5,tickValue:5},
  CNYRUBF:{asset:'CNYRUBF',label:'Юань / рубль',tick:.001,tickValue:1},
@@ -40,13 +43,14 @@ let selected='IMOEXF',current=null;
 const fmt=(n,d=3)=>Number.isFinite(n)?n.toLocaleString('ru-RU',{maximumFractionDigits:d}):'—';
 const dateDays=days=>{const d=new Date();d.setUTCDate(d.getUTCDate()-days);return d.toISOString().slice(0,10)};
 async function json(url,source){try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return await r.json()}catch(e){throw Error((source||url)+': '+String(e.message||e))}}
+async function jsonFirst(urls,source){let last;for(const url of urls){try{return await json(url,source)}catch(e){last=e}}throw last||Error(source+': unavailable')}
 async function loadContract(code){
  if(cache[code])return cache[code];
  const meta={...META[code]},year=new Date().getUTCFullYear(),years=[year-1,year];
  const loaded=await Promise.all([
   ...years.map(y=>json(ROOT+code+'/'+y+'.json','GitHub '+code+'/'+y+'.json')),
   json(CANDLES_ROOT+code+'.json','GitHub candles '+code+'.json'),
-  json(MARGIN_URL,'GitHub official margin snapshot')
+  jsonFirst(MARGIN_URLS,'GitHub official margin snapshot')
  ]);
  const marginSnapshot=loaded.pop(),candleSnapshot=loaded.pop(),rates=marginSnapshot?.instruments?.[code];
  if(!rates||!Number.isFinite(rates.buy)||!Number.isFinite(rates.sell)||rates.buy<=0||rates.sell<=0||rates.concentrationLevel!==1)throw Error(code+': отсутствуют проверенные значения ГО MOEX (уровень концентрации 1)');
