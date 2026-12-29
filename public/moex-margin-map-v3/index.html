@@ -85,7 +85,7 @@ function calculate(data,limit){
  }
  const merged={below:[],above:[]};
  for(const key of ['below','above']){
- const map=new Map();for(const z of zones[key]){const k=Math.round(z.price/meta.tick);const p=map.get(k);if(p){p.qty+=z.qty;p.groups.add(z.cohort)}else map.set(k,{...z,price:k*meta.tick,groups:new Set([z.cohort])})}
+ const map=new Map();for(const z of zones[key]){const bucket=Math.round(z.price/meta.tick),key=bucket+':'+z.cohort,p=map.get(key);if(p){p.qty+=z.qty;p.groups.add(z.cohort)}else map.set(key,{...z,price:bucket*meta.tick,groups:new Set([z.cohort])})}
  const arr=[...map.values()],max=Math.max(1,...arr.map(x=>x.qty));
  merged[key]=arr.map(x=>({...x,relative:x.qty/max,groups:[...x.groups]})).sort((a,b)=>a.price-b.price);
  }
