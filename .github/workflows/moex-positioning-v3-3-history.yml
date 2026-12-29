@@ -1,4 +1,4 @@
-name: MOEX Positioning V3.3 Daily History (date-only response fix)
+name: MOEX Positioning V3.3 Daily and Annual History
 on:
   push:
     branches: [feature/moex-margin-map-v3-3-interactive-map]
