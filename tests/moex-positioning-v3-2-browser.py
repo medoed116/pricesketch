@@ -81,6 +81,25 @@ def main():
                 print("PASS inconsistent participant totals rejection")
                 page.close()
 
+                page = browser.new_page(viewport={"width":390,"height":844})
+                responses = {"count": 0}
+                def valid_then_unavailable(route):
+                    responses["count"] += 1
+                    if responses["count"] == 1:
+                        route.fulfill(status=200, content_type="application/json",
+                            body=json.dumps(fixture(), ensure_ascii=False))
+                    else:
+                        route.fulfill(status=503, body="temporary source failure")
+                page.route(DATA + "**", valid_then_unavailable)
+                page.goto(URL, wait_until="domcontentloaded")
+                expect(page.locator("#total")).to_contain_text("982", timeout=10000)
+                page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+                expect(page.locator("#status")).to_contain_text("HTTP 503", timeout=10000)
+                expect(page.locator("#total")).to_have_text("—")
+                expect(page.locator("#chart .group")).to_have_count(0)
+                print("PASS failed refresh clears previously displayed snapshot")
+                page.close()
+
                 # Verify the real browser can read the published JSON cross-origin.
                 # Do not assert freshness here: this checks CORS + the published schema,
                 # while the page itself owns the 20-minute stale-data rule.
