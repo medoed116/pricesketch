@@ -1,126 +1,123 @@
 <!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#090e18">
-<title>MOEX Liquidation Heatmap · V3.1</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090e18">
+<title>PriceSketch · MOEX Liquidation Map</title>
 <style>
-:root{color-scheme:dark;--bg:#090e18;--panel:#111a29;--panel2:#0d1522;--line:#24344a;--muted:#91a2b9;--text:#edf4ff;--cyan:#43d9ff;--green:#35d49a;--red:#ff647c;--yellow:#ffe06a}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#1b3150 0,transparent 55%),var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-main{width:min(1180px,100%);margin:auto;padding:20px 16px 42px}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
-.brand{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:#8da7c7;font-weight:750}.title{font-size:clamp(25px,5vw,38px);font-weight:780;letter-spacing:-.04em;margin:3px 0}.sub{color:var(--muted);max-width:720px}
-.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid #34516a;border-radius:99px;padding:6px 10px;color:#a8d9eb;background:#102538;font-size:12px;font-weight:700}.dot{width:7px;height:7px;border-radius:50%;background:var(--yellow);box-shadow:0 0 10px var(--yellow)}
-.panel{background:linear-gradient(145deg,rgba(20,32,49,.97),rgba(13,21,34,.98));border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px;box-shadow:0 12px 35px #0003}
-.instruments{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.instrument{background:#0d1726;border:1px solid #263951;border-radius:12px;padding:12px;color:var(--text);text-align:left;cursor:pointer;min-width:0}.instrument.active{border-color:#45c8ec;box-shadow:inset 0 0 0 1px #45c8ec55,0 0 20px #27c4ef16;background:#10243a}.instrument strong{display:block;font-size:14px}.instrument span{display:block;color:var(--muted);font-size:12px;margin-top:3px}.instrument .q{font-size:17px;color:#eaf7ff;font-weight:750;margin-top:8px;font-variant-numeric:tabular-nums}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:12px}.stat{background:#0b1421;border:1px solid #1e3045;border-radius:10px;padding:10px;min-width:0}.stat label{display:block;color:var(--muted);font-size:11px}.stat b{display:block;font-size:16px;margin-top:3px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-h2{font-size:16px;margin:0 0 10px}.chart-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}.chart-title{font-weight:750;font-size:17px}.chart-sub{color:var(--muted);font-size:12px}
-.legend{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px}.gradient{width:116px;height:8px;border-radius:9px;background:linear-gradient(90deg,#273a80,#247cba,#24c6a0,#e6df62,#ff9b42,#ff4e67)}
-.heat-wrap{position:relative;margin-top:12px;background:linear-gradient(90deg,#0b1421,#0c1726);border:1px solid #23344a;border-radius:12px;overflow:hidden}
-#heat{display:block;width:100%;height:410px}
-#heat .axis{fill:#90a3bb;font-size:11px}#heat .grid{stroke:#293a50;stroke-width:1;stroke-dasharray:3 5}#heat .current{stroke:#f3f7ff;stroke-width:1.5;stroke-dasharray:6 4}#heat .current-label{fill:#fff;font-size:11px;font-weight:700}
-.zone-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.zone-side{background:#0b1421;border:1px solid #203148;border-radius:11px;padding:12px;min-width:0}.zone-side h3{margin:0 0 9px;font-size:13px}.zone-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid #1b2a3d}.zone-row:first-of-type{border-top:0}.zone-price{font-weight:750;font-variant-numeric:tabular-nums}.zone-meta{font-size:11px;color:var(--muted)}.mini{height:5px;background:#1c2b3d;border-radius:9px;margin-top:5px;overflow:hidden}.mini i{display:block;height:100%;border-radius:9px}
-.notice{font-size:12px;color:#c5d1e0;background:#111e2d;border:1px solid #2a4058;border-radius:10px;padding:11px 12px;margin-top:12px}.notice strong{color:#ffe39a}.empty{color:var(--muted);font-size:12px;padding:10px 0}
-.footer{color:#778ba5;font-size:11px;margin:15px 3px}.error{color:#ff9b9b}
-@media(max-width:680px){main{padding:15px 11px 32px}.instruments{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.instrument{padding:9px 8px}.instrument strong{font-size:12px}.instrument .q{font-size:14px}.stats{grid-template-columns:repeat(2,1fr)}.panel{padding:12px;border-radius:13px}#heat{height:360px}.zone-list{grid-template-columns:1fr}.chart-head{display:block}.legend{margin-top:8px}}
-</style>
-</head>
-<body>
-<main>
-<header>
- <div><div class="brand">PriceSketch · Market Intelligence</div><div class="title">MOEX Liquidation Heatmap</div><div class="sub">Тепловая карта сценарных зон риска по открытому интересу фьючерсов. Интенсивность показывает относительный вес расчётной зоны.</div></div>
- <div class="pill"><i class="dot"></i><span id="status">Загрузка снимка…</span></div>
-</header>
-<section class="panel">
- <h2>Инструмент</h2>
- <div class="instruments" id="instruments">
-  <button class="instrument active" data-code="IMOEXF"><strong>IMOEXF</strong><span>Индекс МосБиржи</span><div class="q" id="q-IMOEXF">—</div></button>
-  <button class="instrument" data-code="CNYRUBF"><strong>CNYRUBF</strong><span>Юань / рубль</span><div class="q" id="q-CNYRUBF">—</div></button>
-  <button class="instrument" data-code="USDRUBF"><strong>USDRUBF</strong><span>Доллар / рубль</span><div class="q" id="q-USDRUBF">—</div></button>
- </div>
- <div class="stats">
-  <div class="stat"><label>Текущая опорная цена</label><b id="reference">—</b></div>
-  <div class="stat"><label>Сценарный отступ</label><b id="buffer">—</b></div>
-  <div class="stat"><label>Последняя закрытая M5</label><b id="lastbar">—</b></div>
-  <div class="stat"><label>Торговая дата</label><b id="session">—</b></div>
- </div>
-</section>
-<section class="panel">
- <div class="chart-head"><div><div class="chart-title" id="chartTitle">IMOEXF · карта зон</div><div class="chart-sub">Вертикальная шкала — цена · длина и цвет полосы — относительный вес ОИ</div></div><div class="legend"><span>Ниже</span><i class="gradient"></i><span>Выше</span></div></div>
- <div class="heat-wrap"><svg id="heat" viewBox="0 0 900 410" role="img" aria-label="Тепловая карта сценарных зон открытого интереса"></svg></div>
- <div class="zone-list">
-  <div class="zone-side"><h3 style="color:#43d9ff">Зоны ниже опорной цены</h3><div id="below"></div></div>
-  <div class="zone-side"><h3 style="color:#ff9c72">Зоны выше опорной цены</h3><div id="above"></div></div>
- </div>
- <div class="notice"><strong>Как читать:</strong> ярче и длиннее полоса — выше относительный вес расчётного вклада ОИ среди найденных зон этой стороны. Это не вероятность ликвидации и не денежная сумма. На текущем источнике нет временной матрицы «цена × время», поэтому карта показывает распределение по ценовым уровням, не выдумывая историческую интенсивность.</div>
-</section>
-<div class="footer">Источник: автоматический M5-снимок MOEX V3.1 · 12 завершённых интервалов · данные предварительные до сверки с дневным RFUD. Карта не показывает реальные позиции участников и не является торговым сигналом.</div>
+:root{color-scheme:dark;--bg:#090e18;--panel:#111a29;--line:#263a52;--muted:#91a2b9;--text:#edf4ff;--cyan:#42d9ff;--red:#ff6680;--green:#35d49a;--orange:#ffad65}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#1b3150 0,transparent 55%),var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,sans-serif}main{width:min(1180px,100%);margin:auto;padding:18px 14px 40px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.eyebrow{font-size:11px;letter-spacing:.13em;color:#8da7c7;text-transform:uppercase;font-weight:700}.title{font-size:clamp(25px,5vw,37px);font-weight:800;letter-spacing:-.04em;margin:4px 0}.muted{color:var(--muted)}.status{border:1px solid #35516a;border-radius:99px;padding:7px 11px;font-size:12px;color:#b7dcec;background:#102538}.panel{background:linear-gradient(145deg,#142031f5,#0d1522f5);border:1px solid var(--line);border-radius:15px;padding:14px;margin-top:13px}.instruments{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.instrument,select{background:#0d1726;color:var(--text);border:1px solid #2a4059;border-radius:10px;padding:10px}.instrument{text-align:left;cursor:pointer}.instrument.active{border-color:var(--cyan);background:#10283a}.instrument b{display:block}.instrument span{display:block;color:var(--muted);font-size:11px;margin-top:3px}.controls{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:12px}.controls label{font-size:12px;color:var(--muted)}select{margin-left:5px;padding:8px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.stat{background:#0b1421;border:1px solid #1e3045;border-radius:9px;padding:9px}.stat small{display:block;color:var(--muted);font-size:11px}.stat b{display:block;margin-top:4px;font-variant-numeric:tabular-nums}.charthead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.charthead h2{font-size:16px;margin:0}.legend{font-size:11px;color:var(--muted)}#heat{display:block;width:100%;height:460px;background:#0b1421;border-radius:10px;margin-top:10px}.lists{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:10px}.side{background:#0b1421;border:1px solid #203148;border-radius:10px;padding:11px;min-width:0}.side h3{margin:0 0 8px;font-size:13px}.zone{padding:8px 0;border-top:1px solid #1b2a3d;display:grid;grid-template-columns:1fr auto;gap:8px}.zone b{font-variant-numeric:tabular-nums}.bar{height:5px;background:#1b2b3d;border-radius:9px;margin-top:5px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#247cba,#27c6a2,#ffe06a)}.note{margin-top:11px;padding:11px;border:1px solid #574a32;background:#201b12;border-radius:10px;color:#d8c9a8;font-size:12px}.note strong{color:#ffe3a1}.error{color:#ff9b9b}.foot{font-size:11px;color:#778ba5;margin:12px 3px}
+@media(max-width:650px){main{padding:13px 10px 30px}.instrument{padding:9px 7px}.instrument b{font-size:12px}.stats{grid-template-columns:repeat(2,1fr)}.lists{grid-template-columns:1fr}#heat{height:390px}.panel{padding:11px}}
+</style></head>
+<body><main>
+<header><div><div class="eyebrow">PriceSketch · MOEX derivatives</div><div class="title">Liquidation Heatmap</div><div class="muted">Расчётные ценовые уровни маржинального риска по позициям участников MOEX</div></div><div class="status" id="status">Загрузка данных…</div></header>
+<section class="panel"><div class="instruments">
+<button class="instrument active" data-code="IMOEXF"><b>IMOEXF</b><span>Индекс МосБиржи</span></button>
+<button class="instrument" data-code="CNYRUBF"><b>CNYRUBF</b><span>Юань / рубль</span></button>
+<button class="instrument" data-code="USDRUBF"><b>USDRUBF</b><span>Доллар / рубль</span></button>
+</div>
+<div class="controls"><label>Участники<select id="cohort"><option value="all">Физлица + юрлица</option><option value="fiz">Физлица</option><option value="jur">Юрлица</option></select></label>
+<label>Позиции<select id="side"><option value="all">Long + Short</option><option value="long">Только Long</option><option value="short">Только Short</option></select></label>
+<label>История<select id="period"><option value="126">6 месяцев</option><option value="252" selected>12 месяцев</option></select></label>
+</div>
+<div class="stats"><div class="stat"><small>Последняя цена закрытия</small><b id="price">—</b></div><div class="stat"><small>ГО Long / Short, ₽</small><b id="margin">—</b></div><div class="stat"><small>Движение цены на ГО</small><b id="move">—</b></div><div class="stat"><small>История позиционирования</small><b id="history">—</b></div></div></section>
+<section class="panel"><div class="charthead"><div><h2 id="heading">IMOEXF · сценарные уровни</h2><div class="muted" style="font-size:11px">Цена по вертикали · ширина полосы — число реконструированных контрактов</div></div><div class="legend">Бирюзовый — Long ниже цены · оранжевый — Short выше цены</div></div>
+<svg id="heat" viewBox="0 0 960 460" role="img" aria-label="Карта оценочных уровней маржинального риска"></svg>
+<div class="lists"><div class="side"><h3 style="color:var(--cyan)">Потенциальный риск Long — ниже</h3><div id="below"></div></div><div class="side"><h3 style="color:var(--orange)">Потенциальный риск Short — выше</h3><div id="above"></div></div></div>
+<div class="note"><strong>Методика и ограничения.</strong> MOEX публикует агрегированные изменения открытых позиций, но не индивидуальные цены входа. Поэтому для новых чистых изменений ОИ цена входа приближённо принимается равной дневному закрытию; сокращение позиций распределяется FIFO внутри группы. Ценовой уровень — цена входа ± движение, эквивалентное опубликованному ГО на контракт. Это сценарная оценка, не зарегистрированные биржей ликвидации: брокерские пороги зависят от портфеля, категории клиента, залога, лимитов концентрации и правил принудительного закрытия. Базовый остаток до начала выбранной истории не восстановлен.</div>
+</section><div class="foot" id="foot">Источники: официальная дневная история MOEX ISS и дневные свечи RFUD. ГО — значения, опубликованные MOEX на 26.12.2026. Уровни обновляются при обновлении источников.</div>
 </main>
 <script>
-(() => {
- const URL='https://raw.githubusercontent.com/medoed116/pricesketch/data/oi-m5-v3-live/oi-v3-live.json';
- const codes=['IMOEXF','CNYRUBF','USDRUBF'];
- const labels={IMOEXF:'IMOEXF · Индекс МосБиржи',CNYRUBF:'CNYRUBF · Юань / рубль',USDRUBF:'USDRUBF · Доллар / рубль'};
- let report=null,selected='IMOEXF';
- const $=id=>document.getElementById(id);
- const fmt=(v,d=4)=>Number.isFinite(v)?v.toLocaleString('ru-RU',{maximumFractionDigits:d}):'—';
- const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const color=v=>v>=85?'#ffdf65':v>=60?'#ffad55':v>=35?'#46d7bd':v>=15?'#39a9e8':'#5874cb';
- function renderList(id,zones){
-  const el=$(id);
-  if(!zones.length){el.innerHTML='<div class="empty">Зон с положительным вкладом в этом снимке нет.</div>';return;}
-  el.innerHTML=zones.slice().sort((a,b)=>b.price-a.price).map(z=>'<div class="zone-row"><div><div class="zone-price">'+fmt(z.price)+'</div><div class="zone-meta">Удаление '+fmt(z.distancePct,3)+'%</div><div class="mini"><i style="width:'+Math.max(0,Math.min(100,z.relativeWeight))+'%;background:'+color(z.relativeWeight)+'"></i></div></div><b>'+fmt(z.relativeWeight,1)+'%</b></div>').join('');
+(()=>{
+'use strict';
+const ROOT='https://raw.githubusercontent.com/medoed116/pricesketch/data/moex-positioning-v3-3-history/moex-positioning-history/';
+const META={
+ IMOEXF:{asset:'IMOEXF',label:'Индекс МосБиржи',tick:.5,tickValue:5,margin:{long:2210.35,short:2211.56}},
+ CNYRUBF:{asset:'CNYRUBF',label:'Юань / рубль',tick:.001,tickValue:1,margin:{long:982.85,short:983.39}},
+ USDRUBF:{asset:'USDRUBF',label:'Доллар / рубль',tick:.01,tickValue:10,margin:{long:12297.05,short:12301.09}}
+};
+const $=id=>document.getElementById(id),cache={},names={fiz:'Физлица',jur:'Юрлица'};
+let selected='IMOEXF',current=null;
+const fmt=(n,d=3)=>Number.isFinite(n)?n.toLocaleString('ru-RU',{maximumFractionDigits:d}):'—';
+const dateDays=days=>{const d=new Date();d.setUTCDate(d.getUTCDate()-days);return d.toISOString().slice(0,10)};
+async function json(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status+' '+url);return r.json()}
+async function loadContract(code){
+ if(cache[code])return cache[code];
+ const meta=META[code],years=[2025,2026],files=await Promise.all(years.map(y=>json(ROOT+code+'/'+y+'.json')));
+ const records=files.flatMap(x=>x.records).sort((a,b)=>a.date.localeCompare(b.date));
+ const from=dateDays(390),till=new Date().toISOString().slice(0,10);
+ const url='https://iss.moex.com/iss/engines/futures/markets/forts/securities/'+code+'/candles.json?iss.meta=off&interval=24&from='+from+'&till='+till;
+ const payload=await json(url),table=payload.candles;
+ if(!Array.isArray(table?.columns)||!Array.isArray(table.data))throw Error(code+': некорректный ответ свечей MOEX');
+ const ix=Object.fromEntries(table.columns.map((k,i)=>[k,i]));
+ for(const k of ['begin','open','high','low','close'])if(!Number.isInteger(ix[k]))throw Error(code+': нет поля '+k);
+ const candles=table.data.map(r=>({time:Math.floor(Date.parse(String(r[ix.begin]).replace(' ','T')+'+03:00')/1000),open:Number(r[ix.open]),high:Number(r[ix.high]),low:Number(r[ix.low]),close:Number(r[ix.close]),volume:Number(r[ix.volume]||0)}));
+ cache[code]={records,candles,meta};return cache[code];
+}
+function reduceLots(lots,qty){let left=qty;while(left>0&&lots.length){const n=Math.min(left,lots[0].qty);lots[0].qty-=n;left-=n;if(!lots[0].qty)lots.shift()}return left}
+function reconstruct(data,limit){
+ const {records,candles}=data,prices=new Map(candles.map(c=>[new Date(c.time*1000).toISOString().slice(0,10),c.close]));
+ const filtered=records.filter(r=>r.date>=dateDays(limit+12)&&r.cohortsComplete===true);
+ const states={fiz:{long:[],short:[]},jur:{long:[],short:[]}},excluded={missingPrice:0,missingChanges:0};
+ let baseline=true;
+ for(const r of filtered){const price=prices.get(r.date);if(!Number.isFinite(price)){excluded.missingPrice++;continue}
+ if(baseline){baseline=false;continue}
+ for(const group of ['fiz','jur'])for(const side of ['long','short']){
+ const key='oiChange'+side[0].toUpperCase()+side.slice(1)+group[0].toUpperCase()+group.slice(1),delta=r[key],lots=states[group][side];
+ if(!Number.isSafeInteger(delta)){excluded.missingChanges++;continue}
+ if(delta>0)lots.push({price,qty:delta,date:r.date});
+ else if(delta<0)reduceLots(lots,-delta);
+ }}
+ return {states,excluded,from:filtered[0]?.date||null,to:filtered.at(-1)?.date||null};
+}
+function calculate(data,limit){
+ const meta=data.meta,last=data.candles.at(-1);if(!last)throw Error('Нет дневных цен');
+ const price=last.close,history=reconstruct(data,limit),pointValue=meta.tickValue/meta.tick,dist={long:meta.margin.long/pointValue,short:meta.margin.short/pointValue};
+ const zones={below:[],above:[]};
+ for(const group of ['fiz','jur'])for(const side of ['long','short'])for(const lot of history.states[group][side]){
+ const level=lot.price+(side==='long'?-dist.long:dist.short);if(level<=0)continue;
+ const list=side==='long'?zones.below:zones.above;
+ list.push({price:level,qty:lot.qty,cohort:group,side,entry:lot.price,date:lot.date,margin:meta.margin[side]});
  }
- function draw(x){
-  const svg=$('heat'),W=900,H=410,L=104,R=24,T=22,B=24,plotW=W-L-R,plotH=H-T-B;
-  const all=[...x.zones.below,...x.zones.above];
-  const ref=x.referencePrice;
-  let span=Math.max(ref*x.scenarioOffsetPct/100*1.8,...all.map(z=>Math.abs(z.price-ref)*1.35),ref*.001);
-  span=Math.max(span,ref*.001);
-  const min=ref-span,max=ref+span;
-  const y=p=>T+(max-p)/(max-min)*plotH;
-  const ticks=6,parts=[];
-  parts.push('<defs><linearGradient id="heatFade" x1="0" x2="1"><stop offset="0" stop-color="#2b4a9a" stop-opacity=".12"/><stop offset=".45" stop-color="#22b9c9" stop-opacity=".55"/><stop offset="1" stop-color="#ffe06a" stop-opacity=".95"/></linearGradient><filter id="glow" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="5"/></filter></defs>');
-  for(let i=0;i<=ticks;i++){const p=max-(max-min)*i/ticks,yy=y(p);parts.push('<line class="grid" x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'"/><text class="axis" x="'+(L-12)+'" y="'+(yy+4)+'" text-anchor="end">'+fmt(p,Math.min(5,Math.max(0,ref<20?4:ref<200?3:1)))+'</text>');}
-  parts.push('<text class="axis" x="'+L+'" y="13">ЦЕНА</text>');
-  parts.push('<line class="current" x1="'+L+'" y1="'+y(ref)+'" x2="'+(W-R)+'" y2="'+y(ref)+'"/><rect x="'+L+'" y="'+(y(ref)-12)+'" width="'+plotW+'" height="24" fill="#e9f4ff" opacity=".07"/><text class="current-label" x="'+(W-R-4)+'" y="'+(y(ref)-7)+'" text-anchor="end">ОПОРНАЯ '+fmt(ref)+'</text>');
-  for(const z of x.zones.below){const yy=y(z.price),c=color(z.relativeWeight),w=plotW*(.28+.68*z.relativeWeight/100);parts.push('<rect x="'+L+'" y="'+(yy-8)+'" width="'+w+'" height="16" rx="4" fill="'+c+'" opacity=".18" filter="url(#glow)"/><rect x="'+L+'" y="'+(yy-4)+'" width="'+w+'" height="8" rx="3" fill="'+c+'" opacity=".88"/><text x="'+(L+8)+'" y="'+(yy-8)+'" fill="#a9edff" font-size="10">'+fmt(z.price)+'</text>');}
-  for(const z of x.zones.above){const yy=y(z.price),c=color(z.relativeWeight),w=plotW*(.28+.68*z.relativeWeight/100);parts.push('<rect x="'+L+'" y="'+(yy-8)+'" width="'+w+'" height="16" rx="4" fill="'+c+'" opacity=".18" filter="url(#glow)"/><rect x="'+L+'" y="'+(yy-4)+'" width="'+w+'" height="8" rx="3" fill="'+c+'" opacity=".88"/><text x="'+(L+8)+'" y="'+(yy-8)+'" fill="#ffd0a6" font-size="10">'+fmt(z.price)+'</text>');}
-  if(!all.length)parts.push('<text x="'+(L+plotW/2)+'" y="'+(T+plotH/2)+'" fill="#91a2b9" font-size="15" text-anchor="middle">Нет рассчитанных зон с положительным вкладом ОИ</text>');
-  parts.push('<text class="axis" x="'+L+'" y="'+(H-5)+'">ОТНОСИТЕЛЬНАЯ ИНТЕНСИВНОСТЬ →</text>');
-  svg.innerHTML=parts.join('');
+ const merged={below:[],above:[]};
+ for(const key of ['below','above']){
+ const map=new Map();for(const z of zones[key]){const k=Math.round(z.price/meta.tick);const p=map.get(k);if(p){p.qty+=z.qty;p.groups.add(z.cohort)}else map.set(k,{...z,price:k*meta.tick,groups:new Set([z.cohort])})}
+ const arr=[...map.values()],max=Math.max(1,...arr.map(x=>x.qty));
+ merged[key]=arr.map(x=>({...x,relative:x.qty/max,groups:[...x.groups]})).sort((a,b)=>a.price-b.price);
  }
- function select(code){
-  selected=code;document.querySelectorAll('.instrument').forEach(b=>b.classList.toggle('active',b.dataset.code===code));
-  if(!report||!report.instruments[code])return;
-  const x=report.instruments[code];
-  $('chartTitle').textContent=labels[code]+' · тепловая карта';
-  $('reference').textContent=fmt(x.referencePrice);
-  $('buffer').textContent=fmt(x.scenarioOffsetPct,3)+'%';
-  $('lastbar').textContent=x.lastClosedBar;
-  $('session').textContent=x.session;
-  $('q-'+code).textContent=fmt(x.referencePrice);
-  renderList('below',x.zones.below);renderList('above',x.zones.above);draw(x);
- }
- async function load(){
-  $('status').textContent='Обновление…';
-  try{
-   const res=await fetch(URL+'?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);
-   const r=await res.json();
-   if(r.version!==1||r.method!=='oi-m5-v3.1-live-scenario'||r.status!=='provisional')throw Error('Нет доступного предварительного снимка');
-   const age=Date.now()-Date.parse(r.checkedAt);
-   if(!Number.isFinite(age)||age< -60000||age>25*60*1000)throw Error('Снимок устарел');
-   for(const c of codes){const x=r.instruments?.[c];if(!x||!Number.isFinite(x.referencePrice)||x.bars!==12||!x.zones||!Array.isArray(x.zones.below)||!Array.isArray(x.zones.above))throw Error('Неполные данные '+c);}
-   report=r;for(const c of codes)$('q-'+c).textContent=fmt(r.instruments[c].referencePrice);
-   $('status').textContent='Предварительные данные · '+new Date(r.checkedAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'})+' МСК';
-   select(selected);
-  }catch(e){$('status').innerHTML='<span class="error">'+esc(e.message||String(e))+'</span>';}
- }
- document.querySelectorAll('.instrument').forEach(b=>b.addEventListener('click',()=>select(b.dataset.code)));
- load();setInterval(()=>{if(document.visibilityState==='visible')return load();},60000);
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')return load();});
+ return {price,history,dist,merged,asOf:last.time};
+}
+function draw(x){
+ const svg=$('heat'),W=960,H=460,L=105,R=25,T=25,B=25,all=[...x.below,...x.above],ref=current.price;
+ const selectedZones=all.filter(z=>( $('cohort').value==='all'||z.cohort===$('cohort').value)&&($('side').value==='all'||z.side===$('side').value));
+ const maxDistance=Math.max(ref*.02,...selectedZones.map(z=>Math.abs(z.price-ref)),1),lo=ref-maxDistance*1.12,hi=ref+maxDistance*1.12,y=p=>T+(hi-p)/(hi-lo)*(H-T-B),plotW=W-L-R,parts=[];
+ for(let i=0;i<=8;i++){const p=hi-(hi-lo)*i/8,yy=y(p);parts.push('<line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" stroke="#293a50" stroke-dasharray="3 5"/><text x="'+(L-10)+'" y="'+(yy+4)+'" fill="#91a2b9" font-size="11" text-anchor="end">'+fmt(p,codeDecimals(selected))+'</text>')}
+ parts.push('<line x1="'+L+'" y1="'+y(ref)+'" x2="'+(W-R)+'" y2="'+y(ref)+'" stroke="#fff" stroke-dasharray="6 4"/><text x="'+(W-R-5)+'" y="'+(y(ref)-7)+'" fill="#fff" font-size="11" text-anchor="end">ТЕКУЩАЯ '+fmt(ref,codeDecimals(selected))+'</text>');
+ for(const z of selectedZones){const yy=y(z.price),w=plotW*(.12+.82*z.relative),color=z.side==='long'?'#42d9ff':'#ffad65';parts.push('<rect x="'+L+'" y="'+(yy-5)+'" width="'+w+'" height="10" rx="3" fill="'+color+'" opacity=".75"/><text x="'+(L+5)+'" y="'+(yy-7)+'" fill="'+color+'" font-size="10">'+fmt(z.price,codeDecimals(selected))+'</text>')}
+ if(!selectedZones.length)parts.push('<text x="'+(L+plotW/2)+'" y="'+(H/2)+'" fill="#91a2b9" text-anchor="middle">Нет реконструированных уровней для выбранного фильтра</text>');
+ parts.push('<text x="'+L+'" y="14" fill="#91a2b9" font-size="11">ЦЕНА</text>');
+ svg.innerHTML=parts.join('');
+}
+function codeDecimals(code){return code==='IMOEXF'?1:code==='CNYRUBF'?3:2}
+function list(id,zones,side){
+ const group=$('cohort').value,which=$('side').value;
+ const arr=zones.filter(z=>(group==='all'||z.cohort===group)&&(which==='all'||z.side===which)).sort((a,b)=>b.qty-a.qty).slice(0,15);
+ $(id).innerHTML=arr.length?arr.map(z=>'<div class="zone"><div><b>'+fmt(z.price,codeDecimals(selected))+'</b><div class="muted" style="font-size:11px">'+names[z.cohort]+' · вход '+fmt(z.entry,codeDecimals(selected))+' · '+z.date+'</div><div class="bar"><i style="width:'+(z.relative*100)+'%"></i></div></div><b>'+fmt(z.qty,0)+' контр.</b></div>').join(''):'<div class="muted">Нет данных для фильтра.</div>';
+}
+function render(){
+ const m=current.data.meta,x=current.result;
+ $('heading').textContent=selected+' · уровни потенциального маржинального закрытия';
+ $('price').textContent=fmt(x.price,codeDecimals(selected));
+ $('margin').textContent=fmt(m.margin.long,2)+' / '+fmt(m.margin.short,2);
+ $('move').textContent=fmt(x.dist.long,codeDecimals(selected))+' / '+fmt(x.dist.short,codeDecimals(selected))+' п.';
+ $('history').textContent=x.history.from+' — '+x.history.to;
+ list('below',x.merged.below,'long');list('above',x.merged.above,'short');draw(x.merged);
+}
+async function choose(code){
+ selected=code;document.querySelectorAll('.instrument').forEach(b=>b.classList.toggle('active',b.dataset.code===code));
+ $('status').textContent='Загружаю '+code+'…';
+ try{const data=await loadContract(code);const result=calculate(data,Number($('period').value));current={data,result};render();$('status').textContent='MOEX · цены '+new Date(result.asOf*1000).toLocaleDateString('ru-RU')+' · ГО на 26.12.2026';}
+ catch(e){$('status').innerHTML='<span class="error">'+String(e.message||e).replace(/[&<>]/g,'')+'</span>'}
+}
+document.querySelectorAll('.instrument').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.code)));
+for(const id of ['cohort','side','period'])$(id).addEventListener('change',()=>{if(current){current.result=calculate(current.data,Number($('period').value));render()}});
+choose(selected);
 })();
-</script>
-</body>
-</html>
+</script></body></html>
