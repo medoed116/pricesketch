@@ -37,9 +37,10 @@ const fetchMock=async url=>{
  }})};
  const code=['IMOEXF','CNYRUBF','USDRUBF'].find(x=>url.includes('/'+x+'/'));
  if(!code)throw Error('Unexpected fetch '+url);
+ if(url.endsWith('/2025.json'))return {ok:true,json:async()=>({version:2,records:[]})};
  const records=[
   {date:'2026-12-28',secId:code,longFiz:100,shortFiz:100,longJur:50,shortJur:50,longTotal:150,shortTotal:150,openInterest:150,cohortsComplete:true,oiChangeLongFiz:0,oiChangeShortFiz:0,oiChangeLongJur:0,oiChangeShortJur:0},
-  {date:'2026-12-29',secId:code,longFiz:110,shortFiz:105,longJur:52,shortJur:53,longTotal:162,shortTotal:158,openInterest:162,cohortsComplete:true,oiChangeLongFiz:10,oiChangeShortFiz:5,oiChangeLongJur:2,oiChangeShortJur:3}
+  {date:'2026-12-29',secId:code,longFiz:110,shortFiz:107,longJur:52,shortJur:55,longTotal:162,shortTotal:162,openInterest:162,cohortsComplete:true,oiChangeLongFiz:10,oiChangeShortFiz:5,oiChangeLongJur:2,oiChangeShortJur:3}
  ];
  return {ok:true,json:async()=>({version:2,records})};
 };
