@@ -49,39 +49,63 @@ jobs:
           done
           echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
           echo "MOEX_CURL_CA_BUNDLE=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
-      - name: Probe official ISS date-range endpoint
+      - name: Probe official ISS date-range endpoint with pagination
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p moex-range-probe
+          mkdir -p moex-range-probe/pages
           for asset in IMOEX CNY Si; do
-            url="https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/$asset.json?from=2019-01-01&till=2026-12-28&iss.meta=off"
-            code=$(curl --silent --show-error --location --connect-timeout 20 --max-time 60 --retry 3 --retry-all-errors --cacert "$RUNNER_TEMP/moex-ca/bundle.pem" --output "moex-range-probe/$asset.json" --write-out '%{http_code}' "$url")
-            echo "$asset HTTP $code bytes $(wc -c < "moex-range-probe/$asset.json")"
+            start=0
+            while [ "$start" -lt 10000 ]; do
+              file="moex-range-probe/pages/$asset-$start.json"
+              url="https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/$asset.json?from=2019-01-01&till=2026-12-28&iss.meta=off&limit=500&start=$start"
+              curl --fail --show-error --silent --location --connect-timeout 20 --max-time 60 --retry 3 --retry-all-errors --cacert "$RUNNER_TEMP/moex-ca/bundle.pem" --output "$file" "$url"
+              count=$(node -e "const j=require('./$file');process.stdout.write(String(j.open_positions?.data?.length||0))")
+              echo "$asset start=$start rows=$count"
+              if [ "$count" -lt 500 ]; then break; fi
+              start=$((start+500))
+            done
+            ASSET="$asset" node - <<'NODE'
+            const fs=require('fs'),asset=process.env.ASSET;
+            const pages=fs.readdirSync('moex-range-probe/pages').filter(x=>x.startsWith(asset+'-')).sort((a,b)=>Number(a.match(/-(\\d+)\\.json$/)[1])-Number(b.match(/-(\\d+)\\.json$/)[1]));
+            let columns=null,rows=[];
+            for(const file of pages){
+              const section=JSON.parse(fs.readFileSync('moex-range-probe/pages/'+file,'utf8')).open_positions;
+              if(!Array.isArray(section?.columns)||!Array.isArray(section?.data))throw Error('Malformed ISS page '+file);
+              if(columns&&JSON.stringify(columns)!==JSON.stringify(section.columns))throw Error('ISS columns changed between pages');
+              columns=section.columns;rows.push(...section.data);
+            }
+            const seen=new Set();
+            for(const row of rows){const key=row[columns.indexOf('tradedate')]+'|'+row[columns.indexOf('is_fiz')];if(seen.has(key))throw Error('Duplicate date/cohort '+key);seen.add(key);}
+            fs.writeFileSync('moex-range-probe/'+asset+'.json',JSON.stringify({open_positions:{columns,data:rows}}));
+            const dates=[...new Set(rows.map(r=>r[columns.indexOf('tradedate')]))].sort();
+            console.log(asset,'rows',rows.length,'dates',dates.length,'first',dates[0],'last',dates.at(-1));
+            NODE
           done
-          for start in 0 500; do
-            url="https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/Si.json?from=2019-01-01&till=2026-12-28&iss.meta=off&limit=500&start=$start"
-            code=$(curl --silent --show-error --location --connect-timeout 20 --max-time 60 --retry 3 --retry-all-errors --cacert "$RUNNER_TEMP/moex-ca/bundle.pem" --output "moex-range-probe/Si-page-$start.json" --write-out '%{http_code}' "$url")
-            echo "Si page start=$start HTTP $code bytes $(wc -c < "moex-range-probe/Si-page-$start.json")"
-          done
-          node - <<'NODE'
-          const fs=require('fs');
-          for(const asset of ['IMOEX','CNY','Si']){
-            const p='moex-range-probe/'+asset+'.json';
-            try{
-              const j=JSON.parse(fs.readFileSync(p,'utf8'));
-              const s=j.open_positions||{};
-              const idx=Object.fromEntries((s.columns||[]).map((k,i)=>[k,i]));
-              const dates=[...new Set((s.data||[]).map(r=>r[idx.tradedate]))].sort();
-              console.log(asset,'columns',s.columns,'rows',(s.data||[]).length,'dates',dates.length,'first',dates[0],'last',dates.at(-1),'sample',JSON.stringify((s.data||[]).slice(0,2)));
-            }catch(e){console.log(asset,'parse error',e.message,fs.readFileSync(p,'utf8').slice(0,500));}
-          }
-          NODE
       - uses: actions/upload-artifact@v4
         with:
           name: moex-positioning-range-probe
           path: moex-range-probe/
           retention-days: 14
+      - name: Validate full-range archive importer
+        run: node scripts/moex-positioning-range-import.test.cjs
+      - name: Build complete annual history archive
+        run: node scripts/moex-positioning-range-import.cjs moex-range-probe moex-history-archive
+      - name: Persist annual archive to dedicated data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p data/moex-positioning-history
+          cp -R moex-history-archive/. data/moex-positioning-history/
+          cd data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add moex-positioning-history/
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Backfill complete MOEX daily positioning archive"
+          git push origin HEAD:data/moex-positioning-v3-3-history
       - name: Validate daily history collector
         run: node scripts/moex-positioning-history.test.cjs
       - name: Load persistent history from dedicated data branch
