@@ -1,7 +1,14 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { attributes, titleOf, candidate, scanCandidates } = require('./moex-open-positions-discovery.cjs');
+const { sectionOf, attributes, titleOf, candidate, scanCandidates } = require('./moex-open-positions-discovery.cjs');
 
+assert.deepEqual(sectionOf([{ charsetinfo: { name: 'utf-8' } }, { openpositions: [{ asset_code: 'TEST', tradedate: '2026-12-29' }] }], 'openpositions'), {
+  openpositions: [{ asset_code: 'TEST', tradedate: '2026-12-29' }]
+});
+assert.deepEqual(sectionOf([{ charsetinfo: { name: 'utf-8' } }, { assets: [{ asset_code: 'IMOEX' }] }], 'assets'), {
+  assets: [{ asset_code: 'IMOEX' }]
+});
+assert.equal(sectionOf([{ charsetinfo: { name: 'utf-8' } }, { openpositions: [] }], 'assets'), null);
 assert.deepEqual(attributes('<script src="/a.js"></script><a href="/export.csv?x=1">x</a>', 'src'), ['/a.js']);
 assert.equal(titleOf('<title>MOEX · Open Positions</title>'), 'MOEX · Open Positions');
 assert.deepEqual(candidate('/export.csv?code=IMOEXF', 'https://www.moex.com/page'), {
