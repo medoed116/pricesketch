@@ -6,7 +6,7 @@ function bins(count=12){
  const first=Date.parse('2026-12-27T18:00:00+03:00');
  return Array.from({length:count},(_,i)=>({start:new Date(first+i*300000+3*60*60*1000).toISOString().slice(0,16).replace('T',' ')}));
 }
-const history=Object.fromEntries(['IMOEXF','CNYRUBF','USDRUBF'].map(code=>[code,[{code,status:'open',base:1,bins:bins()}]]));
+const history=Object.fromEntries(['IMOEXF','CNYRUBF','USDRUBF'].map(code=>[code,[{code,status:'open',base:1,last:'2026-12-27 18:59:00',bins:bins()}]]));
 const db={version:1,checkedAt,errors:[],history};
 assert.equal(contiguousClosedBars(db.history.IMOEXF[0],now,now),12);
 for(const event of ['schedule','workflow_run']){
@@ -23,6 +23,10 @@ for(const event of ['schedule','workflow_run']){
  assert(shouldCollect(event,gap,now));
  const incomplete=structuredClone(db);incomplete.history.IMOEXF[0].bins.push({start:'2026-12-27 19:00'});
  assert.equal(contiguousClosedBars(incomplete.history.IMOEXF[0],now,now),12);
+ const stale=structuredClone(db);stale.history.CNYRUBF[0].last='2026-12-27 18:20:00';
+ assert(shouldCollect(event,stale,now),'stale trade tape must force collection');
+ const future=structuredClone(db);future.history.CNYRUBF[0].last='2026-12-27 19:05:00';
+ assert(shouldCollect(event,future,now),'future-dated trade must force collection');
 }
 for(const event of ['workflow_dispatch','push'])assert(shouldCollect(event,db,now));
 console.log('M5: резерв, свежесть, 12 закрытых непрерывных баров, гэпы и ручной запуск проверены');
