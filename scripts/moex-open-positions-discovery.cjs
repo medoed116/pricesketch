@@ -129,15 +129,15 @@ function findOpenPositionEvidence(source) {
 
 function findApiCallEvidence(source) {
   const patterns = [
-    /fetchOpenPositionsData[\\s\\S]{0,1800}/gi,
-    /open-position-online[\\s\\S]{0,900}/gi,
-    /open-position\\/instruments[\\s\\S]{0,700}/gi
+    new RegExp('fetchOpenPositionsData[\\s\\S]{0,1800}', 'gi'),
+    new RegExp('open-position-online[\\s\\S]{0,900}', 'gi'),
+    new RegExp('open-position[/]instruments[\\s\\S]{0,700}', 'gi')
   ];
   const found = [];
   const seen = new Set();
   for (const re of patterns) {
     for (const match of source.matchAll(re)) {
-      const snippet = match[0].replace(/\\s+/g, ' ').trim();
+      const snippet = match[0].replace(/\s+/g, ' ').trim();
       if (!seen.has(snippet)) {
         seen.add(snippet);
         found.push(snippet);
