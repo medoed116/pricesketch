@@ -55,7 +55,7 @@ const fetchMock=async url=>{
 };
 async function settle(){for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve))}
 async function main(){
- vm.runInNewContext(scripts[0][1],{document,fetch:fetchMock,Date});
+ vm.runInNewContext(scripts[0],{document,fetch:fetchMock,Date});
  await settle();
  assert.match(elements.status.textContent,/MOEX/);
  assert.match(elements.price.textContent,/2.?171/);
