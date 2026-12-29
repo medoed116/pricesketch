@@ -26,7 +26,8 @@ function payload(asset, date='2026-12-29', time='19:31:00') {
 for (const meta of INSTRUMENTS) {
   const x = normalizeInstrument(meta, payload(meta.assetCode));
   assert.equal(x.longTotal, x.shortTotal);
-  assert.equal(x.total, x.longTotal + x.shortTotal);
+  assert.equal(x.total, x.longTotal);
+  assert.equal(x.grossSides, x.longTotal + x.shortTotal);
   assert.equal(x.tradedAt, '2026-12-29 19:31:00');
 }
 assert.throws(() => normalizeInstrument(INSTRUMENTS[0], payload('WRONG')), /нужного актива/);
