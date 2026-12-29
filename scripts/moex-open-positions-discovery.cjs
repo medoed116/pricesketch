@@ -1,0 +1,158 @@
+'use strict';
+
+// Read-only discovery of MOEX's official open-position export contract.
+// Uses Node's normal TLS verification plus the isolated CA bundle prepared
+// by the existing mmu7-live-iss workflow. No cookies, credentials or writes.
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PAGES = [
+  ['IMOEXF', 'https://www.moex.com/ru/derivatives/perpetual-futures/IMOEXF'],
+  ['CNYRUBF', 'https://www.moex.com/ru/derivatives/perpetual-futures/CNYRUBF'],
+  ['USDRUBF', 'https://www.moex.com/ru/derivatives/perpetual-futures/USDRUBF'],
+  ['OPEN_POSITIONS', 'https://www.moex.com/ru/derivatives/open-positions']
+];
+const MAX_HTML = 5 * 1024 * 1024;
+const MAX_SCRIPT = 4 * 1024 * 1024;
+const MAX_SCRIPTS = 24;
+const TIMEOUT_MS = 20000;
+const allowedHost = host => host === 'moex.com' || host.endsWith('.moex.com');
+
+async function readLimited(response, maxBytes) {
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new Error('Ответ превышает лимит ' + maxBytes + ' байт');
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function get(url, maxBytes) {
+  const requested = new URL(url);
+  if (requested.protocol !== 'https:' || !allowedHost(requested.hostname)) {
+    throw new Error('Запрещённый URL: ' + requested.origin);
+  }
+  const response = await fetch(requested, {
+    redirect: 'follow',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    headers: { 'user-agent': 'PriceSketch-MOEX-source-audit/1.0', accept: 'text/html,application/javascript,*/*;q=0.5' }
+  });
+  const finalUrl = new URL(response.url);
+  if (!allowedHost(finalUrl.hostname) || finalUrl.protocol !== 'https:') {
+    throw new Error('Недопустимый redirect: ' + finalUrl.origin);
+  }
+  if (!response.ok) throw new Error('HTTP ' + response.status + ' для ' + requested.pathname);
+  const body = await readLimited(response, maxBytes);
+  return { status: response.status, url: finalUrl.href, headers: {
+    contentType: response.headers.get('content-type'),
+    lastModified: response.headers.get('last-modified'),
+    cacheControl: response.headers.get('cache-control'),
+    date: response.headers.get('date')
+  }, body };
+}
+
+function attributes(html, name) {
+  const values = [];
+  const re = new RegExp('\\b' + name + '\\s*=\\s*(["\\'])(.*?)\\1', 'gi');
+  for (const match of html.matchAll(re)) values.push(match[2].replace(/&amp;/g, '&'));
+  return values;
+}
+function titleOf(html) {
+  return html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() ?? null;
+}
+function candidate(value, base) {
+  try {
+    const url = new URL(value.replace(/\\u002f/g, '/').replace(/\\\//g, '/'), base);
+    if (url.protocol !== 'https:' || !allowedHost(url.hostname)) return null;
+    const pathAndQuery = url.pathname + (url.search ? '?' + [...url.searchParams.keys()].sort().join('&') : '');
+    return { origin: url.origin, path: pathAndQuery };
+  } catch { return null; }
+}
+function scanCandidates(source, base) {
+  const found = new Map();
+  const patterns = [
+    /(?:https?:)?\/\/[^"'\\\s<>]+/gi,
+    /(?:\/[A-Za-z0-9_./?=&%-]{3,})/g
+  ];
+  for (const re of patterns) {
+    for (const match of source.matchAll(re)) {
+      const raw = match[0].replace(/\\u0026/g, '&').replace(/[),;]+$/, '');
+      if (!/(csv|xlsx|download|export|open.?positions|position|\/api\/|\/iss\/)/i.test(raw)) continue;
+      const item = candidate(raw, base);
+      if (item) found.set(item.origin + item.path, item);
+    }
+  }
+  return [...found.values()].slice(0, 120);
+}
+
+async function inspectPage(label, url) {
+  const page = await get(url, MAX_HTML);
+  const scripts = [...new Set(attributes(page.body, 'src')
+    .filter(x => /\.js(?:[?#]|$)/i.test(x))
+    .map(x => new URL(x, page.url).href)
+    .filter(x => allowedHost(new URL(x).hostname)))].slice(0, MAX_SCRIPTS);
+  const anchors = attributes(page.body, 'href')
+    .map(x => candidate(x, page.url)).filter(Boolean);
+  const candidates = new Map(scanCandidates(page.body, page.url).map(x => [x.origin + x.path, x]));
+  for (const item of anchors) {
+    if (/(csv|xlsx|download|export|open.?positions|position|\/api\/|\/iss\/)/i.test(item.path)) {
+      candidates.set(item.origin + item.path, item);
+    }
+  }
+  const scriptResults = [];
+  for (const src of scripts) {
+    try {
+      const js = await get(src, MAX_SCRIPT);
+      const matches = scanCandidates(js.body, js.url);
+      for (const item of matches) candidates.set(item.origin + item.path, item);
+      scriptResults.push({ path: new URL(js.url).pathname, status: js.status, bytes: Buffer.byteLength(js.body), candidateCount: matches.length });
+    } catch (error) {
+      scriptResults.push({ path: new URL(src).pathname, error: String(error.message).slice(0, 240) });
+    }
+  }
+  return {
+    label, requestedUrl: url, finalUrl: page.url, status: page.status,
+    title: titleOf(page.body), bytes: Buffer.byteLength(page.body), headers: page.headers,
+    scriptCount: scripts.length, scripts: scriptResults,
+    exportAndApiCandidates: [...candidates.values()].slice(0, 160)
+  };
+}
+
+async function main() {
+  const results = [];
+  for (const [label, url] of PAGES) {
+    try {
+      const result = await inspectPage(label, url);
+      results.push(result);
+      console.log(label, result.status, 'htmlBytes=', result.bytes,
+        'scripts=', result.scriptCount, 'candidates=', result.exportAndApiCandidates.length);
+    } catch (error) {
+      results.push({ label, requestedUrl: url, error: String(error.message).slice(0, 500) });
+      console.error(label, 'FAILED:', error.message);
+    }
+  }
+  const report = {
+    version: 1,
+    checkedAt: new Date().toISOString(),
+    method: 'official-moex-page-and-first-party-script-discovery',
+    tls: 'Node certificate verification enabled; NODE_EXTRA_CA_CERTS supplied by existing workflow',
+    credentialsUsed: false,
+    results
+  };
+  fs.mkdirSync('artifacts', { recursive: true });
+  fs.writeFileSync(path.join('artifacts', 'moex-open-positions-discovery.json'), JSON.stringify(report, null, 2) + '\n');
+  if (results.length !== PAGES.length || results.some(x => x.error || x.status !== 200)) {
+    process.exitCode = 1;
+  }
+}
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { attributes, titleOf, candidate, scanCandidates };
