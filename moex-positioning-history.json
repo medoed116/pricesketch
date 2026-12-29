@@ -1,7 +1,7 @@
 {
   "version": 1,
   "method": "moex-open-position-daily-history-v1",
-  "checkedAt": "2026-12-29T19:54:39.769Z",
+  "checkedAt": "2026-12-29T19:55:19.347Z",
   "source": "MOEX official open-position historical API",
   "granularity": "daily",
   "records": [
