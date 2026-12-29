@@ -23,7 +23,7 @@ def fixture(checked_at=None):
         instruments[code] = {"secId": code, "assetCode": asset, "label": label,
             "tradedAt": "2026-12-29 20:01:00", "longFiz": lf, "shortFiz": sf,
             "longJur": lj, "shortJur": sj, "total": total,
-            "longTotal": total, "shortTotal": total}
+            "grossSides": total * 2, "longTotal": total, "shortTotal": total}
     return {"version": 1, "method": "moex-open-position-online-v1",
             "checkedAt": checked_at, "sourceUpdate": "2026-12-29 20:01:00 MSK",
             "instruments": instruments}
