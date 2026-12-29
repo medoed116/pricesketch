@@ -15,30 +15,46 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe MOEX ISS HTTPS and JSON response
+      - name: Download and validate official Russian Trusted CA chain
         shell: bash
         run: |
-          set +e
-          URL='https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01&till=2026-12-30'
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 30 \
+            https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
+            -o /tmp/russian_trusted_root_ca.crt
+          curl --fail --silent --show-error --location --max-time 30 \
+            https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt \
+            -o /tmp/russian_trusted_sub_ca.crt
+          echo '=== Root CA subject and fingerprint ==='
+          openssl x509 -in /tmp/russian_trusted_root_ca.crt -noout -subject -issuer -fingerprint -sha256
+          echo '=== Intermediate CA subject and fingerprint ==='
+          openssl x509 -in /tmp/russian_trusted_sub_ca.crt -noout -subject -issuer -fingerprint -sha256
+          echo '=== Verify intermediate against official root ==='
+          openssl verify -CAfile /tmp/russian_trusted_root_ca.crt /tmp/russian_trusted_sub_ca.crt
+          cat /tmp/russian_trusted_root_ca.crt /tmp/russian_trusted_sub_ca.crt > /tmp/moex-ca-bundle.pem
+
+      - name: Probe MOEX ISS using verified CA bundle
+        shell: bash
+        env:
+          MOEX_URL: https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01&till=2026-12-30
+          NODE_EXTRA_CA_CERTS: /tmp/russian_trusted_root_ca.crt
+        run: |
+          set -euo pipefail
           echo '=== curl TLS + HTTP probe ==='
-          curl --verbose --location --max-time 30 --output /tmp/moex.json --write-out '\nHTTP_STATUS=%{http_code}\nTLS_VERIFY=%{ssl_verify_result}\nREMOTE_IP=%{remote_ip}\n' "$URL" 2>&1
-          CURL_EXIT=$?
-          echo "CURL_EXIT=$CURL_EXIT"
+          curl --verbose --cacert /tmp/moex-ca-bundle.pem --location --max-time 30 \
+            --output /tmp/moex.json \
+            --write-out '\nHTTP_STATUS=%{http_code}\nTLS_VERIFY=%{ssl_verify_result}\nREMOTE_IP=%{remote_ip}\n' \
+            "$MOEX_URL"
           echo '=== response preview ==='
-          if [ -f /tmp/moex.json ]; then head -c 500 /tmp/moex.json; echo; fi
+          head -c 700 /tmp/moex.json
+          echo
           echo '=== Node fetch probe ==='
           node --input-type=module -e "
             const u = process.env.MOEX_URL;
-            try {
-              const r = await fetch(u);
-              console.log('NODE_HTTP_STATUS=' + r.status);
-              console.log('CONTENT_TYPE=' + (r.headers.get('content-type') || ''));
-              const t = await r.text();
-              console.log('BODY_PREVIEW=' + t.slice(0, 500));
-            } catch (e) {
-              console.log('NODE_FETCH_ERROR=' + (e.cause?.code || e.name) + ': ' + e.message);
-              process.exitCode = 1;
-            }
-          " 
-        env:
-          MOEX_URL: https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01&till=2026-12-30
+            const r = await fetch(u);
+            console.log('NODE_HTTP_STATUS=' + r.status);
+            console.log('CONTENT_TYPE=' + (r.headers.get('content-type') || ''));
+            const t = await r.text();
+            console.log('BODY_PREVIEW=' + t.slice(0, 700));
+            if (!r.ok) process.exitCode = 1;
+          "
