@@ -59,6 +59,11 @@ jobs:
             code=$(curl --silent --show-error --location --connect-timeout 20 --max-time 60 --retry 3 --retry-all-errors --cacert "$RUNNER_TEMP/moex-ca/bundle.pem" --output "moex-range-probe/$asset.json" --write-out '%{http_code}' "$url")
             echo "$asset HTTP $code bytes $(wc -c < "moex-range-probe/$asset.json")"
           done
+          for start in 0 500; do
+            url="https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/Si.json?from=2019-01-01&till=2026-12-28&iss.meta=off&limit=500&start=$start"
+            code=$(curl --silent --show-error --location --connect-timeout 20 --max-time 60 --retry 3 --retry-all-errors --cacert "$RUNNER_TEMP/moex-ca/bundle.pem" --output "moex-range-probe/Si-page-$start.json" --write-out '%{http_code}' "$url")
+            echo "Si page start=$start HTTP $code bytes $(wc -c < "moex-range-probe/Si-page-$start.json")"
+          done
           node - <<'NODE'
           const fs=require('fs');
           for(const asset of ['IMOEX','CNY','Si']){
