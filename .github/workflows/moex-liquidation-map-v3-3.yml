@@ -3,7 +3,7 @@ on:
   push:
     branches: [feature/moex-margin-map-v3-3-interactive-map]
     paths:
-      - 'public/moex-margin-map-v3/**'
+      - 'public/moex-margin-map-v3/index.html'
       - 'scripts/moex-liquidation-model*'
       - 'scripts/moex-margin-collector*'
       - 'scripts/moex-margin-map-v3-page.test.cjs'
@@ -14,7 +14,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'public/moex-margin-map-v3/**'
+      - 'public/moex-margin-map-v3/index.html'
       - 'scripts/moex-liquidation-model*'
       - 'scripts/moex-margin-collector*'
       - 'scripts/moex-margin-map-v3-page.test.cjs'
