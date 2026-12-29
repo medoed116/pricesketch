@@ -51,6 +51,7 @@ async function main(){
  assert.match(elements.status.textContent,/MOEX/);
  assert.match(elements.price.textContent,/2.?171/);
  assert.match(elements.heat.innerHTML,/ТЕКУЩАЯ/);
+ console.log('runtime-debug',{price:elements.price.textContent,margin:elements.margin.textContent,move:elements.move.textContent,history:elements.history.textContent,below:elements.below.innerHTML,above:elements.above.innerHTML,calls});
  assert.match(elements.below.innerHTML,/Физлица/);
  assert.match(elements.above.innerHTML,/Физлица/);
  assert.match(elements.heading.textContent,/IMOEXF/);
