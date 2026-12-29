@@ -2,6 +2,7 @@ services:
   - type: web
     name: pricesketch-moex-positioning
     runtime: static
+    autoDeployTrigger: checksPass
     buildCommand: "echo 'Static MOEX map: no build step required'"
     staticPublishPath: ./public/moex-margin-map-v3-2
     headers:
