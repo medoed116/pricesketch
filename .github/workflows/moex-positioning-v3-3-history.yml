@@ -32,7 +32,19 @@ concurrency:
   group: moex-positioning-v3-3-history
   cancel-in-progress: false
 jobs:
+  pull-request-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node scripts/moex-positioning-range-import.test.cjs
+      - run: node scripts/moex-positioning-history.test.cjs
+      - run: node scripts/moex-positioning-history-merge.test.cjs
   collect:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
