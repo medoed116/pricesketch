@@ -267,7 +267,7 @@ jobs:
 
   moex-open-positions-discovery:
     name: moex-open-positions-discovery
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/moex-margin-map-v3-2-data-model')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
