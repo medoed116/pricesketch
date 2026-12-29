@@ -1,28 +1,52 @@
-name: MOEX liquidation map V3.3
+name: MOEX liquidation map V3.3 and official margin data
 on:
   push:
-    branches:
-      - feature/moex-margin-map-v3-3-interactive-map
+    branches: [feature/moex-margin-map-v3-3-interactive-map]
     paths:
       - 'public/moex-margin-map-v3/**'
       - 'scripts/moex-liquidation-model*'
+      - 'scripts/moex-margin-collector*'
       - 'scripts/moex-margin-map-v3-page.test.cjs'
       - '.github/workflows/moex-liquidation-map-v3-3.yml'
   pull_request:
+    branches: [main]
     paths:
       - 'public/moex-margin-map-v3/**'
       - 'scripts/moex-liquidation-model*'
+      - 'scripts/moex-margin-collector*'
       - 'scripts/moex-margin-map-v3-page.test.cjs'
       - '.github/workflows/moex-liquidation-map-v3-3.yml'
+permissions:
+  contents: write
 jobs:
-  test:
+  test-and-refresh-margin:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: node scripts/moex-liquidation-model.test.cjs
+      - run: node scripts/moex-margin-collector.test.cjs
       - run: node scripts/moex-margin-map-v3-page.test.cjs
+      - name: Refresh official MOEX margin snapshot
+        run: node scripts/moex-margin-collector.cjs public/moex-margin-map-v3/margin.json
+      - name: Commit updated margin snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- public/moex-margin-map-v3/margin.json; then
+            echo "MOEX margin snapshot is unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/moex-margin-map-v3/margin.json
+          git commit -m "Refresh official MOEX futures margin rates"
+          git push origin HEAD:\${GITHUB_REF_NAME}
