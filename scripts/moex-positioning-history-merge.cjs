@@ -7,7 +7,7 @@ const INSTRUMENTS = Object.freeze([
   { secId: 'CNYRUBF', assetCode: 'CNY' },
   { secId: 'USDRUBF', assetCode: 'Si' }
 ]);
-const isDate = value => typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value);
+const isDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 const isInt = value => Number.isSafeInteger(value) && value >= 0;
 
 function toArchiveRecord(item, meta) {
