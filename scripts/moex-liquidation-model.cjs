@@ -101,7 +101,7 @@ function buildMap({ records, candles, code, referencePrice, initialMargin, stepP
       const key = side === 'long' ? 'below' : 'above';
       const weight = lot.quantity;
       zones[key].push({ price: level, entryPrice: lot.price, quantity: weight,
-        cohort: c.id, cohortLabel: c.label, side, entryDate: lot.date, marginRub });
+        cohort: c.id, cohortLabel: c.label, side, entryDate: lot.date, marginRub, baseline: lot.baseline === true });
       totalWeight += weight;
     }
   }
