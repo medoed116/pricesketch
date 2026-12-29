@@ -1,9 +1,9 @@
 {
   "version": 1,
   "method": "moex-open-position-online-v1",
-  "checkedAt": "2026-12-29T17:03:47.409Z",
+  "checkedAt": "2026-12-29T17:07:34.789Z",
   "source": "MOEX official open-position online API",
-  "sourceUpdate": "2026-12-29 20:01:00 MSK",
+  "sourceUpdate": "2026-12-29 20:06:00 MSK",
   "refreshIntervalMinutes": 5,
   "disclaimer": "Наблюдаемые агрегированные позиции; не индивидуальные маржинальные требования и не цены ликвидации.",
   "instruments": {
@@ -11,40 +11,43 @@
       "secId": "IMOEXF",
       "assetCode": "IMOEX",
       "label": "Индекс МосБиржи",
-      "tradedAt": "2026-12-29 20:01:00",
-      "longFiz": 877264,
-      "shortFiz": 712411,
-      "longJur": 105571,
-      "shortJur": 270424,
-      "total": 1965670,
-      "longTotal": 982835,
-      "shortTotal": 982835
+      "tradedAt": "2026-12-29 20:06:00",
+      "longFiz": 874597,
+      "shortFiz": 708823,
+      "longJur": 102623,
+      "shortJur": 268397,
+      "total": 977220,
+      "grossSides": 1954440,
+      "longTotal": 977220,
+      "shortTotal": 977220
     },
     "CNYRUBF": {
       "secId": "CNYRUBF",
       "assetCode": "CNY",
       "label": "Юань / рубль",
-      "tradedAt": "2026-12-29 20:01:00",
-      "longFiz": 5160623,
-      "shortFiz": 475426,
-      "longJur": 14496456,
-      "shortJur": 19181653,
-      "total": 39314158,
-      "longTotal": 19657079,
-      "shortTotal": 19657079
+      "tradedAt": "2026-12-29 20:06:00",
+      "longFiz": 5157371,
+      "shortFiz": 474364,
+      "longJur": 14496238,
+      "shortJur": 19179245,
+      "total": 19653609,
+      "grossSides": 39307218,
+      "longTotal": 19653609,
+      "shortTotal": 19653609
     },
     "USDRUBF": {
       "secId": "USDRUBF",
       "assetCode": "Si",
       "label": "Доллар / рубль",
-      "tradedAt": "2026-12-29 20:01:00",
-      "longFiz": 1588341,
-      "shortFiz": 77391,
-      "longJur": 2453734,
+      "tradedAt": "2026-12-29 20:06:00",
+      "longFiz": 1588652,
+      "shortFiz": 77663,
+      "longJur": 2453695,
       "shortJur": 3964684,
-      "total": 8084150,
-      "longTotal": 4042075,
-      "shortTotal": 4042075
+      "total": 4042347,
+      "grossSides": 8084694,
+      "longTotal": 4042347,
+      "shortTotal": 4042347
     }
   }
 }
