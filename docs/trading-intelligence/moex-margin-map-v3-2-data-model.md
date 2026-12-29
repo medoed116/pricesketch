@@ -19,12 +19,7 @@ Official pages:
 - Market-wide open positions: https://www.moex.com/ru/derivatives/open-positions
 - MOEX announcement (2026-12-22): https://www.moex.com/n107393
 
-The page content has now been independently confirmed for all three exact perpetual SECIDs. It exposes FIZ/YUR long and short contract counts, participant counts, daily change in contracts and percent, total OI, and a displayed last-update time. The reported totals reconcile exactly on each page. The sum of long positions equals the sum of short positions, and the displayed total equals the sum of both sides:
-- IMOEXF: longs 924,456 + 110,243 = 1,034,699; shorts 752,990 + 281,709 = 1,034,699; displayed total = 2,069,398.
-- CNYRUBF: longs 3,777,614 + 4,801,408 = 8,579,022; shorts 980,094 + 7,598,928 = 8,579,022; displayed total = 17,158,044.
-- USDRUBF: longs 373,255 + 82,256 = 455,511; shorts 191,801 + 263,710 = 455,511; displayed total = 911,022.
-
-These are page-observed sample values, not hard-coded inputs or a retained data series. The reconciliation invariant is `FIZ_LONG + YUR_LONG == FIZ_SHORT + YUR_SHORT` and `TOTAL_OI == FIZ_LONG + YUR_LONG + FIZ_SHORT + YUR_SHORT`. Do not assume `TOTAL_OI` is the one-sided market OI convention: in these page samples it is the two-sided sum. Do not equate it with the existing MOEX ISS `OPENPOSITION` field until a same-instrument, same-timestamp comparison proves the convention. Preserve raw side totals and the exchange's displayed total separately. Validate nulls and source timestamps explicitly.
+The page content has now been independently confirmed for all three exact perpetual SECIDs. It exposes FIZ/YUR long and short contract counts, participant counts, daily change in contracts and percent, total OI, and a displayed last-update time. The page-observed values for all three instruments reconcile: FIZ and YUR long-position counts sum to the same number as FIZ and YUR short-position counts, and the displayed aggregate open-position total is twice that one-sided sum. These are live page values and can change; do not hard-code them. The reconciliation invariant is `FIZ_LONG + YUR_LONG == FIZ_SHORT + YUR_SHORT` and `TOTAL_OI == FIZ_LONG + YUR_LONG + FIZ_SHORT + YUR_SHORT`.
 
 MOEX's 2026-12-22 announcement states that open-position data is updated every five minutes and published in real time. The 15-minute delay shown on the perpetual pages applies to the quotes panel, not to the Open Positions panel. Preserve separate freshness metadata for each source. The page exposes a last-update time (UTC+3); raw timezone semantics and publication lag still need validation against captured responses.
 
