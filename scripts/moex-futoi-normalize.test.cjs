@@ -30,6 +30,9 @@ assert.throws(() => normalizeRows([{ ...rows[0], POS_SHORT: 10 }]), /Наруш�
 assert.throws(() => normalizeRows([rows[0], rows[0]]), /Дублирующая группа/);
 assert.throws(() => normalizeRows(rows, { date: '2026-12-28' }), /Несовпадение даты/);
 assert.throws(() => normalizeRows([{ ...rows[0], TRADEDATE: '2026-02-30' }]), /Несовпадение даты/);
+assert.throws(() => normalizeRows([{ ...rows[0], TRADETIME: '25:00:00' }]), /Некорректный TRADETIME/);
+assert.throws(() => normalizeRows([{ ...rows[0], SYSTIME: '19:45:13' }]), /Некорректный SYSTIME/);
+assert.throws(() => normalizeRows([{ ...rows[0], SYSTIME: '2026-02-30 19:45:13' }]), /Некорректный SYSTIME/);
 assert.throws(() => normalizeRows([rows[0], { ...rows[1], TRADETIME: '19:49:32' }]), /Разное TRADETIME/);
 const incomplete = normalizeRows([rows[0]])[0];
 assert.equal(incomplete.complete, false);
