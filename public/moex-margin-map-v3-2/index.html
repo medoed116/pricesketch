@@ -61,8 +61,15 @@ h2{font-size:17px;margin:0 0 12px}.grid{display:grid;grid-template-columns:repea
        x.longTotal!==x.longFiz+x.longJur||x.shortTotal!==x.shortFiz+x.shortJur||
        x.grossSides!==x.longTotal+x.shortTotal)throw Error('Некорректные данные '+code);
    }
-   report=data;$('status').textContent='Данные MOEX · '+data.sourceUpdate;render();
-  }catch(e){$('status').innerHTML='<span class="error">'+String(e.message||e).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</span>';}
+   report=data;$('status').classList.remove('error');$('status').textContent='Данные MOEX · '+data.sourceUpdate;render();
+  }catch(e){
+   report=null;
+   $('status').textContent=String(e.message||e);
+   $('status').classList.add('error');
+   $('instrumentTitle').textContent='Данные временно недоступны';
+   $('total').textContent='—';$('long').textContent='—';$('short').textContent='—';$('stamp').textContent='—';
+   $('chart').replaceChildren();
+  }
  }
  document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{selected=b.dataset.code;if(report)render();}));
  load();setInterval(()=>{if(document.visibilityState==='visible')load();},60000);
