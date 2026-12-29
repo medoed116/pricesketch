@@ -243,6 +243,61 @@ async function inspectPage(label, url) {
   };
 }
 
+
+async function probeContractMetadata(secId) {
+  const urls = [
+    `https://iss.moex.com/iss/engines/futures/markets/forts/securities/${encodeURIComponent(secId)}.json?iss.meta=off`,
+    `https://iss.moex.com/iss/securities/${encodeURIComponent(secId)}.json?iss.meta=off`
+  ];
+  const attempts = [];
+  for (const url of urls) {
+    try {
+      const response = await get(url, 1024 * 1024);
+      let payload = null;
+      try { payload = JSON.parse(response.body); } catch (error) {}
+      const sections = Array.isArray(payload) ? payload : [];
+      const rows = [];
+      for (const section of sections) {
+        if (!section || typeof section !== 'object' || Array.isArray(section)) continue;
+        for (const [key, value] of Object.entries(section)) {
+          if (Array.isArray(value) && value.some(row => row && typeof row === 'object' &&
+            ('underlying_asset' in row || 'secid' in row || 'SECID' in row))) {
+            rows.push({ section: key, rows: value });
+          }
+        }
+      }
+      attempts.push({ url, status: response.status, sections: rows });
+    } catch (error) {
+      attempts.push({ url, error: String(error.message).slice(0, 240) });
+    }
+  }
+  const underlyingAssets = [...new Set(attempts.flatMap(a => (a.sections ?? []).flatMap(s =>
+    s.rows.map(row => row.underlying_asset).filter(Boolean)
+  )))];
+  return { secId, attempts, underlyingAssets };
+}
+
+async function probeHistoricalPositions(secId, assetCode, dates) {
+  const results = [];
+  for (const date of dates) {
+    const url = `https://web.moex.com/moex-web-iss-api/api/v1/open-position/F/${encodeURIComponent(assetCode)}?lang=ru&date=${encodeURIComponent(date)}`;
+    try {
+      const response = await get(url, 1024 * 1024);
+      let payload = null;
+      let parseError = null;
+      try { payload = JSON.parse(response.body); } catch (error) { parseError = String(error.message).slice(0, 160); }
+      const section = sectionOf(payload, 'openpositions');
+      const rows = Array.isArray(section?.openpositions) ? section.openpositions : [];
+      results.push({ date, status: response.status, rowCount: rows.length,
+        timestamps: [...new Set(rows.map(row => [row.tradedate, row.tradetime].filter(Boolean).join(' ')))],
+        sample: rows[0] ?? null, parseError, headers: response.headers });
+    } catch (error) {
+      results.push({ date, error: String(error.message).slice(0, 240) });
+    }
+  }
+  return { secId, assetCode, results };
+}
+
 async function probeOnlinePositions(label, assetCode) {
   const url = `https://web.moex.com/moex-web-iss-api/api/v2/open-position-online/F/${encodeURIComponent(assetCode)}?lang=ru`;
   const response = await get(url, 1024 * 1024);
@@ -340,6 +395,17 @@ async function main() {
     }
   }
   console.log('OPEN_POSITION_INSTRUMENTS', instrumentProbe.status, 'assets=', instrumentProbe.assetCount, 'targets=', JSON.stringify(instrumentProbe.targetMatches));
+
+  const contractMetadataProbes = [];
+  for (const secId of ['IMOEXF', 'CNYRUBF', 'USDRUBF']) {
+    contractMetadataProbes.push(await probeContractMetadata(secId));
+  }
+  const historicalPositionProbes = [];
+  const historyDates = ['2026-12-29', '2026-12-28', '2026-12-25', '2026-12-24', '2026-12-23'];
+  for (const item of candidateBySecId) {
+    historicalPositionProbes.push(await probeHistoricalPositions(item.secId, item.assetCode, historyDates));
+  }
+
   const report = {
     version: 2,
     checkedAt: new Date().toISOString(),
@@ -361,4 +427,4 @@ async function main() {
   if (pagesFailed || probesFailed || instrumentsFailed) process.exitCode = 1;
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { sectionOf, attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, findAdapterEvidence, findWebpackModuleEvidence, probeOnlinePositions, probeOpenPositionInstruments };
+module.exports = { sectionOf, attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, findAdapterEvidence, findWebpackModuleEvidence, probeOnlinePositions, probeOpenPositionInstruments, probeContractMetadata, probeHistoricalPositions };
