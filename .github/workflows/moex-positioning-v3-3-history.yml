@@ -80,7 +80,7 @@ jobs:
             fs.writeFileSync('moex-range-probe/'+asset+'.json',JSON.stringify({open_positions:{columns,data:rows}}));
             const dates=[...new Set(rows.map(r=>r[columns.indexOf('tradedate')]))].sort();
             console.log(asset,'rows',rows.length,'dates',dates.length,'first',dates[0],'last',dates.at(-1));
-            NODE
+          NODE
           done
       - uses: actions/upload-artifact@v4
         with:
