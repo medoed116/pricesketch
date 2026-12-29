@@ -118,8 +118,8 @@ h2{font-size:16px;margin:0 0 10px}.chart-head{display:flex;justify-content:space
   }catch(e){$('status').innerHTML='<span class="error">'+esc(e.message||String(e))+'</span>';}
  }
  document.querySelectorAll('.instrument').forEach(b=>b.addEventListener('click',()=>select(b.dataset.code)));
- load();setInterval(()=>{if(document.visibilityState==='visible')load();},60000);
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')load();});
+ load();setInterval(()=>{if(document.visibilityState==='visible')return load();},60000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')return load();});
 })();
 </script>
 </body>
