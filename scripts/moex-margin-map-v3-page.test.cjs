@@ -1,78 +1,64 @@
 'use strict';
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-
-const html = fs.readFileSync('public/moex-margin-map-v3/index.html', 'utf8');
-assert.match(html, /Liquidation Heatmap/);
-assert.match(html, /FIFO/);
-assert.match(html, /moex-positioning-v3-3-history/);
-assert.match(html, /id="heat"/);
-assert.match(html, /data-code="IMOEXF"/);
-assert.match(html, /data-code="CNYRUBF"/);
-assert.match(html, /data-code="USDRUBF"/);
-const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-assert.equal(scripts.length, 1, 'expected one inline script');
-const source = scripts[0][1];
-new vm.Script(source, { filename: 'moex-margin-map-v3-page.js' });
-
-const NOW = 1_798_543_200_000;
-class FixedDate extends Date { static now() { return NOW; } }
-class FakeElement {
-  constructor(id = '', dataset = {}) {
-    this.id=id; this.dataset=dataset; this.textContent=''; this.innerHTML='';
-    this.value=''; this.style={}; this.children=[]; this.listeners={};
-    this.classList={add:()=>{},remove:()=>{},toggle:()=>{}};
-  }
-  addEventListener(type, callback) { this.listeners[type]=callback; }
-  append(...items) { this.children.push(...items); }
-  replaceChildren(...items) { this.children=items; }
-  dispatch(type,event={}) {
-    assert.equal(typeof this.listeners[type],'function','expected event handler');
-    return this.listeners[type](event);
-  }
-}
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const html=fs.readFileSync('public/moex-margin-map-v3/index.html','utf8');
+assert.match(html,/Liquidation Heatmap/);
+assert.match(html,/margin\.json/);
+assert.match(html,/data-code="IMOEXF"/);
+assert.match(html,/data-code="CNYRUBF"/);
+assert.match(html,/data-code="USDRUBF"/);
+assert.match(html,/FIFO/);
+const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+assert.equal(scripts.length,1);
+new vm.Script(scripts[0][1],{filename:'moex-liquidation-map-v3-3.js'});
 const ids=['status','price','margin','move','history','heading','heat','below','above','cohort','side','period','foot'];
-const elements=Object.fromEntries(ids.map(id=>[id,new FakeElement(id)]));
-const buttons=['IMOEXF','CNYRUBF','USDRUBF'].map(code=>new FakeElement('button',{code}));
+class El{
+ constructor(id='',dataset={}){this.id=id;this.dataset=dataset;this.textContent='';this.innerHTML='';this.value='';this.listeners={};this.classList={toggle:()=>{}}}
+ addEventListener(k,fn){this.listeners[k]=fn}
+ dispatch(k){assert.equal(typeof this.listeners[k],'function');return this.listeners[k]()}
+}
+const elements=Object.fromEntries(ids.map(id=>[id,new El(id)]));
 elements.cohort.value='all';elements.side.value='all';elements.period.value='252';
-const documentListeners={};
-const document={
-  visibilityState:'visible',
-  getElementById:id=>elements[id]||(elements[id]=new FakeElement(id)),
-  querySelectorAll:selector=>selector==='.instrument'?buttons:[],
-  addEventListener:(type,callback)=>{documentListeners[type]=callback;},
-};
-
-const fetchMock=async(url)=>{
- if(url.includes('/candles.json')){
-  const begin='2026-12-28';
-  return {ok:true,json:async()=>({candles:{columns:['begin','open','high','low','close','volume'],data:[[begin+' 18:45:00',100,102,99,101,100]]}})};
- }
- const code=url.includes('/IMOEXF/')?'IMOEXF':url.includes('/CNYRUBF/')?'CNYRUBF':'USDRUBF';
- const margin=code==='IMOEXF'?2210:code==='CNYRUBF'?982:12300;
+const buttons=['IMOEXF','CNYRUBF','USDRUBF'].map(code=>new El('button',{code}));
+const document={getElementById:id=>elements[id]||(elements[id]=new El(id)),querySelectorAll:s=>s==='.instrument'?buttons:[]};
+const margin={version:1,retrievedAt:'2026-12-30T00:00:00.000Z',instruments:{
+ IMOEXF:{buy:2210.35,sell:2211.56,asOf:'2026-12-26',concentrationLevel:1},
+ CNYRUBF:{buy:982.85,sell:983.39,asOf:'2026-12-26',concentrationLevel:1},
+ USDRUBF:{buy:12297.05,sell:12301.09,asOf:'2026-12-26',concentrationLevel:1}
+}};
+const calls=[];
+const fetchMock=async url=>{
+ calls.push(url);
+ if(url==='./margin.json')return {ok:true,json:async()=>margin};
+ if(url.includes('/candles.json'))return {ok:true,json:async()=>({candles:{
+  columns:['begin','open','high','low','close','volume'],
+  data:[['2026-12-28 18:45:00',100,102,99,100,100],['2026-12-29 18:45:00',101,103,100,102,110]]
+ }})};
+ const code=['IMOEXF','CNYRUBF','USDRUBF'].find(x=>url.includes('/'+x+'/'));
+ if(!code)throw Error('Unexpected fetch '+url);
  const records=[
- {date:'2026-12-26',secId:code,longFiz:100,shortFiz:100,longJur:100,shortJur:100,longTotal:200,shortTotal:200,openInterest:200,cohortsComplete:true,oiChangeLongFiz:0,oiChangeShortFiz:0,oiChangeLongJur:0,oiChangeShortJur:0},
- {date:'2026-12-28',secId:code,longFiz:110,shortFiz:110,longJur:100,shortJur:100,longTotal:210,shortTotal:210,openInterest:210,cohortsComplete:true,oiChangeLongFiz:10,oiChangeShortFiz:10,oiChangeLongJur:0,oiChangeShortJur:0}
+  {date:'2026-12-28',secId:code,longFiz:100,shortFiz:100,longJur:50,shortJur:50,longTotal:150,shortTotal:150,openInterest:150,cohortsComplete:true,oiChangeLongFiz:0,oiChangeShortFiz:0,oiChangeLongJur:0,oiChangeShortJur:0},
+  {date:'2026-12-29',secId:code,longFiz:110,shortFiz:105,longJur:52,shortJur:53,longTotal:162,shortTotal:158,openInterest:162,cohortsComplete:true,oiChangeLongFiz:10,oiChangeShortFiz:5,oiChangeLongJur:2,oiChangeShortJur:3}
  ];
- return {ok:true,json:async()=>({records})};
+ return {ok:true,json:async()=>({version:2,records})};
 };
-const document={visibilityState:'visible',getElementById:id=>elements[id]||(elements[id]=new FakeElement(id)),
- querySelectorAll:selector=>selector==='.instrument'?buttons:[],addEventListener:()=>{}};
-async function settle(){for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve));}
+async function settle(){for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve))}
 async function main(){
- vm.runInNewContext(source,{document,fetch:fetchMock,Date,setInterval:()=>1});
+ vm.runInNewContext(scripts[0][1],{document,fetch:fetchMock,Date});
  await settle();
  assert.match(elements.status.textContent,/MOEX/);
- assert.match(elements.price.textContent,/101/);
+ assert.match(elements.price.textContent,/102/);
  assert.match(elements.heat.innerHTML,/ТЕКУЩАЯ/);
  assert.match(elements.below.innerHTML,/Физлица/);
  assert.match(elements.above.innerHTML,/Физлица/);
  assert.match(elements.heading.textContent,/IMOEXF/);
+ assert(calls.some(x=>x==='./margin.json'));
  await buttons[1].dispatch('click');await settle();
  assert.match(elements.heading.textContent,/CNYRUBF/);
  await buttons[2].dispatch('click');await settle();
  assert.match(elements.heading.textContent,/USDRUBF/);
- console.log('MOEX liquidation map runtime test passed');
+ assert.match(elements.margin.textContent,/12.?297/);
+ console.log('MOEX V3.3 page runtime tests passed');
 }
-main().catch(e=>{console.error(e);process.exitCode=1;});
+main().catch(e=>{console.error(e);process.exitCode=1});
