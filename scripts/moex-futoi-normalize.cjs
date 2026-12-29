@@ -5,7 +5,7 @@
 // official evidence and must be supplied by the caller.
 const REQUIRED = Object.freeze([
   'SESS_ID', 'SEQNUM', 'TICKER', 'CLGROUP', 'POS', 'POS_LONG', 'POS_SHORT',
-  'POS_LONG_NUM', 'POS_SHORT_NUM', 'TRADEDATE', 'TRADETIME', 'SYSTIME'
+  'POS_LONG_NUM', 'POS_SHORT_NUM', 'TRADEDATE', 'SYSTIME'
 ]);
 
 function rowsFromIss(payload) {
@@ -15,6 +15,7 @@ function rowsFromIss(payload) {
   }
   const columns = table.columns.map(x => String(x).toUpperCase());
   const missing = REQUIRED.filter(x => !columns.includes(x));
+  if (!columns.includes('TRADETIME') && !columns.includes('MOMENT')) missing.push('TRADETIME|MOMENT');
   if (missing.length) throw new Error('В FUTOI отсутствуют поля: ' + missing.join(', '));
   return table.data.map((values, index) => {
     if (!Array.isArray(values) || values.length !== columns.length) {
