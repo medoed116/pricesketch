@@ -51,7 +51,7 @@ async function loadContract(code){
  if(!Array.isArray(table?.columns)||!Array.isArray(table.data))throw Error(code+': некорректный ответ свечей MOEX');
  const ix=Object.fromEntries(table.columns.map((k,i)=>[k,i]));
  for(const k of ['begin','open','high','low','close'])if(!Number.isInteger(ix[k]))throw Error(code+': нет поля '+k);
- const candles=table.data.map(r=>{const stamp=String(r[ix.begin]),date=stamp.slice(0,10),iso=stamp.length===10?stamp+'T12:00:00Z':stamp.replace(' ','T')+(stamp.endsWith('Z')||/[+-]\\d{2}:?\\d{2}$/.test(stamp)?'':'+03:00');return {date,time:Math.floor(Date.parse(iso)/1000),open:Number(r[ix.open]),high:Number(r[ix.high]),low:Number(r[ix.low]),close:Number(r[ix.close]),volume:Number(r[ix.volume]||0)}}).filter(c=>/^\\d{4}-\\d{2}-\\d{2}$/.test(c.date)&&Number.isFinite(c.time)&&Number.isFinite(c.close)&&c.close>0).sort((a,b)=>a.date.localeCompare(b.date));
+ const candles=table.data.map(r=>{const stamp=String(r[ix.begin]),date=stamp.slice(0,10),iso=stamp.length===10?stamp+'T12:00:00Z':stamp.replace(' ','T')+(stamp.endsWith('Z')||/[+-]\d{2}:?\d{2}$/.test(stamp)?'':'+03:00');return {date,time:Math.floor(Date.parse(iso)/1000),open:Number(r[ix.open]),high:Number(r[ix.high]),low:Number(r[ix.low]),close:Number(r[ix.close]),volume:Number(r[ix.volume]||0)}}).filter(c=>/^\d{4}-\d{2}-\d{2}$/.test(c.date)&&Number.isFinite(c.time)&&Number.isFinite(c.close)&&c.close>0).sort((a,b)=>a.date.localeCompare(b.date));
  cache[code]={records,candles,meta};return cache[code];
 }
 function reduceLots(lots,qty){let left=qty;while(left>0&&lots.length){const n=Math.min(left,lots[0].qty);lots[0].qty-=n;left-=n;if(!lots[0].qty)lots.shift()}return left}
