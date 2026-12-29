@@ -22,16 +22,16 @@
 <svg id="heat" viewBox="0 0 960 460" role="img" aria-label="Карта оценочных уровней маржинального риска"></svg>
 <div class="lists"><div class="side"><h3 style="color:var(--cyan)">Потенциальный риск Long — ниже</h3><div id="below"></div></div><div class="side"><h3 style="color:var(--orange)">Потенциальный риск Short — выше</h3><div id="above"></div></div></div>
 <div class="note"><strong>Методика и ограничения.</strong> MOEX публикует агрегированные изменения открытых позиций, но не индивидуальные цены входа. Поэтому для новых чистых изменений ОИ цена входа приближённо принимается равной дневному закрытию; сокращение позиций распределяется FIFO внутри группы. Ценовой уровень — цена входа ± движение, эквивалентное опубликованному ГО на контракт. Это сценарная оценка, не зарегистрированные биржей ликвидации: брокерские пороги зависят от портфеля, категории клиента, залога, лимитов концентрации и правил принудительного закрытия. Базовый остаток до начала выбранной истории не восстановлен.</div>
-</section><div class="foot" id="foot">Источники: официальная дневная история MOEX ISS и дневные свечи RFUD. ГО — значения с официальных карточек MOEX (дата значения указана в статусе). Значения относятся к концентрационному лимиту 1.</div>
+</section><div class="foot" id="foot">Источники: официальная дневная история MOEX ISS и дневные свечи RFUD. ГО загружается из официальных карточек MOEX по каждому инструменту; используется уровень лимита концентрации 1.</div>
 </main>
 <script>
 (()=>{
 'use strict';
 const ROOT='https://raw.githubusercontent.com/medoed116/pricesketch/data/moex-positioning-v3-3-history/moex-positioning-history/';
 const META={
- IMOEXF:{asset:'IMOEXF',label:'Индекс МосБиржи',tick:.5,tickValue:5,margin:{long:2210.35,short:2211.56},marginAsOf:'2026-12-26'},
- CNYRUBF:{asset:'CNYRUBF',label:'Юань / рубль',tick:.001,tickValue:1,margin:{long:982.85,short:983.39},marginAsOf:'2026-12-26'},
- USDRUBF:{asset:'USDRUBF',label:'Доллар / рубль',tick:.01,tickValue:10,margin:{long:12307.35,short:12311.39},marginAsOf:'2026-12-29'}
+ IMOEXF:{asset:'IMOEXF',label:'Индекс МосБиржи',tick:.5,tickValue:5},
+ CNYRUBF:{asset:'CNYRUBF',label:'Юань / рубль',tick:.001,tickValue:1},
+ USDRUBF:{asset:'USDRUBF',label:'Доллар / рубль',tick:.01,tickValue:10}
 };
 const $=id=>document.getElementById(id),cache={},names={fiz:'Физлица',jur:'Юрлица'};
 let selected='IMOEXF',current=null;
@@ -40,20 +40,23 @@ const dateDays=days=>{const d=new Date();d.setUTCDate(d.getUTCDate()-days);retur
 async function json(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status+' '+url);return r.json()}
 async function loadContract(code){
  if(cache[code])return cache[code];
- const meta=META[code],years=[2025,2026],files=await Promise.all(years.map(y=>json(ROOT+code+'/'+y+'.json')));
- const records=files.flatMap(x=>x.records).sort((a,b)=>a.date.localeCompare(b.date));
+ const meta={...META[code]},years=[2025,2026],loaded=await Promise.all([...years.map(y=>json(ROOT+code+'/'+y+'.json')),json('./margin.json')]);
+ const marginSnapshot=loaded.pop(),rates=marginSnapshot?.instruments?.[code];
+ if(!rates||!Number.isFinite(rates.buy)||!Number.isFinite(rates.sell)||rates.buy<=0||rates.sell<=0||rates.concentrationLevel!==1)throw Error(code+': отсутствуют проверенные значения ГО MOEX (уровень концентрации 1)');
+ meta.margin={long:rates.buy,short:rates.sell};meta.marginAsOf=rates.asOf;meta.marginRetrievedAt=marginSnapshot.retrievedAt;
+ const records=loaded.flatMap(x=>x.records).sort((a,b)=>a.date.localeCompare(b.date));
  const from=dateDays(390),till=new Date().toISOString().slice(0,10);
  const url='https://iss.moex.com/iss/engines/futures/markets/forts/securities/'+code+'/candles.json?iss.meta=off&interval=24&from='+from+'&till='+till;
  const payload=await json(url),table=payload.candles;
  if(!Array.isArray(table?.columns)||!Array.isArray(table.data))throw Error(code+': некорректный ответ свечей MOEX');
  const ix=Object.fromEntries(table.columns.map((k,i)=>[k,i]));
  for(const k of ['begin','open','high','low','close'])if(!Number.isInteger(ix[k]))throw Error(code+': нет поля '+k);
- const candles=table.data.map(r=>{const stamp=String(r[ix.begin]);const iso=/^\\d{4}-\\d{2}-\\d{2}$/.test(stamp)?stamp+'T12:00:00+03:00':stamp.replace(' ','T')+(stamp.endsWith('Z')||/[+-]\\d{2}:?\\d{2}$/.test(stamp)?'':'+03:00');return {time:Math.floor(Date.parse(iso)/1000),open:Number(r[ix.open]),high:Number(r[ix.high]),low:Number(r[ix.low]),close:Number(r[ix.close]),volume:Number(r[ix.volume]||0)}}).filter(c=>Number.isFinite(c.time)&&Number.isFinite(c.close)&&c.close>0).sort((a,b)=>a.time-b.time);
+ const candles=table.data.map(r=>{const stamp=String(r[ix.begin]),date=stamp.slice(0,10),iso=stamp.length===10?stamp+'T12:00:00Z':stamp.replace(' ','T')+(stamp.endsWith('Z')||/[+-]\\d{2}:?\\d{2}$/.test(stamp)?'':'+03:00');return {date,time:Math.floor(Date.parse(iso)/1000),open:Number(r[ix.open]),high:Number(r[ix.high]),low:Number(r[ix.low]),close:Number(r[ix.close]),volume:Number(r[ix.volume]||0)}}).filter(c=>/^\\d{4}-\\d{2}-\\d{2}$/.test(c.date)&&Number.isFinite(c.time)&&Number.isFinite(c.close)&&c.close>0).sort((a,b)=>a.date.localeCompare(b.date));
  cache[code]={records,candles,meta};return cache[code];
 }
 function reduceLots(lots,qty){let left=qty;while(left>0&&lots.length){const n=Math.min(left,lots[0].qty);lots[0].qty-=n;left-=n;if(!lots[0].qty)lots.shift()}return left}
 function reconstruct(data,limit){
- const {records,candles}=data,prices=new Map(candles.map(c=>[new Date(c.time*1000).toISOString().slice(0,10),c.close]));
+ const {records,candles}=data,prices=new Map(candles.map(c=>[c.date,c.close]));
  const filtered=records.filter(r=>r.date>=dateDays(limit+12)&&r.cohortsComplete===true);
  const states={fiz:{long:[],short:[]},jur:{long:[],short:[]}},excluded={missingPrice:0,missingChanges:0};
  let baseline=true;
@@ -82,7 +85,7 @@ function calculate(data,limit){
  const arr=[...map.values()],max=Math.max(1,...arr.map(x=>x.qty));
  merged[key]=arr.map(x=>({...x,relative:x.qty/max,groups:[...x.groups]})).sort((a,b)=>a.price-b.price);
  }
- return {price,history,dist,merged,asOf:last.time};
+ return {price,history,dist,merged,asOf:last.date};
 }
 function draw(x){
  const svg=$('heat'),W=960,H=460,L=105,R=25,T=25,B=25,all=[...x.below,...x.above],ref=current.result.price;
@@ -113,7 +116,7 @@ function render(){
 async function choose(code){
  selected=code;document.querySelectorAll('.instrument').forEach(b=>b.classList.toggle('active',b.dataset.code===code));
  $('status').textContent='Загружаю '+code+'…';
- try{const data=await loadContract(code);const result=calculate(data,Number($('period').value));current={data,result};render();$('status').textContent='MOEX · цены '+new Date(result.asOf*1000).toLocaleDateString('ru-RU')+' · ГО на '+m.marginAsOf;}
+ try{const data=await loadContract(code);const result=calculate(data,Number($('period').value));current={data,result};render();$('status').textContent='MOEX · цены '+current.data.candles.at(-1).date+' · ГО на '+current.data.meta.marginAsOf;}
  catch(e){$('status').innerHTML='<span class="error">'+String(e.message||e).replace(/[&<>]/g,'')+'</span>'}
 }
 document.querySelectorAll('.instrument').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.code)));
