@@ -43,7 +43,7 @@ async function loadContract(code){
  const meta={...META[code]},years=[2025,2026],loaded=await Promise.all([...years.map(y=>json(ROOT+code+'/'+y+'.json')),json('./margin.json')]);
  const marginSnapshot=loaded.pop(),rates=marginSnapshot?.instruments?.[code];
  if(!rates||!Number.isFinite(rates.buy)||!Number.isFinite(rates.sell)||rates.buy<=0||rates.sell<=0||rates.concentrationLevel!==1)throw Error(code+': отсутствуют проверенные значения ГО MOEX (уровень концентрации 1)');
- const retrieved=Date.parse(marginSnapshot.retrievedAt);if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(rates.asOf))||!Number.isFinite(retrieved)||retrieved>Date.now()+300000)throw Error(code+': некорректная дата снимка ГО MOEX');meta.margin={long:rates.buy,short:rates.sell};meta.marginAsOf=rates.asOf;meta.marginRetrievedAt=marginSnapshot.retrievedAt;meta.marginStale=Date.now()-retrieved>36*60*60*1000;
+ const retrieved=Date.parse(marginSnapshot.retrievedAt);if((String(rates.asOf).length!==10||!Number.isFinite(Date.parse(rates.asOf+'T00:00:00Z')))||!Number.isFinite(retrieved)||retrieved>Date.now()+300000)throw Error(code+': некорректная дата снимка ГО MOEX');meta.margin={long:rates.buy,short:rates.sell};meta.marginAsOf=rates.asOf;meta.marginRetrievedAt=marginSnapshot.retrievedAt;meta.marginStale=Date.now()-retrieved>36*60*60*1000;
  const records=loaded.flatMap(x=>x.records).sort((a,b)=>a.date.localeCompare(b.date));
  const from=dateDays(390),till=new Date().toISOString().slice(0,10);
  const url='https://iss.moex.com/iss/engines/futures/markets/forts/securities/'+code+'/candles.json?iss.meta=off&interval=24&from='+from+'&till='+till;
@@ -120,7 +120,7 @@ function render(){
 async function choose(code){
  selected=code;document.querySelectorAll('.instrument').forEach(b=>b.classList.toggle('active',b.dataset.code===code));
  $('status').textContent='Загружаю '+code+'…';
- try{const data=await loadContract(code);const result=calculate(data,Number($('period').value));current={data,result};render();const meta=current.data.meta,updated=new Date(meta.marginRetrievedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});$('status').textContent=(meta.marginStale?'⚠ ГО устарело · ':'')+'MOEX · цены '+current.data.candles.at(-1).date+' · ГО на '+meta.marginAsOf+' · снимок '+updated+' МСК;}
+ try{const data=await loadContract(code);const result=calculate(data,Number($('period').value));current={data,result};render();const meta=current.data.meta,updated=new Date(meta.marginRetrievedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});$('status').textContent=(meta.marginStale?'⚠ ГО устарело · ':'')+'MOEX · цены '+current.data.candles.at(-1).date+' · ГО на '+meta.marginAsOf+' · снимок '+updated+' МСК';}
  catch(e){$('status').innerHTML='<span class="error">'+String(e.message||e).replace(/[&<>]/g,'')+'</span>'}
 }
 document.querySelectorAll('.instrument').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.code)));
