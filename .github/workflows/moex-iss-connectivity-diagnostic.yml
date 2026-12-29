@@ -15,7 +15,7 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Download and validate official Russian Trusted CA chain
+      - name: Install and validate official Russian Trusted CA
         shell: bash
         run: |
           set -euo pipefail
@@ -25,37 +25,56 @@ jobs:
           curl --fail --silent --show-error --location --max-time 30 \
             https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt \
             -o /tmp/russian_trusted_sub_ca.crt
-          echo '=== Root CA subject and fingerprint ==='
-          openssl x509 -in /tmp/russian_trusted_root_ca.crt -noout -subject -issuer -fingerprint -sha256
-          echo '=== Intermediate CA subject and fingerprint ==='
+          openssl x509 -in /tmp/russian_trusted_root_ca.crt -noout -subject -fingerprint -sha256
           openssl x509 -in /tmp/russian_trusted_sub_ca.crt -noout -subject -issuer -fingerprint -sha256
-          echo '=== Verify intermediate against official root ==='
           openssl verify -CAfile /tmp/russian_trusted_root_ca.crt /tmp/russian_trusted_sub_ca.crt
           sudo install -m 0644 /tmp/russian_trusted_root_ca.crt /usr/local/share/ca-certificates/russian-trusted-root-ca.crt
           sudo update-ca-certificates
 
-      - name: Probe MOEX ISS using verified CA trust
+      - name: Compare network access to MOEX and control hosts
         shell: bash
         env:
-          MOEX_URL: https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01&till=2026-12-30
           NODE_EXTRA_CA_CERTS: /tmp/russian_trusted_root_ca.crt
         run: |
-          set -euo pipefail
-          echo '=== curl TLS + HTTP probe ==='
-          curl --verbose --location --max-time 30 \
-            --output /tmp/moex.json \
-            --write-out '\nHTTP_STATUS=%{http_code}\nTLS_VERIFY=%{ssl_verify_result}\nREMOTE_IP=%{remote_ip}\n' \
-            "$MOEX_URL"
-          echo '=== response preview ==='
-          head -c 700 /tmp/moex.json
+          set +e
+          probe() {
+            local label="$1"
+            local url="$2"
+            echo
+            echo "===== $label ====="
+            curl --silent --show-error --location \
+              --connect-timeout 8 --max-time 18 \
+              --output /tmp/probe-body \
+              --write-out 'HTTP_STATUS=%{http_code} TLS_VERIFY=%{ssl_verify_result} REMOTE_IP=%{remote_ip} CONNECT=%{time_connect} TLS=%{time_appconnect}\n' \
+              "$url"
+            local rc=$?
+            echo "CURL_EXIT=$rc"
+            if [ -s /tmp/probe-body ]; then head -c 300 /tmp/probe-body; echo; fi
+            rm -f /tmp/probe-body
+          }
+          probe "MOEX ISS JSON" "https://iss.moex.com/iss/index.json?iss.meta=off"
+          probe "MOEX ISS target candles" "https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01&till=2026-12-30"
+          probe "MOEX public website" "https://www.moex.com/"
+          probe "Official CA download host" "https://gu-st.ru/"
+          probe "GitHub raw control" "https://raw.githubusercontent.com/medoed116/pricesketch/data/moex-positioning-v3-3-history/moex-positioning-history/IMOEXF/2026.json"
           echo
-          echo '=== Node fetch probe ==='
+          echo "===== TCP-only probes ====="
+          for host in iss.moex.com www.moex.com gu-st.ru raw.githubusercontent.com; do
+            echo "--- $host:443 ---"
+            timeout 10 bash -c ":</dev/tcp/$host/443" 2>&1
+            echo "TCP_EXIT=$?"
+          done
+          echo
+          echo "===== Node fetch to MOEX ISS ====="
           node --input-type=module -e "
-            const u = process.env.MOEX_URL;
-            const r = await fetch(u);
-            console.log('NODE_HTTP_STATUS=' + r.status);
-            console.log('CONTENT_TYPE=' + (r.headers.get('content-type') || ''));
-            const t = await r.text();
-            console.log('BODY_PREVIEW=' + t.slice(0, 700));
-            if (!r.ok) process.exitCode = 1;
+            try {
+              const r = await fetch('https://iss.moex.com/iss/index.json?iss.meta=off', { signal: AbortSignal.timeout(15000) });
+              console.log('NODE_HTTP_STATUS=' + r.status);
+              console.log('CONTENT_TYPE=' + (r.headers.get('content-type') || ''));
+              console.log('BODY_PREVIEW=' + (await r.text()).slice(0, 300));
+            } catch (e) {
+              console.log('NODE_ERROR=' + e.name + ': ' + e.message);
+              process.exitCode = 1;
+            }
           "
+          exit 0
