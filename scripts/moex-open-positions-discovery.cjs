@@ -267,6 +267,33 @@ async function probeOnlinePositions(label, assetCode) {
   };
 }
 
+
+async function probeOpenPositionInstruments() {
+  const url = 'https://web.moex.com/moex-web-iss-api/api/v2/open-position-online/instruments/F?lang=ru';
+  const response = await get(url, 2 * 1024 * 1024);
+  let payload = null;
+  let parseError = null;
+  try { payload = JSON.parse(response.body); } catch (error) { parseError = String(error.message).slice(0, 240); }
+  const envelope = Array.isArray(payload) ? payload[1] : payload;
+  const assets = Array.isArray(envelope?.assets) ? envelope.assets : null;
+  const targetCodes = ['IMOEXF', 'CNYRUBF', 'USDRUBF'];
+  const serialized = assets ? JSON.stringify(assets) : '';
+  return {
+    requestedUrl: url,
+    finalUrl: response.url,
+    status: response.status,
+    contentType: response.headers.contentType ?? '',
+    rootType: Array.isArray(payload) ? 'array' : typeof payload,
+    rootLength: Array.isArray(payload) ? payload.length : null,
+    envelopeKeys: envelope && typeof envelope === 'object' ? Object.keys(envelope) : [],
+    assetCount: assets?.length ?? null,
+    targetMatches: Object.fromEntries(targetCodes.map(code => [code, serialized.includes(code)])),
+    sampleAssets: assets?.slice(0, 5) ?? null,
+    parseError,
+    headers: response.headers
+  };
+}
+
 async function main() {
   const results = [];
   for (const [label, url] of PAGES) {
@@ -291,6 +318,10 @@ async function main() {
       console.error('ONLINE_POSITIONS', assetCode, 'FAILED:', error.message);
     }
   }
+  let instrumentProbe;
+  try { instrumentProbe = await probeOpenPositionInstruments(); }
+  catch (error) { instrumentProbe = { error: String(error.message).slice(0, 500) }; }
+  console.log('OPEN_POSITION_INSTRUMENTS', instrumentProbe.status, 'assets=', instrumentProbe.assetCount, 'targets=', JSON.stringify(instrumentProbe.targetMatches));
   const report = {
     version: 2,
     checkedAt: new Date().toISOString(),
@@ -298,7 +329,8 @@ async function main() {
     tls: 'Node certificate verification enabled; NODE_EXTRA_CA_CERTS supplied by existing workflow',
     credentialsUsed: false,
     results,
-    onlinePositionProbes
+    onlinePositionProbes,
+    instrumentProbe
   };
   fs.mkdirSync('artifacts', { recursive: true });
   fs.writeFileSync(path.join('artifacts', 'moex-open-positions-discovery.json'), JSON.stringify(report, null, 2) + '\n');
@@ -307,7 +339,8 @@ async function main() {
   const probesFailed = onlinePositionProbes.length !== 3 || onlinePositionProbes.some(x =>
     x.error || x.status !== 200 || !x.rowCount || x.missingExpectedFields?.length
   );
-  if (pagesFailed || probesFailed) process.exitCode = 1;
+  const instrumentsFailed = instrumentProbe?.error || instrumentProbe?.status !== 200 || !instrumentProbe?.assetCount;
+  if (pagesFailed || probesFailed || instrumentsFailed) process.exitCode = 1;
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, findAdapterEvidence, findWebpackModuleEvidence, probeOnlinePositions };
+module.exports = { attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, findAdapterEvidence, findWebpackModuleEvidence, probeOnlinePositions, probeOpenPositionInstruments };
