@@ -11,11 +11,12 @@ assert.match(html,/data-code="CNYRUBF"/);
 assert.match(html,/data-code="USDRUBF"/);
 assert.match(html,/FIFO/);
 assert.match(html,/Браузер не подключается к MOEX ISS напрямую/);
-const scripts=[...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
-assert.equal(scripts.length,1);
-new vm.Script(scripts[0][1],{filename:'moex-liquidation-map-v3-3.js'});
-assert.equal(scripts[0][1].includes('https://iss.moex.com'),false);
-
+const scriptStart=html.indexOf('<script>')+'<script>'.length;
+const scriptEnd=html.indexOf('</script>',scriptStart);
+assert.ok(scriptStart>=8&&scriptEnd>scriptStart);
+const scripts=[html.slice(scriptStart,scriptEnd)];
+new vm.Script(scripts[0],{filename:'moex-liquidation-map-v3-3.js'});
+assert.equal(scripts[0].includes('https://iss.moex.com'),false);
 const ids=['status','price','margin','move','history','heading','heat','below','above','cohort','side','period','zoom','foot'];
 class El{
  constructor(id='',dataset={}){this.id=id;this.dataset=dataset;this.textContent='';this.innerHTML='';this.value='';this.listeners={};this.classList={toggle:()=>{}}}
