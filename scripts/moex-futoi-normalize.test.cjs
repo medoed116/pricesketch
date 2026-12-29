@@ -31,6 +31,9 @@ assert.throws(() => normalizeRows(rows, { date: '2026-12-28' }), /Несовпа
 const incomplete = normalizeRows([rows[0]])[0];
 assert.equal(incomplete.complete, false);
 assert.equal(incomplete.balance, 'incomplete');
-const mismatch = normalizeRows([rows[0], { ...rows[1], POS: -368522 }])[0];
+// Keep each row internally valid while making the combined participant net non-zero.
+const mismatch = normalizeRows([rows[0], {
+  ...rows[1], POS: -368522, POS_SHORT: -459294
+}])[0];
 assert.equal(mismatch.balance, 'net-mismatch');
 console.log('MOEX FUTOI normalization: schema, signs, snapshot identity, groups and dates passed');
