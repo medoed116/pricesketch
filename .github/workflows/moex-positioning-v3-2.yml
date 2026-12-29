@@ -30,6 +30,20 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+      - name: Prepare isolated official MOEX CA trust
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/moex-ca"
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o "$RUNNER_TEMP/moex-ca/root.crt"
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt -o "$RUNNER_TEMP/moex-ca/sub.crt"
+          openssl verify -CAfile "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"
+          : > "$RUNNER_TEMP/moex-ca/bundle.pem"
+          for cert in "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"; do
+            openssl x509 -in "$cert" -outform PEM >> "$RUNNER_TEMP/moex-ca/bundle.pem"
+            printf '\\n' >> "$RUNNER_TEMP/moex-ca/bundle.pem"
+          done
+          echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
       - name: Validate collector
         run: node scripts/moex-positioning-snapshot.test.cjs
       - name: Fetch official MOEX positioning snapshot
