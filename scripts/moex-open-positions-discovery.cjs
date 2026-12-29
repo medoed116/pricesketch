@@ -280,7 +280,11 @@ async function probeOpenPositionInstruments() {
   const envelope = Array.isArray(payload) ? payload[1] : payload;
   const assets = Array.isArray(envelope?.assets) ? envelope.assets : null;
   const targetCodes = ['IMOEXF', 'CNYRUBF', 'USDRUBF'];
-  const targetTerms = ['IMOEX', 'CNYRUB', 'USD/RUB', 'USDRUB', 'рубль', 'индекс мосбиржи'];\n  const relevantAssets = assets?.filter(asset => targetTerms.some(term =>\n    `${asset.asset_code ?? ''} ${asset.title ?? ''}`.toLocaleLowerCase('ru').includes(term.toLocaleLowerCase('ru'))\n  )) ?? [];\n  const serialized = assets ? JSON.stringify(assets) : '';
+  const targetTerms = ['IMOEX', 'CNYRUB', 'USD/RUB', 'USDRUB', 'рубль', 'индекс мосбиржи'];
+  const relevantAssets = assets?.filter(asset => targetTerms.some(term =>
+    `${asset.asset_code ?? ''} ${asset.title ?? ''}`.toLocaleLowerCase('ru').includes(term.toLocaleLowerCase('ru'))
+  )) ?? [];
+  const serialized = assets ? JSON.stringify(assets) : '';
   return {
     requestedUrl: url,
     finalUrl: response.url,
