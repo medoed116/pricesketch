@@ -8,7 +8,7 @@ const { getRange, normalizeCandles, fetchContract, collectAll } = require('./moe
 
 const now = new Date('2026-12-30T00:00:00.000Z');
 const range = getRange(now);
-assert.deepEqual(range, { from: '2025-11-05', till: '2026-12-30' });
+assert.deepEqual(range, { from: '2025-12-05', till: '2026-12-30' });
 
 const payload = {
   candles: {
