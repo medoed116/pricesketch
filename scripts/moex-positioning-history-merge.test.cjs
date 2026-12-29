@@ -75,7 +75,7 @@ try {
   const conflicting = path.join(root, 'conflict.json');
   fs.writeFileSync(conflicting, JSON.stringify({
     version: 1, method: 'moex-open-position-daily-history-v1',
-    records: [{ ...dailyRecord, date: '2026-12-28', longFiz: 91 }]
+    records: [{ ...dailyRecord, date: '2026-12-28', longFiz: 91, longJur: 9 }]
   }));
   assert.throws(() => mergeDailyIntoArchive(archive, conflicting), /source conflicts/);
   assert.throws(() => toArchiveRecord({ ...dailyRecord, openInterest: 99 }, { secId: 'IMOEXF', assetCode: 'IMOEX' }), /do not reconcile/);
