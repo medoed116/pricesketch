@@ -74,6 +74,14 @@ async function get(url, maxBytes) {
   throw lastError;
 }
 
+function sectionOf(payload, key) {
+  if (payload && !Array.isArray(payload) && typeof payload === 'object' && payload[key] !== undefined) return payload;
+  if (Array.isArray(payload)) return payload.find(item =>
+    item && !Array.isArray(item) && typeof item === 'object' && item[key] !== undefined
+  ) ?? null;
+  return null;
+}
+
 function attributes(html, name) {
   const values = [];
   const re = new RegExp(`\\b${name}\\s*=\\s*(["'])(.*?)\\1`, 'gi');
@@ -242,13 +250,8 @@ async function probeOnlinePositions(label, assetCode) {
   let payload = null;
   let parseError = null;
   try { payload = JSON.parse(response.body); } catch (error) { parseError = String(error.message).slice(0, 240); }
-  const rows = Array.isArray(payload?.openpositions)
-    ? payload.openpositions
-    : Array.isArray(payload) && Array.isArray(payload[1])
-      ? payload[1]
-      : Array.isArray(payload) && Array.isArray(payload[0])
-        ? payload[0]
-        : null;
+  const section = sectionOf(payload, 'openpositions');
+  const rows = Array.isArray(section?.openpositions) ? section.openpositions : null;
   const first = rows?.[0] ?? null;
   const expectedFields = ['tradedate', 'tradetime'];
   const rowFields = first && typeof first === 'object' ? Object.keys(first) : [];
@@ -277,7 +280,7 @@ async function probeOpenPositionInstruments() {
   const envelope = Array.isArray(payload) ? payload[1] : payload;
   const assets = Array.isArray(envelope?.assets) ? envelope.assets : null;
   const targetCodes = ['IMOEXF', 'CNYRUBF', 'USDRUBF'];
-  const serialized = assets ? JSON.stringify(assets) : '';
+  const targetTerms = ['IMOEX', 'CNYRUB', 'USD/RUB', 'USDRUB', 'рубль', 'индекс мосбиржи'];\n  const relevantAssets = assets?.filter(asset => targetTerms.some(term =>\n    `${asset.asset_code ?? ''} ${asset.title ?? ''}`.toLocaleLowerCase('ru').includes(term.toLocaleLowerCase('ru'))\n  )) ?? [];\n  const serialized = assets ? JSON.stringify(assets) : '';
   return {
     requestedUrl: url,
     finalUrl: response.url,
@@ -288,7 +291,7 @@ async function probeOpenPositionInstruments() {
     envelopeKeys: envelope && typeof envelope === 'object' ? Object.keys(envelope) : [],
     assetCount: assets?.length ?? null,
     targetMatches: Object.fromEntries(targetCodes.map(code => [code, serialized.includes(code)])),
-    sampleAssets: assets?.slice(0, 5) ?? null,
+    sampleAssets: assets?.slice(0, 5) ?? null,\n    relevantAssets,
     parseError,
     headers: response.headers
   };
@@ -343,4 +346,4 @@ async function main() {
   if (pagesFailed || probesFailed || instrumentsFailed) process.exitCode = 1;
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, findAdapterEvidence, findWebpackModuleEvidence, probeOnlinePositions, probeOpenPositionInstruments };
+module.exports = { sectionOf, attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, findAdapterEvidence, findWebpackModuleEvidence, probeOnlinePositions, probeOpenPositionInstruments };
