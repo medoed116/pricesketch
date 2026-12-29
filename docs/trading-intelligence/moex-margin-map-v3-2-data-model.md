@@ -10,22 +10,16 @@ A better source exists for the three selected perpetual futures: MOEX's official
 
 ## Sources and what they actually provide
 
-### A. MOEX perpetual-futures pages — primary candidate for current positioning
+### A. MOEX perpetual-futures pages — candidate source, not yet machine-validated
 
-Official pages inspected on 2026-12-29:
-
+Official product pages to inspect:
 - IMOEXF: https://www.moex.com/ru/derivatives/perpetual-futures/IMOEXF
 - CNYRUBF: https://www.moex.com/ru/derivatives/perpetual-futures/CNYRUBF
 - USDRUBF: https://www.moex.com/ru/derivatives/perpetual-futures/USDRUBF
 
-The pages expose, for the specific perpetual contract:
-- individuals (FIZ): long contracts, short contracts, number of long-position holders, number of short-position holders;
-- legal entities (YUR): the same four values;
-- total open interest and daily changes;
-- initial margin / ГО values, with risk-category context on pages where available;
-- a last-update time and a 15-minute delay notice.
+The product pages are the correct first place to investigate current perpetual-contract positioning and margin context. However, this audit has **not** captured a reproducible machine-readable response from these pages. Do not treat a visual page label, an inferred embedded request, or a search snippet as a verified API contract. The exact availability of FIZ/YUR long/short quantities, participant counts, total OI, risk-category margin values, update cadence, delay, and historical retention for all three perpetual tickers remains unverified until raw responses are captured and reconciled.
 
-These are aggregate cohort snapshots, not individual account positions. They do not reveal entry prices, account equity, broker-specific margin add-ons, portfolio offsets or liquidation orders. The page values are a much better directional positioning input than the aggregate OPENPOSITION-only V3.1 feed, but are not themselves a liquidation-price distribution.
+These pages remain a candidate source only. The V3.2 collector must fail closed until the schema and entitlement are proven for each exact instrument.
 
 ### B. FUTOI / AlgoPack — historical intraday positioning, subject to entitlement and coverage
 
@@ -62,7 +56,7 @@ The initial instrument scope remains exactly:
 
 Do not map these instruments to FUTOI underlyings by string similarity. Resolve exact official product codes and aggregation semantics from source metadata first. In particular, do not substitute Si or CNY quarterly-futures positioning for USDRUBF/CNYRUBF perpetual positions without explicitly modelling and labelling the basis / cross-contract relationship.
 
-The official MOEX pages provide per-perpetual-contract cohort statistics. This makes them the first candidate for the current-positioning snapshot. The endpoint, response schema, CORS/access policy, update cadence, and historical retention remain an implementation gate.
+The official MOEX pages are the first candidate to investigate for per-perpetual-contract statistics, but no such dataset is considered confirmed until raw responses are captured and reconciled. The endpoint, response schema, CORS/access policy, update cadence, delay and historical retention remain implementation gates.
 
 ## V3.2 model layers
 
@@ -96,7 +90,7 @@ Before enabling the new map:
 ## Current status
 
 - V3.1 source audit: complete; it is a scenario map based on aggregate OI changes, not a liquidation map.
-- MOEX official perpetual page field audit: complete at documentation/page level for all three instruments.
+- MOEX perpetual-page machine-readable field audit: not yet complete; pages identified, raw source schema unverified.
 - FUTOI schema and access-delay audit: complete at documentation level.
 - Programmatic endpoint discovery and live response validation: pending.
 - Position-to-risk model validation: pending.
