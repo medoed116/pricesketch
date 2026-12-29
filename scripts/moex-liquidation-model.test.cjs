@@ -11,7 +11,7 @@ const model=buildMap({records,candles,code:'IMOEXF',referencePrice:102,initialMa
 assert.equal(model.pointValue,20);
 assert.equal(model.marginMove.long,50);
 assert.equal(model.marginMove.short,50);
-assert.equal(model.diagnostics.baselineExcluded,'2026-01-05');
+assert.equal(model.diagnostics.baselineDate,'2026-01-05');
 assert.equal(model.zones.below.reduce((n,z)=>n+z.quantity,0),160);
 assert.equal(model.zones.above.reduce((n,z)=>n+z.quantity,0),160);
 assert(model.zones.below.every(z=>z.side==='long'));
