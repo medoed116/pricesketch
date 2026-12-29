@@ -54,14 +54,14 @@ function reconstruct(records, candles, code, lookbackDays = 252) {
   const cutoff = ordered.length > lookbackDays ? ordered[ordered.length-lookbackDays].date : ordered[0]?.date;
   const lots = {};
   for (const c of COHORTS) lots[c.id] = { long: [], short: [] };
-  const diagnostics = { records: 0, pricedRecords: 0, missingPriceDates: [], missingChangeDates: [], baselineExcluded: null };
+  const diagnostics = { records: 0, pricedRecords: 0, missingPriceDates: [], missingChangeDates: [], baselineDate: null };
   for (const r of ordered.filter(x => x.date >= cutoff)) {
     diagnostics.records++;
     const candle = prices.get(r.date);
     if (!candle) { diagnostics.missingPriceDates.push(r.date); continue; }
     diagnostics.pricedRecords++;
-    if (diagnostics.baselineExcluded === null) {
-      diagnostics.baselineExcluded = r.date;
+    if (diagnostics.baselineDate === null) {
+      diagnostics.baselineDate = r.date;
       for (const cohort of COHORTS) {
         const state = lots[cohort.id];
         const recordKeys = cohort.id === 'fiz' ? { long: 'longFiz', short: 'shortFiz' } : { long: 'longJur', short: 'shortJur' };
