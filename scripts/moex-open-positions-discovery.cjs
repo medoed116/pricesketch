@@ -357,6 +357,14 @@ async function probeOpenPositionInstruments() {
   };
 }
 
+function hasRequiredApiFailures(onlinePositionProbes, instrumentProbe) {
+  const probesFailed = onlinePositionProbes.length !== 3 || onlinePositionProbes.some(x =>
+    x.error || x.status !== 200 || !x.rowCount || x.missingExpectedFields?.length
+  );
+  const instrumentsFailed = instrumentProbe?.error || instrumentProbe?.status !== 200 || !instrumentProbe?.assetCount;
+  return Boolean(probesFailed || instrumentsFailed);
+}
+
 async function main() {
   const results = [];
   for (const [label, url] of PAGES) {
@@ -426,11 +434,7 @@ async function main() {
     console.warn('PAGE_HTML_DIAGNOSTIC_UNAVAILABLE:', pageProbeFailures.map(x => x.label).join(', '),
       '— non-fatal because the official online-position API is probed independently.');
   }
-  const probesFailed = onlinePositionProbes.length !== 3 || onlinePositionProbes.some(x =>
-    x.error || x.status !== 200 || !x.rowCount || x.missingExpectedFields?.length
-  );
-  const instrumentsFailed = instrumentProbe?.error || instrumentProbe?.status !== 200 || !instrumentProbe?.assetCount;
-  if (probesFailed || instrumentsFailed) process.exitCode = 1;
+  if (hasRequiredApiFailures(onlinePositionProbes, instrumentProbe)) process.exitCode = 1;
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { sectionOf, attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, findAdapterEvidence, findWebpackModuleEvidence, probeOnlinePositions, probeOpenPositionInstruments, probeContractMetadata, probeHistoricalPositions };
+module.exports = { sectionOf, attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, findAdapterEvidence, findWebpackModuleEvidence, probeOnlinePositions, probeOpenPositionInstruments, probeContractMetadata, probeHistoricalPositions, hasRequiredApiFailures };
