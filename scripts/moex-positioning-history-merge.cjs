@@ -9,7 +9,6 @@ const INSTRUMENTS = Object.freeze([
 ]);
 const isDate = value => typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value);
 const isInt = value => Number.isSafeInteger(value) && value >= 0;
-const nullableInt = value => value === null || value === undefined || Number.isSafeInteger(value);
 
 function toArchiveRecord(item, meta) {
   if (!item || !isDate(item.date) || item.secId !== meta.secId || item.assetCode !== meta.assetCode) {
