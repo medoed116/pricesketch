@@ -2,8 +2,8 @@
   "version": 1,
   "method": "oi-m5-v3.1-live-scenario",
   "status": "provisional",
-  "checkedAt": "2026-12-29T15:42:26.610Z",
-  "ageMs": 2344,
+  "checkedAt": "2026-12-29T15:54:33.286Z",
+  "ageMs": 1373,
   "maxSnapshotAgeMs": 9000000,
   "maxLastTradeAgeMs": 1800000,
   "disclaimer": "Сценарные зоны концентрации агрегированного ОИ; не фактические цены ликвидаций.",
@@ -11,8 +11,8 @@
     "IMOEXF": {
       "session": "2026-12-29",
       "referencePrice": 2179,
-      "lastClosedBar": "2026-12-29 18:25",
-      "lastTrade": "2026-12-29 18:27:22",
+      "lastClosedBar": "2026-12-29 18:35",
+      "lastTrade": "2026-12-29 18:39:20",
       "bars": 12,
       "scenarioOffsetPct": 0.2,
       "zones": {
@@ -28,9 +28,9 @@
             "relativeWeight": 77.25908571694752
           },
           {
-            "price": 2177.9105,
-            "distancePct": 0.05000000000000201,
-            "relativeWeight": 44.950217423623286
+            "price": 2174.642,
+            "distancePct": 0.20000000000000803,
+            "relativeWeight": 11.893637597980112
           }
         ],
         "above": [
@@ -55,24 +55,34 @@
     },
     "CNYRUBF": {
       "session": "2026-12-29",
-      "referencePrice": 12.314,
-      "lastClosedBar": "2026-12-29 18:25",
-      "lastTrade": "2026-12-29 18:27:06",
+      "referencePrice": 12.312,
+      "lastClosedBar": "2026-12-29 18:35",
+      "lastTrade": "2026-12-29 18:38:32",
       "bars": 12,
       "scenarioOffsetPct": 0.2,
       "zones": {
         "below": [
           {
-            "price": 12.289372,
-            "distancePct": 0.19999999999999896,
+            "price": 12.287376,
+            "distancePct": 0.1999999999999944,
             "relativeWeight": 100
+          },
+          {
+            "price": 12.293532,
+            "distancePct": 0.14999999999998861,
+            "relativeWeight": 5.297490828581394
           }
         ],
         "above": [
           {
-            "price": 12.338628,
-            "distancePct": 0.19999999999999896,
+            "price": 12.336624,
+            "distancePct": 0.20000000000000884,
             "relativeWeight": 100
+          },
+          {
+            "price": 12.34278,
+            "distancePct": 0.2500000000000003,
+            "relativeWeight": 5.297490828581394
           }
         ]
       },
@@ -80,23 +90,23 @@
     },
     "USDRUBF": {
       "session": "2026-12-29",
-      "referencePrice": 82.38,
-      "lastClosedBar": "2026-12-29 18:25",
-      "lastTrade": "2026-12-29 18:26:49",
+      "referencePrice": 82.37,
+      "lastClosedBar": "2026-12-29 18:35",
+      "lastTrade": "2026-12-29 18:39:29",
       "bars": 12,
       "scenarioOffsetPct": 0.2,
       "zones": {
         "below": [
           {
-            "price": 82.21524,
-            "distancePct": 0.2000000000000014,
+            "price": 82.20526000000001,
+            "distancePct": 0.19999999999999368,
             "relativeWeight": 100
           }
         ],
         "above": [
           {
-            "price": 82.54476,
-            "distancePct": 0.2000000000000014,
+            "price": 82.53474000000001,
+            "distancePct": 0.2000000000000109,
             "relativeWeight": 100
           }
         ]
