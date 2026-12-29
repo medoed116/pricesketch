@@ -9,12 +9,13 @@ const records=[
 const candles=['2026-01-05','2026-01-06','2026-01-07'].map((d,i)=>({time:Date.parse(d+'T00:00:00Z')/1000,open:100+i,high:102+i,low:99+i,close:100+i,volume:1}));
 const model=buildMap({records,candles,code:'IMOEXF',referencePrice:102,initialMargin:1000,stepPrice:10,minStep:.5});
 assert.equal(model.pointValue,20);
-assert.equal(model.marginMove,50);
+assert.equal(model.marginMove.long,50);
+assert.equal(model.marginMove.short,50);
 assert.equal(model.diagnostics.baselineExcluded,'2026-01-05');
 assert.equal(model.zones.below.reduce((n,z)=>n+z.quantity,0),10);
 assert.equal(model.zones.above.reduce((n,z)=>n+z.quantity,0),10);
 assert(model.zones.below.every(z=>z.side==='long'&&z.cohort==='fiz'));
 assert(model.zones.above.every(z=>z.side==='short'&&z.cohort==='jur'));
-assert.throws(()=>buildMap({records,candles,code:'IMOEXF',referencePrice:102,initialMargin:0,stepPrice:10,minStep:.5}),/parameters/);
+assert.throws(()=>buildMap({records,candles,code:'IMOEXF',referencePrice:102,initialMargin:{long:0,short:1000},stepPrice:10,minStep:.5}),/parameters/);
 assert.throws(()=>buildMap({records,candles:[],code:'IMOEXF',referencePrice:102,initialMargin:1000,stepPrice:10,minStep:.5}),/Daily price candles/);
 console.log('MOEX liquidation model tests passed');
