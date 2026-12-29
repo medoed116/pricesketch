@@ -29,7 +29,7 @@ function extractMargin(html, code) {
 async function collect(fetchImpl=fetch, now=new Date()) {
   const instruments={};
   for(const code of CONTRACTS) {
-    const response=await fetchImpl(SOURCE+code.toLowerCase(),{headers:{'user-agent':'PriceSketch-MOEX-margin-collector/1.0'}});
+    const response=await fetchImpl(SOURCE+code,{headers:{'user-agent':'PriceSketch-MOEX-margin-collector/1.0'}});
     if(!response.ok)throw Error('MOEX '+code+' HTTP '+response.status);
     instruments[code]=extractMargin(await response.text(),code);
   }
