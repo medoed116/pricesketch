@@ -73,6 +73,8 @@ jobs:
       - run: python tests/fibonacci-browser-harness.py
       - name: Проверить MOEX V3.1 в настоящем браузере (desktop + mobile)
         run: python tests/moex-margin-map-v3-browser.py
+      - name: Проверить MOEX V3.2 positioning в настоящем браузере (desktop + mobile)
+        run: python tests/moex-positioning-v3-2-browser.py
       - name: Сохранить скриншоты MOEX heatmap
         if: always()
         uses: actions/upload-artifact@v4
