@@ -1,6 +1,9 @@
 'use strict';
 
 const fs = require('node:fs');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const execFileAsync = promisify(execFile);
 const INSTRUMENTS = Object.freeze([
   { secId: 'IMOEXF', assetCode: 'IMOEX', label: 'Индекс МосБиржи' },
   { secId: 'CNYRUBF', assetCode: 'CNY', label: 'Юань / рубль' },
@@ -31,23 +34,45 @@ function normalizeDaily(meta,date,payload) {
   if(long!==short||row.total!==long+short)throw Error(meta.secId+': нарушен баланс Long/Short');
   return {date,tradedAt:stamp,secId:meta.secId,assetCode:meta.assetCode,longFiz:row.long_fiz,shortFiz:row.short_fiz,longJur:row.long_jur,shortJur:row.short_jur,longTotal:long,shortTotal:short,openInterest:long};
 }
-async function fetchDaily(meta,date,fetchImpl=fetch) {
+async function fetchDaily(meta,date,fetchImpl=null) {
  const url=BASE+encodeURIComponent(meta.assetCode)+'?lang=ru&date='+encodeURIComponent(date);
  let last;
  for(let attempt=1;attempt<=3;attempt++){
   try{
-   const r=await fetchImpl(new URL(url),{redirect:'follow',signal:AbortSignal.timeout(TIMEOUT_MS),headers:{accept:'application/json','user-agent':'PriceSketch-MOEX-positioning-history/1.0'}});
-   const final=new URL(r.url||url);
-   if(final.protocol!=='https:'||!final.hostname.endsWith('moex.com'))throw Error('Недопустимый redirect origin');
-   if(!r.ok)throw Error('HTTP '+r.status);
-   if(!r.body)throw Error('Пустой ответ');
-   const reader=r.body.getReader(),chunks=[];let size=0;
-   while(true){const p=await reader.read();if(p.done)break;size+=p.value.byteLength;if(size>MAX_BYTES){await reader.cancel();throw Error('Ответ превышает лимит');}chunks.push(Buffer.from(p.value));}
-   let json;try{json=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw Error('Некорректный JSON');}
+   let text,finalUrl;
+   if(fetchImpl){
+    const r=await fetchImpl(new URL(url),{redirect:'follow',signal:AbortSignal.timeout(TIMEOUT_MS),headers:{accept:'application/json','user-agent':'PriceSketch-MOEX-positioning-history/1.0'}});
+    finalUrl=r.url||url;
+    if(!r.ok)throw Error('HTTP '+r.status);
+    if(!r.body)throw Error('Пустой ответ');
+    const reader=r.body.getReader(),chunks=[];let size=0;
+    while(true){const p=await reader.read();if(p.done)break;size+=p.value.byteLength;if(size>MAX_BYTES){await reader.cancel();throw Error('Ответ превышает лимит');}chunks.push(Buffer.from(p.value));}
+    text=Buffer.concat(chunks).toString('utf8');
+   } else {
+    // Node's built-in fetch does not use the HTTPS proxy configured on GitHub-hosted
+    // runners. curl does, while retaining normal TLS verification and proxy settings.
+    const args=['--fail','--show-error','--silent','--location','--max-time','25','--max-filesize',String(MAX_BYTES),'--write-out','\\n__PS_META__%{http_code} %{url_effective}'];
+    if(process.env.MOEX_CURL_CA_BUNDLE)args.push('--cacert',process.env.MOEX_CURL_CA_BUNDLE);
+    args.push(url);
+    const result=await execFileAsync('curl',args,{encoding:'utf8',timeout:30000,maxBuffer:MAX_BYTES+4096,windowsHide:true});
+    const marker=result.stdout.lastIndexOf('\\n__PS_META__');
+    if(marker<0)throw Error('curl не вернул метаданные ответа');
+    text=result.stdout.slice(0,marker);
+    const metaLine=result.stdout.slice(marker+'\\n__PS_META__'.length).trim();
+    const match=metaLine.match(/^(\\d{3}) (https:\\/\\/\\S+)$/);
+    if(!match)throw Error('Некорректные метаданные curl');
+    if(Number(match[1])<200||Number(match[1])>=300)throw Error('HTTP '+match[1]);
+    finalUrl=match[2];
+   }
+   const final=new URL(finalUrl);
+   if(final.protocol!=='https:'||!(final.hostname==='moex.com'||final.hostname.endsWith('.moex.com')))throw Error('Недопустимый redirect origin');
+   if(Buffer.byteLength(text,'utf8')>MAX_BYTES)throw Error('Ответ превышает лимит');
+   let json;try{json=JSON.parse(text);}catch{throw Error('Некорректный JSON');}
    return normalizeDaily(meta,date,json);
-  }catch(e){last=e;if(attempt<3)await new Promise(r=>setTimeout(r,400*attempt));}
+  }catch(e){last=e;if(attempt<3)await new Promise(r=>setTimeout(r,500*attempt));}
  }
- const cause=last?.cause;const detail=[last?.message,cause?.code,cause?.message,cause?.cause?.code,cause?.cause?.message].filter(Boolean).join(' | ');throw Error(meta.secId+' '+date+': '+detail.slice(0,500));
+ const cause=last?.cause;const detail=[last?.message,cause?.code,cause?.message].filter(Boolean).join(' | ');
+ throw Error(meta.secId+' '+date+': '+detail.slice(0,500));
 }
 function mergeHistory(previous,records,checkedAt=new Date().toISOString()){
  const existing=previous&&previous.version===1&&previous.method==='moex-open-position-daily-history-v1'&&Array.isArray(previous.records)?previous.records:[];
