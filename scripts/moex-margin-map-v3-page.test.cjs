@@ -12,14 +12,14 @@ assert.match(html,/FIFO/);
 const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
 assert.equal(scripts.length,1);
 new vm.Script(scripts[0][1],{filename:'moex-liquidation-map-v3-3.js'});
-const ids=['status','price','margin','move','history','heading','heat','below','above','cohort','side','period','foot'];
+const ids=['status','price','margin','move','history','heading','heat','below','above','cohort','side','period','zoom','foot'];
 class El{
  constructor(id='',dataset={}){this.id=id;this.dataset=dataset;this.textContent='';this.innerHTML='';this.value='';this.listeners={};this.classList={toggle:()=>{}}}
  addEventListener(k,fn){this.listeners[k]=fn}
  dispatch(k){assert.equal(typeof this.listeners[k],'function');return this.listeners[k]()}
 }
 const elements=Object.fromEntries(ids.map(id=>[id,new El(id)]));
-elements.cohort.value='all';elements.side.value='all';elements.period.value='365';
+elements.cohort.value='all';elements.side.value='all';elements.period.value='365';elements.zoom.value='20';
 const buttons=['IMOEXF','CNYRUBF','USDRUBF'].map(code=>new El('button',{code}));
 const document={getElementById:id=>elements[id]||(elements[id]=new El(id)),querySelectorAll:s=>s==='.instrument'?buttons:[]};
 const margin={version:1,retrievedAt:'2026-12-30T00:00:00.000Z',instruments:{
