@@ -26,5 +26,5 @@ assert.equal(merged.records.length,1,'duplicate date/instrument must be replaced
   return {ok:true,status:200,url:String(url),body:new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(body));c.close();}})};
  },now:new Date('2026-12-29T00:00:00Z')});
  assert.equal(result.records.length,3);assert.equal(result.granularity,'daily');
- console.log('MOEX daily history tests passed');
+ console.log('MOEX daily history tests passed (range-probe workflow validation)');
 })().catch(e=>{console.error(e);process.exitCode=1;});
