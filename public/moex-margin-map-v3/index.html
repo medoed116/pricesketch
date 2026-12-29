@@ -37,17 +37,17 @@ const $=id=>document.getElementById(id),cache={},names={fiz:'Физлица',jur
 let selected='IMOEXF',current=null;
 const fmt=(n,d=3)=>Number.isFinite(n)?n.toLocaleString('ru-RU',{maximumFractionDigits:d}):'—';
 const dateDays=days=>{const d=new Date();d.setUTCDate(d.getUTCDate()-days);return d.toISOString().slice(0,10)};
-async function json(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status+' '+url);return r.json()}
+async function json(url,source){try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return await r.json()}catch(e){throw Error((source||url)+': '+String(e.message||e))}}
 async function loadContract(code){
  if(cache[code])return cache[code];
- const meta={...META[code]},years=[2025,2026],loaded=await Promise.all([...years.map(y=>json(ROOT+code+'/'+y+'.json')),json('./margin.json')]);
+ const meta={...META[code]},years=[2025,2026],loaded=await Promise.all([...years.map(y=>json(ROOT+code+'/'+y+'.json','GitHub '+code+'/'+y+'.json')),json('./margin.json','Render margin.json')]);
  const marginSnapshot=loaded.pop(),rates=marginSnapshot?.instruments?.[code];
  if(!rates||!Number.isFinite(rates.buy)||!Number.isFinite(rates.sell)||rates.buy<=0||rates.sell<=0||rates.concentrationLevel!==1)throw Error(code+': отсутствуют проверенные значения ГО MOEX (уровень концентрации 1)');
  const retrieved=Date.parse(marginSnapshot.retrievedAt);if((String(rates.asOf).length!==10||!Number.isFinite(Date.parse(rates.asOf+'T00:00:00Z')))||!Number.isFinite(retrieved)||retrieved>Date.now()+300000)throw Error(code+': некорректная дата снимка ГО MOEX');meta.margin={long:rates.buy,short:rates.sell};meta.marginAsOf=rates.asOf;meta.marginRetrievedAt=marginSnapshot.retrievedAt;meta.marginStale=Date.now()-retrieved>36*60*60*1000;
  const records=loaded.flatMap(x=>x.records).sort((a,b)=>a.date.localeCompare(b.date));
  const from=dateDays(390),till=new Date().toISOString().slice(0,10);
  const url='https://iss.moex.com/iss/engines/futures/markets/forts/securities/'+code+'/candles.json?iss.meta=off&interval=24&from='+from+'&till='+till;
- const payload=await json(url),table=payload.candles;
+ const payload=await json(url,'MOEX ISS candles '+code),table=payload.candles;
  if(!Array.isArray(table?.columns)||!Array.isArray(table.data))throw Error(code+': некорректный ответ свечей MOEX');
  const ix=Object.fromEntries(table.columns.map((k,i)=>[k,i]));
  for(const k of ['begin','open','high','low','close'])if(!Number.isInteger(ix[k]))throw Error(code+': нет поля '+k);
