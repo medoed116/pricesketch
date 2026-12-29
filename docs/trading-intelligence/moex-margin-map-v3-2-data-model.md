@@ -37,7 +37,7 @@ Documented endpoint:
 
 Fields include `ticker`, `clgroup`, `pos`, `pos_long`, `pos_short`, `pos_long_num`, `pos_short_num`, `tradedate`, `tradetime`, and `systime`.
 
-The official FUTOI field reference documents `TRADETIME` as `time:10` and `SYSTIME` as `datetime:19`; it does not document a `MOMENT` alias in this schema. The normalizer was tightened to require the documented `TRADETIME` and strict `SYSTIME` format rather than silently interpreting an undocumented `MOMENT` value as a time-of-day. The endpoint requires an authorized API token. FUTOI is documented as futures-underlying / short-code aggregate data and must not be treated as exact single-contract positioning without confirming its aggregation scope.
+The current FUTOI field reference documents `TRADETIME` as `time:10` and `SYSTIME` as `datetime:19`; the public five-minute historical tool exposes data no newer than 15 days before the current date. Older MOEX FUTOI documentation describes a different legacy response with `MOMENT` and time-only `SYSTIME`, and its sample schema does not contain the modern `TRADEDATE` field. These are distinct schema variants, not interchangeable aliases. The current normalizer intentionally targets the modern schema and fails closed on the legacy shape until a real response fixture and explicit adapter are available. The endpoint requires authorized API access. FUTOI is documented as futures-underlying / short-code aggregate data and must not be treated as exact single-contract positioning without confirming its aggregation scope.
 
 References:
 - https://docshub.moex.com/docs/protocols/ISS/data_mcp/tools_reference
