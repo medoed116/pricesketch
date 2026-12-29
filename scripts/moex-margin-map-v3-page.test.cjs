@@ -63,7 +63,7 @@ const fetchMock=async(url,options)=>{
 };
 let intervalCallback,intervalMs;
 const setIntervalMock=(callback,ms)=>{intervalCallback=callback;intervalMs=ms;return 1;};
-async function settle(){await new Promise(resolve=>setImmediate(resolve));}
+async function settle(){for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));}
 async function main(){
   vm.runInNewContext(source,{document,fetch:fetchMock,Date:FixedDate,setInterval:setIntervalMock});
   await settle();
