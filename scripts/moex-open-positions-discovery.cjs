@@ -188,7 +188,7 @@ function findWebpackModuleEvidence(source, moduleId) {
     const ch = source[i];
     if (quote) {
       if (escapedChar) escapedChar = false;
-      else if (ch === '\\\\') escapedChar = true;
+      else if (ch === '\\') escapedChar = true;
       else if (ch === quote) quote = null;
       continue;
     }
