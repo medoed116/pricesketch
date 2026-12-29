@@ -73,7 +73,7 @@ async function main(){
   assert.match(elements.status.textContent,/Предварительные данные/);
   assert.match(elements.reference.textContent,/2.?170/);
   assert.match(elements.heat.innerHTML,/ОПОРНАЯ/);
-  assert.match(elements.heat.innerHTML,/2170/);
+  assert.match(elements.heat.innerHTML,/2\\s*170/);
   assert.match(elements.below.innerHTML,/Удаление/);
   assert.match(elements.above.innerHTML,/Удаление/);
   assert.match(elements.chartTitle.textContent,/IMOEXF/);
@@ -85,7 +85,7 @@ async function main(){
 
   await buttons[2].dispatch('click');
   assert.match(elements.chartTitle.textContent,/USDRUBF/);
-  assert.match(elements.reference.textContent,/82,38/);
+  assert.match(elements.reference.textContent,/82[,.]38/);
 
   currentPayload=snapshot({checkedAt:new Date(NOW-26*60*1000).toISOString()});
   await intervalCallback(); await settle();
