@@ -35,6 +35,7 @@ class FakeElement {
 const ids=['status','price','margin','move','history','heading','heat','below','above','cohort','side','period','foot'];
 const elements=Object.fromEntries(ids.map(id=>[id,new FakeElement(id)]));
 const buttons=['IMOEXF','CNYRUBF','USDRUBF'].map(code=>new FakeElement('button',{code}));
+elements.cohort.value='all';elements.side.value='all';elements.period.value='252';
 const documentListeners={};
 const document={
   visibilityState:'visible',
