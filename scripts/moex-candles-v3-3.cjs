@@ -43,7 +43,7 @@ function normalizeCandles(code, payload, range) {
       close: Number(row[ix.close]),
       volume: Number.isInteger(ix.volume) ? Number(row[ix.volume] ?? 0) : 0
     };
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) ||
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
         !Number.isFinite(Date.parse(date + 'T00:00:00Z')) ||
         date < range.from || date > range.till ||
         !['open', 'high', 'low', 'close'].every(key => Number.isFinite(candle[key]) && candle[key] > 0) ||
@@ -106,7 +106,7 @@ async function collectAll({ outputDir, now = new Date(), fetchImpl = fetch }) {
     const snapshot = await fetchContract(code, range, fetchImpl);
     const target = path.join(outputDir, code + '.json');
     const temporary = target + '.tmp';
-    fs.writeFileSync(temporary, JSON.stringify(snapshot, null, 2) + '\\n');
+    fs.writeFileSync(temporary, JSON.stringify(snapshot, null, 2) + '\n');
     fs.renameSync(temporary, target);
     results[code] = { candles: snapshot.candles.length, lastDate: snapshot.candles.at(-1).date };
   }
