@@ -48,6 +48,7 @@ jobs:
             printf '\\n' >> "$RUNNER_TEMP/moex-ca/bundle.pem"
           done
           echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
+          echo "MOEX_CURL_CA_BUNDLE=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
       - name: Probe historical MOEX endpoint transport
         shell: bash
         run: |
