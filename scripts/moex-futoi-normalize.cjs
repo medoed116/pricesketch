@@ -5,7 +5,7 @@
 // official evidence and must be supplied by the caller.
 const REQUIRED = Object.freeze([
   'SESS_ID', 'SEQNUM', 'TICKER', 'CLGROUP', 'POS', 'POS_LONG', 'POS_SHORT',
-  'POS_LONG_NUM', 'POS_SHORT_NUM', 'TRADEDATE', 'SYSTIME'
+  'POS_LONG_NUM', 'POS_SHORT_NUM', 'TRADEDATE', 'TRADETIME', 'SYSTIME'
 ]);
 
 function rowsFromIss(payload) {
