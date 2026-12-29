@@ -15,7 +15,7 @@
 </div>
 <div class="controls"><label>Участники<select id="cohort"><option value="all">Физлица + юрлица</option><option value="fiz">Физлица</option><option value="jur">Юрлица</option></select></label>
 <label>Позиции<select id="side"><option value="all">Long + Short</option><option value="long">Только Long</option><option value="short">Только Short</option></select></label>
-<label>История<select id="period"><option value="183">6 месяцев</option><option value="365" selected>12 месяцев</option></select></label>
+<label>История<select id="period"><option value="183">6 месяцев</option><option value="365" selected>12 месяцев</option></select></label><label>Масштаб<select id="zoom"><option value="5">±5%</option><option value="10">±10%</option><option value="20" selected>±20%</option><option value="40">±40%</option></select></label>
 </div>
 <div class="stats"><div class="stat"><small>Последняя цена закрытия</small><b id="price">—</b></div><div class="stat"><small>ГО Long / Short, ₽</small><b id="margin">—</b></div><div class="stat"><small>Движение цены на ГО</small><b id="move">—</b></div><div class="stat"><small>История позиционирования</small><b id="history">—</b></div></div></section>
 <section class="panel"><div class="charthead"><div><h2 id="heading">IMOEXF · сценарные уровни</h2><div class="muted" style="font-size:11px">Цена по вертикали · ширина полосы — число реконструированных контрактов</div></div><div class="legend">Бирюзовый — Long ниже цены · оранжевый — Short выше цены</div></div>
@@ -94,11 +94,11 @@ function calculate(data,limit){
 function draw(x){
  const svg=$('heat'),W=960,H=460,L=105,R=25,T=25,B=25,all=[...x.below,...x.above],ref=current.result.price;
  const selectedZones=all.filter(z=>( $('cohort').value==='all'||z.cohort===$('cohort').value)&&($('side').value==='all'||z.side===$('side').value));
- const maxDistance=Math.max(ref*.02,...selectedZones.map(z=>Math.abs(z.price-ref)),1),lo=ref-maxDistance*1.12,hi=ref+maxDistance*1.12,y=p=>T+(hi-p)/(hi-lo)*(H-T-B),plotW=W-L-R,parts=[];
+ const maxDistance=Math.max(ref*Number($('zoom').value)/100,1),visibleZones=selectedZones.filter(z=>Math.abs(z.price-ref)<=maxDistance),lo=ref-maxDistance,hi=ref+maxDistance,y=p=>T+(hi-p)/(hi-lo)*(H-T-B),plotW=W-L-R,parts=[];
  for(let i=0;i<=8;i++){const p=hi-(hi-lo)*i/8,yy=y(p);parts.push('<line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" stroke="#293a50" stroke-dasharray="3 5"/><text x="'+(L-10)+'" y="'+(yy+4)+'" fill="#91a2b9" font-size="11" text-anchor="end">'+fmt(p,codeDecimals(selected))+'</text>')}
  parts.push('<line x1="'+L+'" y1="'+y(ref)+'" x2="'+(W-R)+'" y2="'+y(ref)+'" stroke="#fff" stroke-dasharray="6 4"/><text x="'+(W-R-5)+'" y="'+(y(ref)-7)+'" fill="#fff" font-size="11" text-anchor="end">ТЕКУЩАЯ '+fmt(ref,codeDecimals(selected))+'</text>');
- for(const z of selectedZones){const yy=y(z.price),w=plotW*(.12+.82*z.relative),color=z.side==='long'?'#42d9ff':'#ffad65';parts.push('<rect x="'+L+'" y="'+(yy-5)+'" width="'+w+'" height="10" rx="3" fill="'+color+'" opacity=".75"/><text x="'+(L+5)+'" y="'+(yy-7)+'" fill="'+color+'" font-size="10">'+fmt(z.price,codeDecimals(selected))+'</text>')}
- if(!selectedZones.length)parts.push('<text x="'+(L+plotW/2)+'" y="'+(H/2)+'" fill="#91a2b9" text-anchor="middle">Нет реконструированных уровней для выбранного фильтра</text>');
+ for(const z of visibleZones){const yy=y(z.price),w=plotW*(.12+.82*z.relative),color=z.side==='long'?'#42d9ff':'#ffad65';parts.push('<rect x="'+L+'" y="'+(yy-5)+'" width="'+w+'" height="10" rx="3" fill="'+color+'" opacity=".75"/><text x="'+(L+5)+'" y="'+(yy-7)+'" fill="'+color+'" font-size="10">'+fmt(z.price,codeDecimals(selected))+'</text>')}
+ if(!visibleZones.length)parts.push('<text x="'+(L+plotW/2)+'" y="'+(H/2)+'" fill="#91a2b9" text-anchor="middle">Нет реконструированных уровней для выбранного фильтра</text>');
  parts.push('<text x="'+L+'" y="14" fill="#91a2b9" font-size="11">ЦЕНА</text>');
  svg.innerHTML=parts.join('');
 }
@@ -124,7 +124,7 @@ async function choose(code){
  catch(e){$('status').innerHTML='<span class="error">'+String(e.message||e).replace(/[&<>]/g,'')+'</span>'}
 }
 document.querySelectorAll('.instrument').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.code)));
-for(const id of ['cohort','side','period'])$(id).addEventListener('change',()=>{if(current){current.result=calculate(current.data,Number($('period').value));render()}});
+for(const id of ['cohort','side','period','zoom'])$(id).addEventListener('change',()=>{if(current){current.result=calculate(current.data,Number($('period').value));render()}});
 choose(selected);
 })();
 </script></body></html>
