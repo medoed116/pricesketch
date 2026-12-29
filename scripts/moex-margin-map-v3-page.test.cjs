@@ -22,7 +22,7 @@ const elements=Object.fromEntries(ids.map(id=>[id,new El(id)]));
 elements.cohort.value='all';elements.side.value='all';elements.period.value='365';elements.zoom.value='20';
 const buttons=['IMOEXF','CNYRUBF','USDRUBF'].map(code=>new El('button',{code}));
 const document={getElementById:id=>elements[id]||(elements[id]=new El(id)),querySelectorAll:s=>s==='.instrument'?buttons:[]};
-const margin={version:1,retrievedAt:'2026-12-30T00:00:00.000Z',instruments:{
+const margin={version:1,retrievedAt:new Date().toISOString(),instruments:{
  IMOEXF:{buy:2172.15,sell:2173.34,asOf:'2026-12-29',concentrationLevel:1},
  CNYRUBF:{buy:983.94,sell:984.47,asOf:'2026-12-29',concentrationLevel:1},
  USDRUBF:{buy:12307.35,sell:12311.39,asOf:'2026-12-29',concentrationLevel:1}
