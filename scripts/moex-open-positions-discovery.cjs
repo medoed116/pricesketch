@@ -315,20 +315,30 @@ async function main() {
       console.error(label, 'FAILED:', error.message);
     }
   }
-  const onlinePositionProbes = [];
-  for (const assetCode of ['IMOEXF', 'CNYRUBF', 'USDRUBF']) {
-    try {
-      const probe = await probeOnlinePositions(assetCode, assetCode);
-      onlinePositionProbes.push(probe);
-      console.log('ONLINE_POSITIONS', assetCode, probe.status, 'rows=', probe.rowCount, 'fields=', probe.firstRowFields.join(','));
-    } catch (error) {
-      onlinePositionProbes.push({ label: assetCode, assetCode, error: String(error.message).slice(0, 500) });
-      console.error('ONLINE_POSITIONS', assetCode, 'FAILED:', error.message);
-    }
-  }
   let instrumentProbe;
   try { instrumentProbe = await probeOpenPositionInstruments(); }
   catch (error) { instrumentProbe = { error: String(error.message).slice(0, 500) }; }
+
+  // Probe catalog asset codes that match the three underlying markets.
+  // These are candidates from MOEX's own instrument titles, not yet a
+  // confirmed SECID -> asset_code mapping; preserve that distinction.
+  const candidateBySecId = [
+    { secId: 'IMOEXF', assetCode: 'IMOEX' },
+    { secId: 'CNYRUBF', assetCode: 'CNY' },
+    { secId: 'USDRUBF', assetCode: 'Si' }
+  ];
+  const onlinePositionProbes = [];
+  for (const item of candidateBySecId) {
+    try {
+      const probe = await probeOnlinePositions(item.secId, item.assetCode);
+      onlinePositionProbes.push({ ...probe, mappingStatus: 'catalog-title-candidate; SECID linkage not yet verified' });
+      console.log('ONLINE_POSITIONS', item.secId, 'asset=', item.assetCode, probe.status,
+        'rows=', probe.rowCount, 'fields=', probe.firstRowFields.join(','));
+    } catch (error) {
+      onlinePositionProbes.push({ label: item.secId, assetCode: item.assetCode, error: String(error.message).slice(0, 500) });
+      console.error('ONLINE_POSITIONS', item.secId, 'asset=', item.assetCode, 'FAILED:', error.message);
+    }
+  }
   console.log('OPEN_POSITION_INSTRUMENTS', instrumentProbe.status, 'assets=', instrumentProbe.assetCount, 'targets=', JSON.stringify(instrumentProbe.targetMatches));
   const report = {
     version: 2,
