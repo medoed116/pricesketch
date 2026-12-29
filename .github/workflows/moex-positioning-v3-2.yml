@@ -1,14 +1,23 @@
 name: MOEX Positioning V3.2
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/moex-positioning-snapshot.cjs'
+      - 'scripts/moex-positioning-snapshot.test.cjs'
+      - 'public/moex-margin-map-v3-2/index.html'
+      - '.github/workflows/moex-positioning-v3-2.yml'
   push:
-    branches: [feature/moex-margin-map-v3-2-data-model]
+    branches: [main, feature/moex-margin-map-v3-2-data-model]
     paths:
       - 'scripts/moex-positioning-snapshot.cjs'
       - 'scripts/moex-positioning-snapshot.test.cjs'
       - '.github/workflows/moex-positioning-v3-2.yml'
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: moex-positioning-v3-2
   cancel-in-progress: false
