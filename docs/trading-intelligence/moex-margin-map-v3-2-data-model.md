@@ -58,6 +58,48 @@ Do not map these instruments to FUTOI underlyings by string similarity. Resolve 
 
 The official MOEX pages are the first candidate to investigate for per-perpetual-contract statistics, but no such dataset is considered confirmed until raw responses are captured and reconciled. The endpoint, response schema, CORS/access policy, update cadence, delay and historical retention remain implementation gates.
 
+## Existing PriceSketch data already available — confirmed code audit
+
+The repository already contains a useful part of the required source integration. This must be reused rather than replaced with a second independent feed.
+
+### 1. Intraday open interest and price
+
+`scripts/oi-m5.cjs` already requests the public ISS trade tape for the exact three SECIDs:
+- `IMOEXF`
+- `CNYRUBF`
+- `USDRUBF`
+
+It records five-minute OHLC for trade price and `OPENPOSITION`, plus trade volume and count. It reconciles completed sessions against RFUD daily history (`VOLUME`, `OPENPOSITION`, `CLOSE`) and marks only exact matches `verified`. The existing rolling archive and workflow are already operational infrastructure. Reuse its validated prices/OI and timestamps for the V3.2 historical matrix; do not build a parallel M5 tape collector.
+
+Semantics: trade-tape `OPENPOSITION` is aggregate contract open interest, not long/short account totals. It does not identify which side opened/closed or whether a reduction was caused by liquidation.
+
+### 2. Existing ISS margin metadata
+
+`docs/trading-intelligence/market-audit-140/audit.json` contains a successful ISS metadata audit from 2026-12-17 for the relevant SECIDs. The response includes:
+- `INITIALMARGIN` — exchange guarantee / initial-margin value in the security metadata;
+- `IMTIME` — timestamp when that guarantee value was calculated;
+- `PREVOPENPOSITION` — aggregate open positions from the previous trading day;
+- contract multiplier / lot size, tick size and price limits.
+
+The archived values in that dated audit are:
+- IMOEXF: INITIALMARGIN 2,237.04 RUB;
+- CNYRUBF: INITIALMARGIN 998.04 RUB;
+- USDRUBF: INITIALMARGIN 12,574.33 RUB.
+
+These are historical values from 2026-12-17, not current values. The existing collector `scripts/oi-m5.cjs` does not currently persist refreshed `INITIALMARGIN` / `IMTIME` alongside its live M5 snapshots. The V3.2 work should extend/reuse the existing ISS metadata request and persist freshness/provenance, rather than treating this archived audit as live margin.
+
+The official ISS documentation defines `INITIALMARGIN` as the guarantee amount and `IMTIME` as its calculation time. This is not a liquidation price, not a universal maintenance-margin threshold, and not an account-specific collateral requirement. MOEX's risk calculation can be portfolio-based and account/client-category dependent; portfolio offsets and broker overlays matter.
+
+The MOEX public FIX interface separately documents `InitialMarginOnBuy` and `InitialMarginOnSell` for futures. That is a potentially useful side-specific margin input, but it is **not** part of the currently implemented ISS `INITIALMARGIN` field and is not currently collected by PriceSketch. Access/entitlement and a supported data route must be verified before implementation.
+
+### 3. Existing position engine is not market positioning data
+
+`src/position-engine/` already supports per-position `goPerUnit` and deliberately returns `marginUnknown` when it is absent. This is a local portfolio calculator, not a feed of aggregate market positions. Do not use the user's private position/journal data as input to a public market heatmap, and do not change that financial engine for this task.
+
+### 4. V2 is not available as source code in this repository
+
+`docs/trading-intelligence/moex-margin-map-v2-backup.md` explicitly says V2's source is not present in the repository; it preserves only the external hosted URL. Therefore, this code audit can reuse V3.1's ISS tape and the archived market audit, but cannot claim to have inspected V2's internal calculations.
+
 ## V3.2 model layers
 
 1. **Observed positioning** — FIZ/YUR long and short contracts, participant counts, total OI, source timestamp and delay. Preserve source units and provenance.
