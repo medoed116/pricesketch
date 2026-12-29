@@ -73,7 +73,7 @@ async function main(){
   assert.match(elements.status.textContent,/Предварительные данные/);
   assert.match(elements.reference.textContent,/2.?170/);
   assert.match(elements.heat.innerHTML,/ОПОРНАЯ/);
-  assert.match(elements.heat.innerHTML,/2\\s*170/);
+  assert.match(elements.heat.innerHTML,/2\s*170/);
   assert.match(elements.below.innerHTML,/Удаление/);
   assert.match(elements.above.innerHTML,/Удаление/);
   assert.match(elements.chartTitle.textContent,/IMOEXF/);
