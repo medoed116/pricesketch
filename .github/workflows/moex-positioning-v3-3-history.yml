@@ -66,7 +66,7 @@ jobs:
           : > "$RUNNER_TEMP/moex-ca/bundle.pem"
           for cert in "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"; do
             openssl x509 -in "$cert" -outform PEM >> "$RUNNER_TEMP/moex-ca/bundle.pem"
-            printf '\\n' >> "$RUNNER_TEMP/moex-ca/bundle.pem"
+            printf '\n' >> "$RUNNER_TEMP/moex-ca/bundle.pem"
           done
           echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
           echo "MOEX_CURL_CA_BUNDLE=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
