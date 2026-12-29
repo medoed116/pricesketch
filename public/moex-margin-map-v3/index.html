@@ -21,7 +21,7 @@
 <section class="panel"><div class="charthead"><div><h2 id="heading">IMOEXF · сценарные уровни</h2><div class="muted" style="font-size:11px">Цена по вертикали · ширина полосы — число реконструированных контрактов</div></div><div class="legend">Бирюзовый — Long ниже цены · оранжевый — Short выше цены</div></div>
 <svg id="heat" viewBox="0 0 960 460" role="img" aria-label="Карта оценочных уровней маржинального риска"></svg>
 <div class="lists"><div class="side"><h3 style="color:var(--cyan)">Потенциальный риск Long — ниже</h3><div id="below"></div></div><div class="side"><h3 style="color:var(--orange)">Потенциальный риск Short — выше</h3><div id="above"></div></div></div>
-<div class="note"><strong>Методика и ограничения.</strong> MOEX публикует агрегированные изменения открытых позиций, но не индивидуальные цены входа. Поэтому для новых чистых изменений ОИ цена входа приближённо принимается равной дневному закрытию; сокращение позиций распределяется FIFO внутри группы. Ценовой уровень — цена входа ± движение, эквивалентное опубликованному ГО на контракт. Это сценарная оценка, не зарегистрированные биржей ликвидации: брокерские пороги зависят от портфеля, категории клиента, залога, лимитов концентрации и правил принудительного закрытия. Базовый остаток до начала выбранной истории не восстановлен.</div>
+<div class="note"><strong>Методика и ограничения.</strong> MOEX публикует агрегированные позиции и их дневные изменения, но не индивидуальные цены входа. Остаток позиций на первом дне выбранного периода условно привязан к закрытию этого дня; последующие чистые изменения ОИ — к закрытию соответствующего дня. Сокращения распределяются FIFO внутри группы. Ценовой уровень — цена входа ± движение, эквивалентное опубликованному ГО на контракт. Это сценарная оценка, не зарегистрированные биржей ликвидации: брокерские пороги зависят от портфеля, категории клиента, залога, лимитов концентрации и правил принудительного закрытия. Базовый остаток до начала выбранной истории не восстановлен.</div>
 </section><div class="foot" id="foot">Источники: официальная дневная история MOEX ISS и дневные свечи RFUD. ГО загружается из официальных карточек MOEX по каждому инструменту; используется уровень лимита концентрации 1.</div>
 </main>
 <script>
@@ -61,11 +61,15 @@ function reconstruct(data,limit){
  const states={fiz:{long:[],short:[]},jur:{long:[],short:[]}},excluded={missingPrice:0,missingChanges:0};
  let baseline=true;
  for(const r of filtered){const price=prices.get(r.date);if(!Number.isFinite(price)){excluded.missingPrice++;continue}
- if(baseline){baseline=false;continue}
+ if(baseline){
+  baseline=false;
+  for(const group of ['fiz','jur']){const state=states[group];for(const side of ['long','short']){const qty=r[group==='fiz'?(side==='long'?'longFiz':'shortFiz'):(side==='long'?'longJur':'shortJur')];if(Number.isSafeInteger(qty)&&qty>0)state[side].push({price,qty,date:r.date,baseline:true});}}
+  continue;
+ }
  for(const group of ['fiz','jur'])for(const side of ['long','short']){
  const key='oiChange'+side[0].toUpperCase()+side.slice(1)+group[0].toUpperCase()+group.slice(1),delta=r[key],lots=states[group][side];
  if(!Number.isSafeInteger(delta)){excluded.missingChanges++;continue}
- if(delta>0)lots.push({price,qty:delta,date:r.date});
+ if(delta>0)lots.push({price,qty:delta,date:r.date,baseline:false});
  else if(delta<0)reduceLots(lots,-delta);
  }}
  return {states,excluded,from:filtered[0]?.date||null,to:filtered.at(-1)?.date||null};
@@ -102,7 +106,7 @@ function codeDecimals(code){return code==='IMOEXF'?1:code==='CNYRUBF'?3:2}
 function list(id,zones,side){
  const group=$('cohort').value,which=$('side').value;
  const arr=zones.filter(z=>(group==='all'||z.cohort===group)&&(which==='all'||z.side===which)).sort((a,b)=>b.qty-a.qty).slice(0,15);
- $(id).innerHTML=arr.length?arr.map(z=>'<div class="zone"><div><b>'+fmt(z.price,codeDecimals(selected))+'</b><div class="muted" style="font-size:11px">'+names[z.cohort]+' · вход '+fmt(z.entry,codeDecimals(selected))+' · '+z.date+'</div><div class="bar"><i style="width:'+(z.relative*100)+'%"></i></div></div><b>'+fmt(z.qty,0)+' контр.</b></div>').join(''):'<div class="muted">Нет данных для фильтра.</div>';
+ $(id).innerHTML=arr.length?arr.map(z=>'<div class="zone"><div><b>'+fmt(z.price,codeDecimals(selected))+'</b><div class="muted" style="font-size:11px">'+names[z.cohort]+' · '+(z.baseline?'базовый остаток':'вход '+fmt(z.entry,codeDecimals(selected)))+' · '+z.date+'</div><div class="bar"><i style="width:'+(z.relative*100)+'%"></i></div></div><b>'+fmt(z.qty,0)+' контр.</b></div>').join(''):'<div class="muted">Нет данных для фильтра.</div>';
 }
 function render(){
  const m=current.data.meta,x=current.result;
@@ -110,7 +114,7 @@ function render(){
  $('price').textContent=fmt(x.price,codeDecimals(selected));
  $('margin').textContent=fmt(m.margin.long,2)+' / '+fmt(m.margin.short,2);
  $('move').textContent=fmt(x.dist.long,codeDecimals(selected))+' / '+fmt(x.dist.short,codeDecimals(selected))+' п.';
- $('history').textContent=x.history.from+' — '+x.history.to;
+ $('history').textContent=x.history.from+' — '+x.history.to+' · пропуски цен: '+x.history.excluded.missingPrice;
  list('below',x.merged.below,'long');list('above',x.merged.above,'short');draw(x.merged);
 }
 async function choose(code){
