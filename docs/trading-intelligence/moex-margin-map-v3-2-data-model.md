@@ -28,7 +28,7 @@ These are page-observed sample values, not hard-coded inputs or a retained data 
 
 MOEX's 2026-12-22 announcement states that open-position data is updated every five minutes and published in real time. The 15-minute delay shown on the perpetual pages applies to the quotes panel, not to the Open Positions panel. Preserve separate freshness metadata for each source. The page exposes a last-update time (UTC+3); raw timezone semantics and publication lag still need validation against captured responses.
 
-**Not yet verified:** the page's underlying JSON/XHR route, response schema/versioning, anonymous access/CORS behavior, exact history/export route and retention, and whether margin-by-side/risk-category data can be obtained through the same route. The pages show separate buy/sell initial margin and risk-category-adjusted values, but this audit has not captured their machine-readable fields. Do not implement an HTML scraper or guess an API URL. Keep the collector disabled until raw payloads are captured and reconciled for all three instruments.
+MOEX explicitly confirms that current and historical positioning can be downloaded in CSV and XLSX. The announcement establishes this export capability but does not specify a stable API/XHR contract or retention window. The underlying JSON/XHR route, response schema/versioning, anonymous access/CORS behavior, export query parameters and historical depth remain unverified. The pages also show separate buy/sell initial-margin and risk-category-adjusted values, but this audit has not captured their machine-readable fields. Do not implement an HTML scraper or guess an API URL. First capture the supported CSV/XLSX exports for all three instruments and inspect the page's network requests; keep automated collection disabled until the source contract is reproducible.
 
 ### B. FUTOI / AlgoPack — historical intraday positioning, subject to entitlement and coverage
 
@@ -65,7 +65,7 @@ The initial instrument scope remains exactly:
 
 Do not map these instruments to FUTOI underlyings by string similarity. Resolve exact official product codes and aggregation semantics from source metadata first. In particular, do not substitute Si or CNY quarterly-futures positioning for USDRUBF/CNYRUBF perpetual positions without explicitly modelling and labelling the basis / cross-contract relationship.
 
-The official MOEX pages are the first candidate to investigate for per-perpetual-contract statistics, but no such dataset is considered confirmed until raw responses are captured and reconciled. The endpoint, response schema, CORS/access policy, update cadence, delay and historical retention remain implementation gates.
+The official MOEX pages are confirmed as the source of current per-perpetual-contract positioning, with five-minute updates and downloadable CSV/XLSX history. The remaining gates are a reproducible machine-readable/export contract, historical retention, exact timestamps and same-time reconciliation against PriceSketch's ISS tape. Do not substitute FUTOI underlying aggregates for these exact perpetual-contract figures.
 
 ## Existing PriceSketch data already available — confirmed code audit
 
@@ -130,7 +130,7 @@ The MOEX public FIX interface separately documents `InitialMarginOnBuy` and `Ini
 ## Implementation gates
 
 Before enabling the new map:
-1. Identify the official machine-readable endpoint behind each of the three MOEX perpetual-futures pages, or obtain a documented supported API route.
+1. Capture the supported MOEX CSV/XLSX exports and identify a reproducible machine-readable endpoint or stable export route for each of the three perpetual contracts.
 2. Verify the same schema and instrument identity for all three instruments; verify timestamp timezone, publication delay, CORS/authentication, update cadence and failure behavior.
 3. Capture and validate real source responses; check cohort arithmetic against total OI and the published daily-change fields.
 4. Confirm which margin values are available for each risk category and whether they are current.
@@ -141,7 +141,7 @@ Before enabling the new map:
 ## Current status
 
 - V3.1 source audit: complete; it is a scenario map based on aggregate OI changes, not a liquidation map.
-- MOEX perpetual-page machine-readable field audit: not yet complete; pages identified, raw source schema unverified.
+- MOEX perpetual positioning source: page fields and five-minute publication cadence confirmed for all three instruments; CSV/XLSX export capability confirmed; raw export/API schema, historical depth and live automated access still pending.
 - FUTOI schema and access-delay audit: complete at documentation level.
 - Programmatic endpoint discovery and live response validation: pending.
 - Position-to-risk model validation: pending.
