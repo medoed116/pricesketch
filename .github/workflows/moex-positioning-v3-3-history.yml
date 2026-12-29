@@ -67,7 +67,7 @@ jobs:
             done
             ASSET="$asset" node - <<'NODE'
             const fs=require('fs'),asset=process.env.ASSET;
-            const pages=fs.readdirSync('moex-range-probe/pages').filter(x=>x.startsWith(asset+'-')).sort((a,b)=>Number(a.match(/-(\d+)\.json$/)[1])-Number(b.match(/-(\\d+)\\.json$/)[1]));
+            const pages=fs.readdirSync('moex-range-probe/pages').filter(x=>x.startsWith(asset+'-')).sort((a,b)=>Number(a.match(/-(\d+)\.json$/)[1])-Number(b.match(/-(\d+)\.json$/)[1]));
             let columns=null,rows=[];
             for(const file of pages){
               const section=JSON.parse(fs.readFileSync('moex-range-probe/pages/'+file,'utf8')).open_positions;
