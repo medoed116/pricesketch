@@ -9,7 +9,7 @@ function payload(asset,date='2026-12-28'){
   ...['Изменение, шт.','Изменение, %','Количество участников'].map(title=>({asset,type:'F',title,tradedate:date,long_fiz:0,short_fiz:0,long_jur:0,short_jur:0,total:0}))
  ]}];
 }
-for(const m of INSTRUMENTS){const r=normalizeDaily(m,'2026-12-28',payload(m.assetCode));assert.equal(r.longTotal,r.shortTotal);assert.equal(r.openInterest,r.longTotal);}
+for(const m of INSTRUMENTS){const r=normalizeDaily(m,'2026-12-28',payload(m.assetCode));assert.equal(r.longTotal,r.shortTotal);assert.equal(r.openInterest,r.longTotal);assert.equal(r.grossSides,r.longTotal+r.shortTotal);}
 assert.equal(normalizeDaily(INSTRUMENTS[0],'2026-12-29',[{openpositions:[]}]),null);
 assert.throws(()=>normalizeDaily(INSTRUMENTS[0],'2026-12-28',payload('CNY')),/актив/);
 const bad=payload('IMOEX');bad[1].openpositions[0].long_fiz++;
