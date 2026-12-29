@@ -176,9 +176,9 @@ function findAdapterEvidence(source) {
 }
 
 function findWebpackModuleEvidence(source, moduleId) {
-  const escaped = String(moduleId).replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&');
-  const re = new RegExp('(?:^|[,{])\\\\s*' + escaped + ':function\\\\([^)]*\\\\)\\\\s*\\\\{', 'g');
-  const match = re.exec(source);
+  if (!Number.isInteger(Number(moduleId))) return null;
+  const marker = new RegExp('(?:^|[,{])\\s*' + Number(moduleId) + ':function\\([^)]*\\)\\s*\\{', 'g');
+  const match = marker.exec(source);
   if (!match) return null;
   const open = source.indexOf('{', match.index);
   let depth = 0;
@@ -194,7 +194,10 @@ function findWebpackModuleEvidence(source, moduleId) {
     }
     if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
     if (ch === '{') depth++;
-    else if (ch === '}' && --depth === 0) return source.slice(match.index, i + 1);
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) return source.slice(match.index, i + 1);
+    }
   }
   return source.slice(match.index, Math.min(source.length, match.index + 20000));
 }
