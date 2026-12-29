@@ -24,8 +24,8 @@ on:
     inputs:
       dates:
         description: 'Comma-separated YYYY-MM-DD dates (up to 14)'
-        required: true
-        default: '2026-12-28'
+        required: false
+        default: ''
   schedule:
     - cron: '20 20 * * *'
 permissions:
@@ -75,9 +75,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p moex-range-probe
+          till="$(date -u +%F)"
+          echo "MOEX annual archive through $till"
           for asset in IMOEX CNY Si; do
             file="moex-range-probe/$asset.json"
-            url="https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/$asset.json?from=2019-01-01&till=2026-12-28&iss.meta=off"
+            url="https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/$asset.json?from=2019-01-01&till=$till&iss.meta=off"
             curl --fail --show-error --silent --location --connect-timeout 20 --max-time 90 --retry 3 --retry-all-errors --cacert "$RUNNER_TEMP/moex-ca/bundle.pem" --output "$file" "$url"
             ASSET="$asset" node - <<'NODE'
             const fs=require('fs'),asset=process.env.ASSET;
