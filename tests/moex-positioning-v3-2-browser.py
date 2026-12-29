@@ -71,6 +71,15 @@ def main():
                 expect(page.locator("#status")).to_contain_text("Снимок устарел", timeout=10000)
                 print("PASS stale snapshot rejection")
                 page.close()
+                page = browser.new_page(viewport={"width":390,"height":844})
+                invalid = fixture()
+                invalid["instruments"]["IMOEXF"]["longFiz"] += 1
+                page.route(DATA + "**", lambda route: route.fulfill(status=200,
+                    content_type="application/json", body=json.dumps(invalid)))
+                page.goto(URL, wait_until="domcontentloaded")
+                expect(page.locator("#status")).to_contain_text("Некорректные данные IMOEXF", timeout=10000)
+                print("PASS inconsistent participant totals rejection")
+                page.close()
             finally:
                 browser.close()
     finally:
