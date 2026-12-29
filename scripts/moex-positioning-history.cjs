@@ -20,10 +20,10 @@ function normalizeDaily(meta,date,payload) {
   if(!Array.isArray(rows))throw Error(meta.secId+': нет массива openpositions');
   if(rows.length===0)return null;
   if(rows.length!==4)throw Error(meta.secId+': ожидались четыре строки');
-  const stamps=new Set(rows.map(r=>String(r.tradedate||'')+' '+String(r.tradetime||'')));
-  if(stamps.size!==1)throw Error(meta.secId+': несовпадающие временные метки');
+  const stamps=new Set(rows.map(r=>String(r.tradedate||'')));
+  if(stamps.size!==1)throw Error(meta.secId+': несовпадающие даты строк');
   const [stamp]=stamps;
-  if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(stamp)||stamp.slice(0,10)!==date)throw Error(meta.secId+': дата ответа не совпадает с запросом');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(stamp)||stamp!==date)throw Error(meta.secId+': дата ответа не совпадает с запросом');
   const row=rows.find(r=>r.title==='Кол-во контрактов, шт.'&&r.type==='F');
   if(!row||row.asset!==meta.assetCode)throw Error(meta.secId+': неверный актив');
   for(const k of ['long_fiz','short_fiz','long_jur','short_jur','total'])if(!isInt(row[k]))throw Error(meta.secId+': некорректное поле '+k);
