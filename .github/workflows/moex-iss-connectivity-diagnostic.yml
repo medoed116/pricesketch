@@ -31,9 +31,10 @@ jobs:
           openssl x509 -in /tmp/russian_trusted_sub_ca.crt -noout -subject -issuer -fingerprint -sha256
           echo '=== Verify intermediate against official root ==='
           openssl verify -CAfile /tmp/russian_trusted_root_ca.crt /tmp/russian_trusted_sub_ca.crt
-          cat /tmp/russian_trusted_root_ca.crt /tmp/russian_trusted_sub_ca.crt > /tmp/moex-ca-bundle.pem
+          sudo install -m 0644 /tmp/russian_trusted_root_ca.crt /usr/local/share/ca-certificates/russian-trusted-root-ca.crt
+          sudo update-ca-certificates
 
-      - name: Probe MOEX ISS using verified CA bundle
+      - name: Probe MOEX ISS using verified CA trust
         shell: bash
         env:
           MOEX_URL: https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01&till=2026-12-30
@@ -41,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           echo '=== curl TLS + HTTP probe ==='
-          curl --verbose --cacert /tmp/moex-ca-bundle.pem --location --max-time 30 \
+          curl --verbose --location --max-time 30 \
             --output /tmp/moex.json \
             --write-out '\nHTTP_STATUS=%{http_code}\nTLS_VERIFY=%{ssl_verify_result}\nREMOTE_IP=%{remote_ip}\n' \
             "$MOEX_URL"
