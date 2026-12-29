@@ -31,10 +31,10 @@ const calls=[];
 const fetchMock=async url=>{
  calls.push(url);
  if(url==='./margin.json')return {ok:true,json:async()=>margin};
- if(url.includes('/candles.json'))return {ok:true,json:async()=>({candles:{
+ if(url.includes('/candles.json')){const code=['IMOEXF','CNYRUBF','USDRUBF'].find(x=>url.includes('/securities/'+x+'/')),base=code==='IMOEXF'?2170:code==='CNYRUBF'?12.3:82;return {ok:true,json:async()=>({candles:{
   columns:['begin','open','high','low','close','volume'],
-  data:[['2026-12-28 18:45:00',100,102,99,100,100],['2026-12-29 18:45:00',101,103,100,102,110]]
- }})};
+  data:[['2026-12-28 18:45:00',base,base+1,base-1,base,100],['2026-12-29 18:45:00',base+1,base+2,base,base+1,110]]
+ }})}};
  const code=['IMOEXF','CNYRUBF','USDRUBF'].find(x=>url.includes('/'+x+'/'));
  if(!code)throw Error('Unexpected fetch '+url);
  if(url.endsWith('/2025.json'))return {ok:true,json:async()=>({version:2,records:[]})};
@@ -49,7 +49,7 @@ async function main(){
  vm.runInNewContext(scripts[0][1],{document,fetch:fetchMock,Date});
  await settle();
  assert.match(elements.status.textContent,/MOEX/);
- assert.match(elements.price.textContent,/102/);
+ assert.match(elements.price.textContent,/2.?171/);
  assert.match(elements.heat.innerHTML,/ТЕКУЩАЯ/);
  assert.match(elements.below.innerHTML,/Физлица/);
  assert.match(elements.above.innerHTML,/Физлица/);
