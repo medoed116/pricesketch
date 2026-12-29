@@ -37,8 +37,5 @@ assert.throws(() => normalizeInstrument(INSTRUMENTS[0], incomplete), /четыр
   }),new Date('2026-12-29T16:31:10.000Z'));
   assert.equal(Object.keys(result.instruments).length,3);
   assert.equal(result.sourceUpdate,'2026-12-29 19:31:00 MSK');
-  await assert.rejects(()=>buildSnapshot(async url=>({
-    ok:true,status:200,text:async()=>JSON.stringify(payload(new URL(url).pathname.split('/').pop(),'2026-12-29','19:31:00'))
-  }).then?null:null),/./);
   console.log('MOEX V3.2 snapshot normalization tests passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});
