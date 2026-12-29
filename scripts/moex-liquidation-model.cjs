@@ -76,22 +76,24 @@ function reconstruct(records, candles, code, lookbackDays = 252) {
   return { lots, diagnostics, from: cutoff ?? null, through: ordered.at(-1)?.date ?? null };
 }
 function buildMap({ records, candles, code, referencePrice, initialMargin, stepPrice, minStep, lookbackDays = 252 }) {
-  if (!finitePositive(referencePrice) || !finitePositive(initialMargin) ||
+  const margin = typeof initialMargin === 'number' ? { long: initialMargin, short: initialMargin } : initialMargin;
+  if (!finitePositive(referencePrice) || !finitePositive(margin?.long) || !finitePositive(margin?.short) ||
       !finitePositive(stepPrice) || !finitePositive(minStep)) throw Error('Missing or invalid current price/margin contract parameters');
   const reconstructed = reconstruct(records, candles, code, lookbackDays);
   const pointValue = stepPrice / minStep;
-  const marginMove = initialMargin / pointValue;
+  const marginMove = { long: margin.long / pointValue, short: margin.short / pointValue };
   const zones = { below: [], above: [] };
   let totalWeight = 0;
   for (const c of COHORTS) for (const side of ['long','short']) {
     for (const lot of reconstructed.lots[c.id][side]) {
-      const distance = side === 'long' ? -marginMove : marginMove;
+      const marginRub = margin[side];
+      const distance = side === 'long' ? -marginMove.long : marginMove.short;
       const level = lot.price + distance;
       if (!(level > 0) || Math.abs(level-referencePrice) < minStep/2) continue;
       const key = side === 'long' ? 'below' : 'above';
       const weight = lot.quantity;
       zones[key].push({ price: level, entryPrice: lot.price, quantity: weight,
-        cohort: c.id, cohortLabel: c.label, side, entryDate: lot.date, marginRub: initialMargin });
+        cohort: c.id, cohortLabel: c.label, side, entryDate: lot.date, marginRub });
       totalWeight += weight;
     }
   }
@@ -108,7 +110,7 @@ function buildMap({ records, candles, code, referencePrice, initialMargin, stepP
       distancePct: (z.price-referencePrice)/referencePrice*100 }))
       .sort((a,b)=>a.price-b.price);
   }
-  return { code, referencePrice, initialMargin, pointValue, marginMove,
+  return { code, referencePrice, initialMargin: margin, pointValue, marginMove,
     zones, diagnostics: reconstructed.diagnostics, from: reconstructed.from, through: reconstructed.through,
     method: 'moex-cohort-oi-change-entry-price-margin-distance-v1',
     caveats: ['Entry prices are approximated by daily candle close for net-added cohort positions.',
