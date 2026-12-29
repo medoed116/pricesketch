@@ -2,7 +2,7 @@
   "version": 1,
   "secId": "CNYRUBF",
   "source": "MOEX ISS daily futures candles",
-  "fetchedAt": "2026-12-29T22:44:43.832Z",
+  "fetchedAt": "2026-12-29T22:51:20.804Z",
   "from": "2025-12-04",
   "till": "2026-12-29",
   "candles": [
