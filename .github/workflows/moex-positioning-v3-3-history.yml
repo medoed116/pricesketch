@@ -49,6 +49,32 @@ jobs:
           done
           echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
           echo "MOEX_CURL_CA_BUNDLE=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
+      - name: Probe official ISS date-range endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p moex-range-probe
+          for asset in IMOEX CNY Si; do
+            url="https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/$asset.json?from=2026-12-22&till=2026-12-28&iss.meta=off"
+            code=$(curl --silent --show-error --location --connect-timeout 20 --max-time 60 --retry 3 --retry-all-errors --cacert "$RUNNER_TEMP/moex-ca/bundle.pem" --output "moex-range-probe/$asset.json" --write-out '%{http_code}' "$url")
+            echo "$asset HTTP $code bytes $(wc -c < "moex-range-probe/$asset.json")"
+          done
+          node - <<'NODE'
+          const fs=require('fs');
+          for(const asset of ['IMOEX','CNY','Si']){
+            const p='moex-range-probe/'+asset+'.json';
+            try{
+              const j=JSON.parse(fs.readFileSync(p,'utf8'));
+              console.log(asset,'sections',Object.keys(j),'counts',Object.fromEntries(Object.entries(j).filter(([,v])=>v&&Array.isArray(v.data)).map(([k,v])=>[k,v.data.length])));
+              console.log(asset,'sample',JSON.stringify(j).slice(0,1600));
+            }catch(e){console.log(asset,'parse error',e.message,fs.readFileSync(p,'utf8').slice(0,500));}
+          }
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moex-positioning-range-probe
+          path: moex-range-probe/
+          retention-days: 14
       - name: Validate daily history collector
         run: node scripts/moex-positioning-history.test.cjs
       - name: Load persistent history from dedicated data branch
