@@ -7,12 +7,16 @@ on:
       - 'scripts/moex-positioning-range-import.test.cjs'
       - 'scripts/moex-positioning-history.cjs'
       - 'scripts/moex-positioning-history.test.cjs'
+      - 'scripts/moex-positioning-history-merge.cjs'
+      - 'scripts/moex-positioning-history-merge.test.cjs'
       - '.github/workflows/moex-positioning-v3-3-history.yml'
   pull_request:
     branches: [main]
     paths:
       - 'scripts/moex-positioning-history.cjs'
       - 'scripts/moex-positioning-history.test.cjs'
+      - 'scripts/moex-positioning-history-merge.cjs'
+      - 'scripts/moex-positioning-history-merge.test.cjs'
       - '.github/workflows/moex-positioning-v3-3-history.yml'
   workflow_dispatch:
     inputs:
@@ -115,6 +119,12 @@ jobs:
           if [ -f data/moex-positioning-history.json ]; then
             cp data/moex-positioning-history.json moex-positioning-history.json
           fi
+          if [ -d data/moex-positioning-history ]; then
+            cp -R data/moex-positioning-history moex-history-archive
+          else
+            echo 'Annual archive is missing from the dedicated data branch' >&2
+            exit 1
+          fi
       - name: Collect requested historical dates
         env:
           INPUT_DATES: ${{ github.event.inputs.dates }}
@@ -129,6 +139,10 @@ jobs:
           fi
           if [ "${#DATES[@]}" -gt 14 ]; then echo "Maximum 14 dates per run" >&2; exit 2; fi
           node scripts/moex-positioning-history.cjs moex-positioning-history.json "${DATES[@]}"
+      - name: Merge daily records into version 2 annual archive
+        run: |
+          node scripts/moex-positioning-history-merge.test.cjs
+          node scripts/moex-positioning-history-merge.cjs moex-history-archive moex-positioning-history.json
       - name: Persist history without touching live snapshot
         env:
           GH_TOKEN: ${{ github.token }}
@@ -136,10 +150,11 @@ jobs:
         run: |
           set -euo pipefail
           cp moex-positioning-history.json data/moex-positioning-history.json
+          cp -R moex-history-archive/. data/moex-positioning-history/
           cd data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add moex-positioning-history.json
+          git add moex-positioning-history.json moex-positioning-history/
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Update MOEX daily positioning history"
           git push origin HEAD:data/moex-positioning-v3-3-history
