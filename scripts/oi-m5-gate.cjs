@@ -14,7 +14,6 @@ function contiguousClosedBars(s,checkedAt,now){
  }
  return run;
 }
-// Дедупликация только автоматических запусков. Ручная проверка всегда доступна.
 function shouldCollect(event,db,now){
  if(!['workflow_run','schedule'].includes(event))return true;
  const checkedAt=Date.parse(db?.checkedAt),age=now-checkedAt;
