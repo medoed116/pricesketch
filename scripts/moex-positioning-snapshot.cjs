@@ -42,11 +42,25 @@ function normalizeInstrument(meta, payload) {
 
 async function fetchInstrument(meta, fetchImpl = fetch) {
   const url = BASE + encodeURIComponent(meta.assetCode) + '?lang=ru';
-  const response = await fetchImpl(url, {
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    headers: { accept: 'application/json', 'user-agent': 'PriceSketch-MOEX-positioning/1.0' }
-  });
-  if (!response.ok) throw new Error(meta.secId + ': HTTP ' + response.status);
+  let response;
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      response = await fetchImpl(url, {
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: { accept: 'application/json', 'user-agent': 'PriceSketch-MOEX-positioning/1.0' }
+      });
+      if (response.ok) break;
+      if (![429, 500, 502, 503, 504].includes(response.status)) {
+        throw new Error(meta.secId + ': HTTP ' + response.status);
+      }
+      lastError = new Error(meta.secId + ': transient HTTP ' + response.status);
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 500 * attempt));
+  }
+  if (!response?.ok) throw new Error(meta.secId + ': request failed after retries: ' + (lastError?.message || 'unknown error'));
   const text = await response.text();
   if (Buffer.byteLength(text, 'utf8') > MAX_BYTES) throw new Error(meta.secId + ': ответ превышает лимит');
   let payload;
