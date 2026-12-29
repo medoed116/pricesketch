@@ -21,7 +21,7 @@ for(const event of ['schedule','workflow_run']){
  const gap=structuredClone(db);gap.history.USDRUBF[0].bins.splice(5,1);
  assert.equal(contiguousClosedBars(gap.history.USDRUBF[0],now,now),6);
  assert(shouldCollect(event,gap,now));
- const incomplete=structuredClone(db);incomplete.history.IMOEXF[0].bins.push({start:'2026-12-27 19:10'});
+ const incomplete=structuredClone(db);incomplete.history.IMOEXF[0].bins.push({start:'2026-12-27 19:00'});
  assert.equal(contiguousClosedBars(incomplete.history.IMOEXF[0],now,now),12);
 }
 for(const event of ['workflow_dispatch','push'])assert(shouldCollect(event,db,now));
