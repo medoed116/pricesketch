@@ -8,10 +8,12 @@ assert.match(html,/margin\.json/);
 assert.match(html,/data-code="IMOEXF"/);
 assert.match(html,/data-code="CNYRUBF"/);
 assert.match(html,/data-code="USDRUBF"/);
-assert.match(html,/FIFO/);\nassert.match(html,/Браузер не подключается к MOEX ISS напрямую/);
+assert.match(html,/FIFO/);
+assert.match(html,/Браузер не подключается к MOEX ISS напрямую/);
 const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
 assert.equal(scripts.length,1);
-new vm.Script(scripts[0][1],{filename:'moex-liquidation-map-v3-3.js'});\nassert.doesNotMatch(scripts[0][1],/https:\\/\\/iss\\.moex\\.com/);
+new vm.Script(scripts[0][1],{filename:'moex-liquidation-map-v3-3.js'});
+assert.doesNotMatch(scripts[0][1],/https:\\/\\/iss\\.moex\\.com/);
 const ids=['status','price','margin','move','history','heading','heat','below','above','cohort','side','period','zoom','foot'];
 class El{
  constructor(id='',dataset={}){this.id=id;this.dataset=dataset;this.textContent='';this.innerHTML='';this.value='';this.listeners={};this.classList={toggle:()=>{}}}
@@ -58,7 +60,8 @@ async function main(){
  assert.match(elements.heading.textContent,/IMOEXF/);
  elements.zoom.value='5';elements.zoom.dispatch('change');assert.match(elements.heat.innerHTML,/Нет уровней в выбранном ценовом диапазоне/);
  elements.zoom.value='20';elements.zoom.dispatch('change');
- assert(calls.some(x=>x.includes('/margin.json')));\n assert(calls.some(x=>x.includes('/candles/IMOEXF.json')));
+ assert(calls.some(x=>x.includes('/margin.json')));
+ assert(calls.some(x=>x.includes('/candles/IMOEXF.json')));
  await buttons[1].dispatch('click');await settle();
  assert.match(elements.heading.textContent,/CNYRUBF/);
  await buttons[2].dispatch('click');await settle();
