@@ -1,0 +1,44 @@
+name: MOEX ISS connectivity diagnostic
+
+on:
+  push:
+    branches:
+      - feature/moex-margin-map-v3-3-interactive-map
+    paths:
+      - .github/workflows/moex-iss-connectivity-diagnostic.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe MOEX ISS HTTPS and JSON response
+        shell: bash
+        run: |
+          set +e
+          URL='https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01&till=2026-12-30'
+          echo '=== curl TLS + HTTP probe ==='
+          curl --verbose --location --max-time 30 --output /tmp/moex.json --write-out '\nHTTP_STATUS=%{http_code}\nTLS_VERIFY=%{ssl_verify_result}\nREMOTE_IP=%{remote_ip}\n' "$URL" 2>&1
+          CURL_EXIT=$?
+          echo "CURL_EXIT=$CURL_EXIT"
+          echo '=== response preview ==='
+          if [ -f /tmp/moex.json ]; then head -c 500 /tmp/moex.json; echo; fi
+          echo '=== Node fetch probe ==='
+          node --input-type=module -e "
+            const u = process.env.MOEX_URL;
+            try {
+              const r = await fetch(u);
+              console.log('NODE_HTTP_STATUS=' + r.status);
+              console.log('CONTENT_TYPE=' + (r.headers.get('content-type') || ''));
+              const t = await r.text();
+              console.log('BODY_PREVIEW=' + t.slice(0, 500));
+            } catch (e) {
+              console.log('NODE_FETCH_ERROR=' + (e.cause?.code || e.name) + ': ' + e.message);
+              process.exitCode = 1;
+            }
+          " 
+        env:
+          MOEX_URL: https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01&till=2026-12-30
