@@ -162,7 +162,7 @@ jobs:
           node scripts/moex-positioning-history-merge.test.cjs
           node scripts/moex-positioning-history-merge.cjs moex-history-archive moex-positioning-history.json
       - name: Refresh official daily futures candles for browser delivery
-        run: node scripts/moex-candles-v3-3.cjs data/moex-positioning-history/candles
+        run: node scripts/moex-candles-v3-3.cjs moex-history-archive/candles
       - name: Persist history without touching live snapshot
         env:
           GH_TOKEN: ${{ github.token }}
