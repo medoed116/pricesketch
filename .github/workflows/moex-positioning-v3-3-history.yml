@@ -9,6 +9,8 @@ on:
       - 'scripts/moex-positioning-history.test.cjs'
       - 'scripts/moex-positioning-history-merge.cjs'
       - 'scripts/moex-positioning-history-merge.test.cjs'
+      - 'scripts/moex-candles-v3-3.cjs'
+      - 'scripts/moex-candles-v3-3.test.cjs'
       - '.github/workflows/moex-positioning-v3-3-history.yml'
   pull_request:
     branches: [main]
@@ -43,6 +45,7 @@ jobs:
       - run: node scripts/moex-positioning-range-import.test.cjs
       - run: node scripts/moex-positioning-history.test.cjs
       - run: node scripts/moex-positioning-history-merge.test.cjs
+      - run: node scripts/moex-candles-v3-3.test.cjs
   collect:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -156,6 +159,8 @@ jobs:
         run: |
           node scripts/moex-positioning-history-merge.test.cjs
           node scripts/moex-positioning-history-merge.cjs moex-history-archive moex-positioning-history.json
+      - name: Refresh official daily futures candles for browser delivery
+        run: node scripts/moex-candles-v3-3.cjs data/moex-positioning-history/candles
       - name: Persist history without touching live snapshot
         env:
           GH_TOKEN: ${{ github.token }}
