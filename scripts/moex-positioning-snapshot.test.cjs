@@ -38,9 +38,14 @@ assert.throws(() => normalizeInstrument(INSTRUMENTS[0], imbalance), /балан�
 const incomplete=payload('IMOEX'); incomplete[1].openpositions.pop();
 assert.throws(() => normalizeInstrument(INSTRUMENTS[0], incomplete), /четыре строки/);
 (async()=>{
-  const result=await buildSnapshot(async url=>({
-    ok:true, status:200, text:async()=>JSON.stringify(payload(new URL(url).pathname.split('/').pop()))
-  }),new Date('2026-12-29T16:31:10.000Z'));
+  const result=await buildSnapshot(async url=>{
+    const body=JSON.stringify(payload(new URL(url).pathname.split('/').pop()));
+    return { ok:true, status:200, url:String(url),
+      body:new ReadableStream({ start(controller) {
+        controller.enqueue(new TextEncoder().encode(body)); controller.close();
+      } })
+    };
+  },new Date('2026-12-29T16:31:10.000Z'));
   assert.equal(Object.keys(result.instruments).length,3);
   assert.equal(result.sourceUpdate,'2026-12-29 19:31:00 MSK');
   console.log('MOEX V3.2 snapshot normalization tests passed');
