@@ -1,12 +1,11 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-
 const CONTRACTS = Object.freeze(['IMOEXF','CNYRUBF','USDRUBF']);
 const SOURCE = 'https://www.moex.com/ru/derivatives/perpetual-futures/';
-const clean = value => String(value).replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&').replace(/\\s+/g,' ').trim();
+const clean = value => String(value).replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&').replace(/\s+/g,' ').trim();
 function parseNumber(value) {
-  const normalized=String(value).replace(/[\\s\\u00a0]/g,'').replace(',','.');
+  const normalized=String(value).replace(/[\s\u00a0]/g,'').replace(',','.');
   const n=Number(normalized);
   if(!Number.isFinite(n)||n<=0)throw Error('Invalid positive MOEX margin value: '+value);
   return n;
@@ -17,8 +16,8 @@ function extractMargin(html, code) {
   const sellLabel='ГО на продажу, руб./контракт';
   const dateLabel='Данные по ГО на';
   const number='([0-9][0-9\\s\\u00a0]*[,.][0-9]{2})';
-  const buy=text.match(new RegExp(buyLabel+'\\s*'+number,'i'));
-  const sell=text.match(new RegExp(sellLabel+'\\s*'+number,'i'));
+  const buy=text.match(new RegExp(buyLabel+'\\s*\\*?\\s*'+number,'i'));
+  const sell=text.match(new RegExp(sellLabel+'\\s*\\*?\\s*'+number,'i'));
   const date=text.match(new RegExp(dateLabel+'\\s*(\\d{2}\\.\\d{2}\\.\\d{4})','i'));
   if(!buy||!sell||!date)throw Error(code+': official MOEX margin fields were not found');
   const [day,month,year]=date[1].split('.');
@@ -41,7 +40,7 @@ if(require.main===module){
   const output=process.argv[2]||'public/moex-margin-map-v3/margin.json';
   collect().then(data=>{
     fs.mkdirSync(path.dirname(output),{recursive:true});
-    fs.writeFileSync(output,JSON.stringify(data,null,2)+'\\n');
+    fs.writeFileSync(output,JSON.stringify(data,null,2)+'\n');
     console.log(JSON.stringify(data,null,2));
   }).catch(error=>{console.error(error.message);process.exitCode=1});
 }
