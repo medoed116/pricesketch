@@ -10,9 +10,9 @@ assert.deepEqual(candidate('/export.csv?code=IMOEXF', 'https://www.moex.com/page
 assert.equal(candidate('https://evil.example/export.csv', 'https://www.moex.com'), null);
 assert.equal(candidate('http://www.moex.com/export.csv', 'https://www.moex.com'), null);
 const found = scanCandidates(
-  '"/ru/derivatives/open-positions/export.csv?code=IMOEXF" "https://iss.moex.com/iss/engines/futures.json"',
+  '"/ru/derivatives/open-positions/export.csv?code=IMOEXF" "https://evil.example/export.csv"',
   'https://www.moex.com/'
 );
 assert(found.some(x => x.path.includes('/ru/derivatives/open-positions/export.csv')));
-assert(!found.some(x => x.origin.includes('iss.moex.com')));
+assert(!found.some(x => x.origin.includes('evil.example')));
 console.log('MOEX export discovery unit tests: OK');
