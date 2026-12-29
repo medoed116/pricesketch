@@ -55,7 +55,7 @@ jobs:
           set -euo pipefail
           mkdir -p moex-range-probe
           for asset in IMOEX CNY Si; do
-            url="https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/$asset.json?from=2026-12-22&till=2026-12-28&iss.meta=off"
+            url="https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/$asset.json?from=2019-01-01&till=2026-12-28&iss.meta=off"
             code=$(curl --silent --show-error --location --connect-timeout 20 --max-time 60 --retry 3 --retry-all-errors --cacert "$RUNNER_TEMP/moex-ca/bundle.pem" --output "moex-range-probe/$asset.json" --write-out '%{http_code}' "$url")
             echo "$asset HTTP $code bytes $(wc -c < "moex-range-probe/$asset.json")"
           done
@@ -65,8 +65,10 @@ jobs:
             const p='moex-range-probe/'+asset+'.json';
             try{
               const j=JSON.parse(fs.readFileSync(p,'utf8'));
-              console.log(asset,'sections',Object.keys(j),'counts',Object.fromEntries(Object.entries(j).filter(([,v])=>v&&Array.isArray(v.data)).map(([k,v])=>[k,v.data.length])));
-              console.log(asset,'sample',JSON.stringify(j).slice(0,1600));
+              const s=j.open_positions||{};
+              const idx=Object.fromEntries((s.columns||[]).map((k,i)=>[k,i]));
+              const dates=[...new Set((s.data||[]).map(r=>r[idx.tradedate]))].sort();
+              console.log(asset,'columns',s.columns,'rows',(s.data||[]).length,'dates',dates.length,'first',dates[0],'last',dates.at(-1),'sample',JSON.stringify((s.data||[]).slice(0,2)));
             }catch(e){console.log(asset,'parse error',e.message,fs.readFileSync(p,'utf8').slice(0,500));}
           }
           NODE
