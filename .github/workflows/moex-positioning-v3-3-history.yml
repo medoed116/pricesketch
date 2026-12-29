@@ -73,7 +73,7 @@ jobs:
             }
             const dates=[...new Set(section.data.map(r=>r[ix.tradedate]))].sort();
             console.log(asset,'rows',section.data.length,'dates',dates.length,'first',dates[0],'last',dates.at(-1));
-            NODE
+          NODE
           done
       - uses: actions/upload-artifact@v4
         with:
