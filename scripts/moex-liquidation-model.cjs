@@ -21,7 +21,7 @@ function validateRecord(r, code) {
   }
 }
 function normalizeCandles(candles) {
-  if (!Array.isArray(candles)) throw Error('Daily price candles are unavailable');
+  if (!Array.isArray(candles) || candles.length === 0) throw Error('Daily price candles are unavailable');
   const map = new Map();
   for (const c of candles) {
     if (!c || !Number.isFinite(c.time) || !finitePositive(c.close) ||
