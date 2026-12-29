@@ -4,7 +4,7 @@ const codes=['IMOEXF','CNYRUBF','USDRUBF'];
 const BAR_MS=5*60*1000, TRAIN=12;
 const MAX_LAST_TRADE_AGE_MS=30*60*1000, MAX_FUTURE_SKEW_MS=60*1000;
 function freshLastTrade(s,checkedAt){
- if(typeof s?.last!=='string'||!/^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d$/.test(s.last))return false;
+ if(typeof s?.last!=='string'||!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(s.last))return false;
  const t=Date.parse(s.last.replace(' ','T')+'+03:00');
  return Number.isFinite(t)&&t<=checkedAt+MAX_FUTURE_SKEW_MS&&checkedAt-t<=MAX_LAST_TRADE_AGE_MS;
 }
