@@ -1,5 +1,17 @@
 name: MOEX Positioning V3.3 Daily History
 on:
+  push:
+    branches: [feature/moex-margin-map-v3-3-interactive-map]
+    paths:
+      - 'scripts/moex-positioning-history.cjs'
+      - 'scripts/moex-positioning-history.test.cjs'
+      - '.github/workflows/moex-positioning-v3-3-history.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/moex-positioning-history.cjs'
+      - 'scripts/moex-positioning-history.test.cjs'
+      - '.github/workflows/moex-positioning-v3-3-history.yml'
   workflow_dispatch:
     inputs:
       dates:
