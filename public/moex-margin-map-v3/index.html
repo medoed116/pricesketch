@@ -22,12 +22,12 @@
 <svg id="heat" viewBox="0 0 960 460" role="img" aria-label="Карта оценочных уровней маржинального риска"></svg>
 <div class="lists"><div class="side"><h3 style="color:var(--cyan)">Потенциальный риск Long — ниже</h3><div id="below"></div></div><div class="side"><h3 style="color:var(--orange)">Потенциальный риск Short — выше</h3><div id="above"></div></div></div>
 <div class="note"><strong>Методика и ограничения.</strong> MOEX публикует агрегированные позиции и их дневные изменения, но не индивидуальные цены входа. Остаток позиций на первом дне выбранного периода условно привязан к закрытию этого дня; последующие чистые изменения ОИ — к закрытию соответствующего дня. Сокращения распределяются FIFO внутри группы. Ценовой уровень — цена входа ± движение, эквивалентное опубликованному ГО на контракт. Это сценарная оценка, не зарегистрированные биржей ликвидации: брокерские пороги зависят от портфеля, категории клиента, залога, лимитов концентрации и правил принудительного закрытия. Базовый остаток до начала выбранной истории не восстановлен.</div>
-</section><div class="foot" id="foot">Источники: официальная дневная история MOEX ISS и дневные свечи RFUD. ГО загружается из официальных карточек MOEX по каждому инструменту; используется уровень лимита концентрации 1.</div>
+</section><div class="foot" id="foot">Источники: официальная дневная история MOEX ISS и дневные свечи RFUD, заранее полученные серверным сборщиком с проверкой TLS и опубликованные в архиве PriceSketch. ГО берётся из официальных карточек MOEX; используется уровень лимита концентрации 1. Браузер не подключается к MOEX ISS напрямую.</div>
 </main>
 <script>
 (()=>{
 'use strict';
-const ROOT='https://raw.githubusercontent.com/medoed116/pricesketch/data/moex-positioning-v3-3-history/moex-positioning-history/';
+const ROOT='https://raw.githubusercontent.com/medoed116/pricesketch/data/moex-positioning-v3-3-history/moex-positioning-history/';\nconst CANDLES_ROOT=ROOT+'candles/';\nconst MARGIN_URL='https://raw.githubusercontent.com/medoed116/pricesketch/feature/moex-margin-map-v3-3-interactive-map/public/moex-margin-map-v3/margin.json';
 const META={
  IMOEXF:{asset:'IMOEXF',label:'Индекс МосБиржи',tick:.5,tickValue:5},
  CNYRUBF:{asset:'CNYRUBF',label:'Юань / рубль',tick:.001,tickValue:1},
@@ -120,7 +120,7 @@ function render(){
 async function choose(code){
  selected=code;document.querySelectorAll('.instrument').forEach(b=>b.classList.toggle('active',b.dataset.code===code));
  $('status').textContent='Загружаю '+code+'…';
- try{const data=await loadContract(code);const result=calculate(data,Number($('period').value));current={data,result};render();const meta=current.data.meta,updated=new Date(meta.marginRetrievedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});$('status').textContent=(meta.marginStale?'⚠ ГО устарело · ':'')+'MOEX · цены '+current.data.candles.at(-1).date+' · ГО на '+meta.marginAsOf+' · снимок '+updated+' МСК';}
+ try{const data=await loadContract(code);const result=calculate(data,Number($('period').value));current={data,result};render();const meta=current.data.meta,updated=new Date(meta.marginRetrievedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});$('status').textContent=(meta.marginStale||meta.candlesStale?'⚠ Данные устарели · ':'')+'MOEX · цены '+current.data.candles.at(-1).date+' · свечи обновлены '+new Date(meta.candlesRetrievedAt).toLocaleString('ru-RU',{timeZone:'UTC'})+' UTC · ГО на '+meta.marginAsOf+' · снимок '+updated+' МСК';}
  catch(e){$('status').innerHTML='<span class="error">'+String(e.message||e).replace(/[&<>]/g,'')+'</span>'}
 }
 document.querySelectorAll('.instrument').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.code)));
