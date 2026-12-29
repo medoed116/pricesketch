@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {shouldCollect,contiguousClosedBars}=require('./oi-m5-gate.cjs');
-const checkedAt='2026-12-27T16:12:00Z',now=Date.parse(checkedAt);
+const checkedAt='2026-12-27T16:02:00Z',now=Date.parse(checkedAt);
 function bins(count=12){
  const first=Date.parse('2026-12-27T18:00:00+03:00');
  return Array.from({length:count},(_,i)=>({start:new Date(first+i*300000).toISOString().slice(0,16).replace('T',' ')}));
