@@ -148,6 +148,24 @@ function findApiCallEvidence(source) {
   return found;
 }
 
+
+function findAdapterEvidence(source) {
+  const terms = /isAdapterEndpoint|buildFetchIssJsonData|fetchIssJsonData|iss\\.moex\\.com|apiBaseUrl|baseURL|baseUrl|adapterBaseUrl/ig;
+  const snippets = [];
+  const seen = new Set();
+  for (const match of source.matchAll(terms)) {
+    const start = Math.max(0, match.index - 1800);
+    const end = Math.min(source.length, match.index + match[0].length + 2600);
+    const snippet = source.slice(start, end).replace(/\\s+/g, ' ').trim();
+    if (!seen.has(snippet)) {
+      seen.add(snippet);
+      snippets.push(snippet);
+    }
+    if (snippets.length >= 18) break;
+  }
+  return snippets;
+}
+
 async function inspectPage(label, url) {
   const page = await get(url, MAX_HTML);
   const scripts = [...new Set(attributes(page.body, 'src')
@@ -168,7 +186,7 @@ async function inspectPage(label, url) {
       const js = await get(src, MAX_SCRIPT);
       const matches = scanCandidates(js.body, js.url);
       for (const item of matches) candidates.set(item.origin + item.path, item);
-      scriptResults.push({ path: new URL(js.url).pathname, status: js.status, bytes: Buffer.byteLength(js.body), candidateCount: matches.length, openPositionEvidence: findOpenPositionEvidence(js.body), apiCallEvidence: findApiCallEvidence(js.body) });
+      scriptResults.push({ path: new URL(js.url).pathname, status: js.status, bytes: Buffer.byteLength(js.body), candidateCount: matches.length, openPositionEvidence: findOpenPositionEvidence(js.body), apiCallEvidence: findApiCallEvidence(js.body), adapterEvidence: findAdapterEvidence(js.body) });
     } catch (error) {
       scriptResults.push({ path: new URL(src).pathname, error: String(error.message).slice(0, 240) });
     }
@@ -246,4 +264,4 @@ async function main() {
   if (pagesFailed || probesFailed) process.exitCode = 1;
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, probeOnlinePositions };
+module.exports = { attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, findAdapterEvidence, probeOnlinePositions };
