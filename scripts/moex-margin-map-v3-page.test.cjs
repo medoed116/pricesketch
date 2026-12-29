@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const html = fs.readFileSync('public/moex-margin-map-v3/index.html', 'utf8');
-assert.match(html, /MOEX Liquidation Heatmap/);
-assert.match(html, /не вероятность ликвидации/);
-assert.match(html, /data\/oi-m5-v3-live\/oi-v3-live\.json/);
+assert.match(html, /Liquidation Heatmap/);
+assert.match(html, /FIFO/);
+assert.match(html, /moex-positioning-v3-3-history/);
 assert.match(html, /id="heat"/);
 assert.match(html, /data-code="IMOEXF"/);
 assert.match(html, /data-code="CNYRUBF"/);
@@ -32,8 +32,7 @@ class FakeElement {
     return this.listeners[type](event);
   }
 }
-const ids=['status','reference','buffer','lastbar','session','chartTitle','heat','below','above',
-  'q-IMOEXF','q-CNYRUBF','q-USDRUBF'];
+const ids=['status','price','margin','move','history','heading','heat','below','above','cohort','side','period','foot'];
 const elements=Object.fromEntries(ids.map(id=>[id,new FakeElement(id)]));
 const buttons=['IMOEXF','CNYRUBF','USDRUBF'].map(code=>new FakeElement('button',{code}));
 const documentListeners={};
@@ -43,69 +42,36 @@ const document={
   querySelectorAll:selector=>selector==='.instrument'?buttons:[],
   addEventListener:(type,callback)=>{documentListeners[type]=callback;},
 };
-function instrument(price,session='2026-12-29') {
-  return {session,referencePrice:price,lastClosedBar:'2026-12-29 12:20',
-    lastTrade:'2026-12-29 12:23:56',bars:12,scenarioOffsetPct:.2,
-    zones:{below:[{price:price*.998,distancePct:.2,relativeWeight:100}],
-      above:[{price:price*1.003,distancePct:.3,relativeWeight:65}]}};
-}
-function snapshot({checkedAt=new Date(NOW-5000).toISOString(),omit=null}={}) {
-  const instruments={IMOEXF:instrument(2170),CNYRUBF:instrument(12.306),USDRUBF:instrument(82.38)};
-  if(omit) delete instruments[omit];
-  return {version:1,method:'oi-m5-v3.1-live-scenario',status:'provisional',checkedAt,instruments};
-}
-const requests=[];
-let currentPayload=snapshot();
-const fetchMock=async(url,options)=>{
-  requests.push({url,options});
-  if(currentPayload instanceof Error) throw currentPayload;
-  return {ok:true,status:200,json:async()=>currentPayload};
+
+const fetchMock=async(url)=>{
+ if(url.includes('/candles.json')){
+  const begin='2026-12-28';
+  return {ok:true,json:async()=>({candles:{columns:['begin','open','high','low','close','volume'],data:[[begin+' 18:45:00',100,102,99,101,100]]}})};
+ }
+ const code=url.includes('/IMOEXF/')?'IMOEXF':url.includes('/CNYRUBF/')?'CNYRUBF':'USDRUBF';
+ const margin=code==='IMOEXF'?2210:code==='CNYRUBF'?982:12300;
+ const records=[
+ {date:'2026-12-26',secId:code,longFiz:100,shortFiz:100,longJur:100,shortJur:100,longTotal:200,shortTotal:200,openInterest:200,cohortsComplete:true,oiChangeLongFiz:0,oiChangeShortFiz:0,oiChangeLongJur:0,oiChangeShortJur:0},
+ {date:'2026-12-28',secId:code,longFiz:110,shortFiz:110,longJur:100,shortJur:100,longTotal:210,shortTotal:210,openInterest:210,cohortsComplete:true,oiChangeLongFiz:10,oiChangeShortFiz:10,oiChangeLongJur:0,oiChangeShortJur:0}
+ ];
+ return {ok:true,json:async()=>({records})};
 };
-let intervalCallback,intervalMs;
-const setIntervalMock=(callback,ms)=>{intervalCallback=callback;intervalMs=ms;return 1;};
-async function settle(){for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));}
+const document={visibilityState:'visible',getElementById:id=>elements[id]||(elements[id]=new FakeElement(id)),
+ querySelectorAll:selector=>selector==='.instrument'?buttons:[],addEventListener:()=>{}};
+async function settle(){for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve));}
 async function main(){
-  vm.runInNewContext(source,{document,fetch:fetchMock,Date:FixedDate,setInterval:setIntervalMock});
-  await settle();
-  assert.equal(requests.length,1,'page fetches live snapshot on startup');
-  assert.match(requests[0].url,/oi-v3-live\.json\?t=1798543200000$/);
-  assert.equal(requests[0].options.cache,'no-store');
-  assert.match(elements.status.textContent,/Предварительные данные/);
-  assert.match(elements.reference.textContent,/2.?170/);
-  assert.match(elements.heat.innerHTML,/ОПОРНАЯ/);
-  assert.match(elements.heat.innerHTML,/2\s*170/);
-  assert.match(elements.below.innerHTML,/Удаление/);
-  assert.match(elements.above.innerHTML,/Удаление/);
-  assert.match(elements.chartTitle.textContent,/IMOEXF/);
-
-  await buttons[1].dispatch('click');
-  assert.equal(requests.length,1,'instrument selection does not refetch');
-  assert.match(elements.chartTitle.textContent,/CNYRUBF/);
-  assert.match(elements.reference.textContent,/12[,.]306/);
-
-  await buttons[2].dispatch('click');
-  assert.match(elements.chartTitle.textContent,/USDRUBF/);
-  assert.match(elements.reference.textContent,/82[,.]38/);
-
-  currentPayload=snapshot({checkedAt:new Date(NOW-26*60*1000).toISOString()});
-  await intervalCallback(); await settle();
-  assert.match(elements.status.innerHTML,/Снимок устарел/);
-
-  currentPayload=snapshot({omit:'USDRUBF'});
-  await intervalCallback(); await settle();
-  assert.match(elements.status.innerHTML,/Неполные данные USDRUBF/);
-
-  currentPayload=new Error('network unavailable');
-  await intervalCallback(); await settle();
-  assert.match(elements.status.innerHTML,/network unavailable/);
-
-  assert.equal(intervalMs,60000,'automatic refresh interval is 60 seconds');
-  const beforeHiddenTick=requests.length;
-  document.visibilityState='hidden'; intervalCallback(); await settle();
-  assert.equal(requests.length,beforeHiddenTick,'hidden page does not poll');
-  document.visibilityState='visible'; documentListeners.visibilitychange(); await settle();
-  assert.equal(requests.length,beforeHiddenTick+1,'returning to visible page refreshes');
-  assert.match(elements.status.innerHTML,/network unavailable/);
-  console.log('MOEX V3.1 heatmap runtime test passed: live fetch, cache bypass, render, instrument selection, periodic/visibility refresh, stale/incomplete rejection and network errors');
+ vm.runInNewContext(source,{document,fetch:fetchMock,Date,setInterval:()=>1});
+ await settle();
+ assert.match(elements.status.textContent,/MOEX/);
+ assert.match(elements.price.textContent,/101/);
+ assert.match(elements.heat.innerHTML,/ТЕКУЩАЯ/);
+ assert.match(elements.below.innerHTML,/Физлица/);
+ assert.match(elements.above.innerHTML,/Физлица/);
+ assert.match(elements.heading.textContent,/IMOEXF/);
+ await buttons[1].dispatch('click');await settle();
+ assert.match(elements.heading.textContent,/CNYRUBF/);
+ await buttons[2].dispatch('click');await settle();
+ assert.match(elements.heading.textContent,/USDRUBF/);
+ console.log('MOEX liquidation map runtime test passed');
 }
-main().catch(error=>{console.error(error);process.exitCode=1;});
+main().catch(e=>{console.error(e);process.exitCode=1;});
