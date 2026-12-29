@@ -60,7 +60,7 @@ jobs:
           if [ -n "${INPUT_DATES:-}" ]; then
             IFS=',' read -ra DATES <<< "$INPUT_DATES"
           else
-            DATES=("2026-12-28" "2026-06-01" "2025-12-29" "2025-01-02" "2024-12-30" "2023-12-29" "2022-12-30" "2021-12-30" "2020-12-30" "2019-12-30")
+            DATES=("$(date -u -d 'yesterday' +%F)")
           fi
           if [ "${#DATES[@]}" -gt 14 ]; then echo "Maximum 14 dates per run" >&2; exit 2; fi
           node scripts/moex-positioning-history.cjs moex-positioning-history.json "${DATES[@]}"
