@@ -150,20 +150,53 @@ function findApiCallEvidence(source) {
 
 
 function findAdapterEvidence(source) {
-  const terms = /isAdapterEndpoint|buildFetchIssJsonData|fetchIssJsonData|iss\\.moex\\.com|apiBaseUrl|baseURL|baseUrl|adapterBaseUrl/ig;
+  const terms = [
+    /buildFetchIssJsonData/ig,
+    /issEndpoint/ig,
+    /buildRequestUrl/ig,
+    /isAdapterEndpoint/ig,
+    /fetchIssJsonData/ig,
+    /apiBaseUrl|adapterBaseUrl|baseURL/ig
+  ];
   const snippets = [];
   const seen = new Set();
-  for (const match of source.matchAll(terms)) {
-    const start = Math.max(0, match.index - 1800);
-    const end = Math.min(source.length, match.index + match[0].length + 2600);
-    const snippet = source.slice(start, end).replace(/\\s+/g, ' ').trim();
-    if (!seen.has(snippet)) {
-      seen.add(snippet);
-      snippets.push(snippet);
+  for (const re of terms) {
+    for (const match of source.matchAll(re)) {
+      const start = Math.max(0, match.index - 2200);
+      const end = Math.min(source.length, match.index + match[0].length + 3200);
+      const snippet = source.slice(start, end).replace(/\\s+/g, ' ').trim();
+      if (!seen.has(snippet)) {
+        seen.add(snippet);
+        snippets.push(snippet);
+      }
+      if (snippets.length >= 30) return snippets;
     }
-    if (snippets.length >= 18) break;
   }
   return snippets;
+}
+
+function findWebpackModuleEvidence(source, moduleId) {
+  const escaped = String(moduleId).replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&');
+  const re = new RegExp('(?:^|[,{])\\\\s*' + escaped + ':function\\\\([^)]*\\\\)\\\\s*\\\\{', 'g');
+  const match = re.exec(source);
+  if (!match) return null;
+  const open = source.indexOf('{', match.index);
+  let depth = 0;
+  let quote = null;
+  let escapedChar = false;
+  for (let i = open; i < source.length; i++) {
+    const ch = source[i];
+    if (quote) {
+      if (escapedChar) escapedChar = false;
+      else if (ch === '\\\\') escapedChar = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+    if (ch === '{') depth++;
+    else if (ch === '}' && --depth === 0) return source.slice(match.index, i + 1);
+  }
+  return source.slice(match.index, Math.min(source.length, match.index + 20000));
 }
 
 async function inspectPage(label, url) {
@@ -186,7 +219,7 @@ async function inspectPage(label, url) {
       const js = await get(src, MAX_SCRIPT);
       const matches = scanCandidates(js.body, js.url);
       for (const item of matches) candidates.set(item.origin + item.path, item);
-      scriptResults.push({ path: new URL(js.url).pathname, status: js.status, bytes: Buffer.byteLength(js.body), candidateCount: matches.length, openPositionEvidence: findOpenPositionEvidence(js.body), apiCallEvidence: findApiCallEvidence(js.body), adapterEvidence: findAdapterEvidence(js.body) });
+      scriptResults.push({ path: new URL(js.url).pathname, status: js.status, bytes: Buffer.byteLength(js.body), candidateCount: matches.length, openPositionEvidence: findOpenPositionEvidence(js.body), apiCallEvidence: findApiCallEvidence(js.body), adapterEvidence: findAdapterEvidence(js.body), adapterModule5423: findWebpackModuleEvidence(js.body, 5423) });
     } catch (error) {
       scriptResults.push({ path: new URL(src).pathname, error: String(error.message).slice(0, 240) });
     }
@@ -264,4 +297,4 @@ async function main() {
   if (pagesFailed || probesFailed) process.exitCode = 1;
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, findAdapterEvidence, probeOnlinePositions };
+module.exports = { attributes, titleOf, candidate, scanCandidates, findOpenPositionEvidence, findApiCallEvidence, findAdapterEvidence, findWebpackModuleEvidence, probeOnlinePositions };
