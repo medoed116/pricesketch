@@ -103,7 +103,15 @@ function reconcile(s,history,latest){
  }
  if(s.session>=latest||!close||!s.base||s.status==='catching-up')return;
  const last=s.bins.at(-1);
- const complete=s.volume===close.VOLUME&&last.oi[3]===close.OPENPOSITION&&last.price[3]===close.CLOSE;
+ // Сохраняем исходные величины сверки, чтобы mismatch можно было объяснить
+ // по каждому полю, не ослабляя и не меняя критерии verified.
+ const checks={
+  volume:{trades:s.volume,rfud:close.VOLUME,delta:s.volume-close.VOLUME,match:s.volume===close.VOLUME},
+  openPosition:{trades:last.oi[3],rfud:close.OPENPOSITION,delta:last.oi[3]-close.OPENPOSITION,match:last.oi[3]===close.OPENPOSITION},
+  close:{trades:last.price[3],rfud:close.CLOSE,delta:last.price[3]-close.CLOSE,match:last.price[3]===close.CLOSE}
+ };
+ s.reconciliation={board:'RFUD',tradeDate:s.session,lastTrade:s.last,checks};
+ const complete=checks.volume.match&&checks.openPosition.match&&checks.close.match;
  s.status=complete?'verified':'mismatch';
 }
 // Только наблюдаемая последовательность интервалов. Внутри одного бара
@@ -139,6 +147,8 @@ async function update(code,prior,deadline){
   assert(hist.length&&new Set(hist.map(x=>x.TRADEDATE)).size===hist.length);
   for(const x of days){
    reconcile(x,hist,s.session);
+   if(x.status==='mismatch'&&x.reconciliation)
+    console.log('Сверка RFUD',code,x.session,JSON.stringify(x.reconciliation));
    if(x.session<s.session&&x.status==='open')x.status='pending';
   }
  }catch(e){issue='Не выполнена сверка RFUD: '+e.message}

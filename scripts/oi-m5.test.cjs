@@ -31,6 +31,9 @@ async function check(){
  assert.equal(s.status,'verified');assert.equal(s.observation.hiddenAtClose,true);
  h[1].VOLUME++;reconcile(s,h,'2026-12-29');describe(s);
  assert.equal(s.status,'mismatch');assert.equal(s.observation.hiddenAtClose,null);
+ assert.deepEqual(s.reconciliation.checks.volume,{trades:1002,rfud:1003,delta:-1,match:false});
+ assert.equal(s.reconciliation.checks.openPosition.match,true);
+ assert.equal(s.reconciliation.checks.close.match,true);
  console.log('Проверены OHLC, смена торговой даты, повторы, разрывы и сверка');
 }
 check().catch(e=>{console.error(e);process.exitCode=1});
