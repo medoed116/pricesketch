@@ -67,13 +67,13 @@ function buildArchive(inputDir,outputDir,checkedAt=new Date().toISOString()){
    const dir=path.join(outputDir,meta.secId);fs.mkdirSync(dir,{recursive:true});
    const file=year+'.json',target=path.join(dir,file);
    const obj={version:2,method:manifest.method,granularity:'daily',secId:meta.secId,assetCode:meta.assetCode,year:Number(year),records:items};
-   fs.writeFileSync(target,JSON.stringify(obj)+'\\n');
+   fs.writeFileSync(target,JSON.stringify(obj)+'\n');
    info.files.push({path:meta.secId+'/'+file,records:items.length,bytes:fs.statSync(target).size});
   }
   manifest.instruments[meta.secId]=info;total+=records.length;
  }
  manifest.recordCount=total;
- fs.writeFileSync(path.join(outputDir,'manifest.json'),JSON.stringify(manifest,null,2)+'\\n');
+ fs.writeFileSync(path.join(outputDir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
  return manifest;
 }
 if(require.main===module){
