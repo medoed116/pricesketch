@@ -64,7 +64,7 @@ jobs:
       - name: Refresh official MOEX margin snapshot
         run: node scripts/moex-margin-collector.cjs public/moex-margin-map-v3/margin.json
       - name: Commit updated margin snapshot
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
         shell: bash
         run: |
           set -euo pipefail
