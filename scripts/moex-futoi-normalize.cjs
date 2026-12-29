@@ -25,7 +25,13 @@ function rowsFromIss(payload) {
 }
 
 function safeInt(value, field) {
-  const n = typeof value === 'number' ? value : Number(value);
+  if (typeof value !== 'number' && typeof value !== 'string') {
+    throw new Error('Некорректное целое поле FUTOI: ' + field);
+  }
+  if (typeof value === 'string' && !/^-?\d+$/.test(value.trim())) {
+    throw new Error('Некорректное целое поле FUTOI: ' + field);
+  }
+  const n = typeof value === 'number' ? value : Number(value.trim());
   if (!Number.isSafeInteger(n)) throw new Error('Некорректное целое поле FUTOI: ' + field);
   return n;
 }
@@ -36,7 +42,7 @@ function normalizeRows(input, options = {}) {
   for (const [i, row] of input.entries()) {
     const ticker = String(row.TICKER ?? row.ticker ?? '').trim().toUpperCase();
     const clgroup = String(row.CLGROUP ?? row.clgroup ?? '').trim().toUpperCase();
-    const date = String(row.TRADEDATE ?? row.tradedate ?? '').slice(0, 10);
+    const date = String(row.TRADEDATE ?? row.tradedate ?? '').trim();
     const tradeTime = String(row.TRADETIME ?? row.tradetime ?? '');
     const systime = String(row.SYSTIME ?? row.systime ?? '');
     const sessionId = safeInt(row.SESS_ID ?? row.sess_id, 'SESS_ID');
