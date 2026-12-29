@@ -3,6 +3,8 @@ on:
   push:
     branches: [feature/moex-margin-map-v3-3-interactive-map]
     paths:
+      - 'scripts/moex-positioning-range-import.cjs'
+      - 'scripts/moex-positioning-range-import.test.cjs'
       - 'scripts/moex-positioning-history.cjs'
       - 'scripts/moex-positioning-history.test.cjs'
       - '.github/workflows/moex-positioning-v3-3-history.yml'
