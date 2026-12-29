@@ -8,6 +8,7 @@ on:
       - 'scripts/moex-margin-collector*'
       - 'scripts/moex-margin-map-v3-page.test.cjs'
       - '.github/workflows/moex-liquidation-map-v3-3.yml'
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
