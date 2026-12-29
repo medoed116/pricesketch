@@ -17,7 +17,7 @@ function parseAsset(meta,payload){
  for(const row of section.data){
   if(!Array.isArray(row)||row.length<section.columns.length)throw Error(meta.secId+': malformed row');
   const date=row[ix.tradedate],asset=row[ix.asset],cohort=row[ix.is_fiz];
-  if(typeof date!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||asset!==meta.assetCode||![0,1].includes(cohort))throw Error(meta.secId+': invalid date, asset or cohort');
+  if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||asset!==meta.assetCode||![0,1].includes(cohort))throw Error(meta.secId+': invalid date, asset or cohort');
   const values={};
   for(const k of REQUIRED.slice(3)){
    const v=row[ix[k]],allowNegative=k.startsWith('oichange_');
