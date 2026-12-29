@@ -2,47 +2,42 @@
   "version": 1,
   "method": "oi-m5-v3.1-live-scenario",
   "status": "provisional",
-  "checkedAt": "2026-12-29T17:07:05.493Z",
-  "ageMs": 1841,
+  "checkedAt": "2026-12-29T17:22:56.334Z",
+  "ageMs": 1255,
   "maxSnapshotAgeMs": 9000000,
   "maxLastTradeAgeMs": 1800000,
   "disclaimer": "Сценарные зоны концентрации агрегированного ОИ; не фактические цены ликвидаций.",
   "instruments": {
     "IMOEXF": {
       "session": "2026-12-29",
-      "referencePrice": 2172.5,
-      "lastClosedBar": "2026-12-29 19:50",
-      "lastTrade": "2026-12-29 19:52:03",
+      "referencePrice": 2164.5,
+      "lastClosedBar": "2026-12-29 20:05",
+      "lastTrade": "2026-12-29 20:07:52",
       "bars": 12,
-      "scenarioOffsetPct": 0.2,
+      "scenarioOffsetPct": 0.2072420655447731,
       "zones": {
         "below": [
           {
-            "price": 2168.1549999999997,
-            "distancePct": 0.20000000000001172,
+            "price": 2160.171,
+            "distancePct": 0.20000000000000825,
             "relativeWeight": 100
-          },
-          {
-            "price": 2169.24125,
-            "distancePct": 0.14999999999999833,
-            "relativeWeight": 11.328221855059128
           }
         ],
         "above": [
           {
-            "price": 2176.845,
-            "distancePct": 0.1999999999999908,
+            "price": 2177.487,
+            "distancePct": 0.6000000000000036,
             "relativeWeight": 100
           },
           {
-            "price": 2177.93125,
-            "distancePct": 0.25000000000000416,
-            "relativeWeight": 11.328221855059128
+            "price": 2172.07575,
+            "distancePct": 0.34999999999999865,
+            "relativeWeight": 14.169941662361502
           },
           {
-            "price": 2181.19,
-            "distancePct": 0.4000000000000025,
-            "relativeWeight": 3.7332775957318804
+            "price": 2176.4047499999997,
+            "distancePct": 0.549999999999986,
+            "relativeWeight": 5.804902600341658
           }
         ]
       },
@@ -50,34 +45,24 @@
     },
     "CNYRUBF": {
       "session": "2026-12-29",
-      "referencePrice": 12.313,
-      "lastClosedBar": "2026-12-29 19:50",
-      "lastTrade": "2026-12-29 19:51:50",
+      "referencePrice": 12.316,
+      "lastClosedBar": "2026-12-29 20:05",
+      "lastTrade": "2026-12-29 20:07:09",
       "bars": 12,
       "scenarioOffsetPct": 0.2,
       "zones": {
         "below": [
           {
-            "price": 12.288374000000001,
-            "distancePct": 0.19999999999999665,
+            "price": 12.291368,
+            "distancePct": 0.20000000000000348,
             "relativeWeight": 100
-          },
-          {
-            "price": 12.2945305,
-            "distancePct": 0.1500000000000011,
-            "relativeWeight": 23.65669222430678
           }
         ],
         "above": [
           {
-            "price": 12.337626,
-            "distancePct": 0.19999999999999665,
+            "price": 12.340632000000001,
+            "distancePct": 0.20000000000000348,
             "relativeWeight": 100
-          },
-          {
-            "price": 12.343782500000001,
-            "distancePct": 0.25000000000000666,
-            "relativeWeight": 23.65669222430678
           }
         ]
       },
@@ -85,26 +70,14 @@
     },
     "USDRUBF": {
       "session": "2026-12-29",
-      "referencePrice": 82.35,
-      "lastClosedBar": "2026-12-29 19:50",
-      "lastTrade": "2026-12-29 19:52:00",
+      "referencePrice": 82.4,
+      "lastClosedBar": "2026-12-29 20:05",
+      "lastTrade": "2026-12-29 20:07:09",
       "bars": 12,
       "scenarioOffsetPct": 0.2,
       "zones": {
-        "below": [
-          {
-            "price": 82.226475,
-            "distancePct": 0.15000000000000097,
-            "relativeWeight": 100
-          }
-        ],
-        "above": [
-          {
-            "price": 82.55587499999999,
-            "distancePct": 0.24999999999999006,
-            "relativeWeight": 100
-          }
-        ]
+        "below": [],
+        "above": []
       },
       "quality": "provisional-unreconciled"
     }
