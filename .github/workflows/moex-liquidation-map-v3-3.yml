@@ -23,9 +23,9 @@ permissions:
   contents: read
 jobs:
   test-and-refresh-margin:
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
-    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
