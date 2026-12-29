@@ -48,7 +48,7 @@ async function loadContract(code){
  if(!Array.isArray(table?.columns)||!Array.isArray(table.data))throw Error(code+': некорректный ответ свечей MOEX');
  const ix=Object.fromEntries(table.columns.map((k,i)=>[k,i]));
  for(const k of ['begin','open','high','low','close'])if(!Number.isInteger(ix[k]))throw Error(code+': нет поля '+k);
- const candles=table.data.map(r=>({time:Math.floor(Date.parse(String(r[ix.begin]).replace(' ','T')+'+03:00')/1000),open:Number(r[ix.open]),high:Number(r[ix.high]),low:Number(r[ix.low]),close:Number(r[ix.close]),volume:Number(r[ix.volume]||0)}));
+ const candles=table.data.map(r=>{const stamp=String(r[ix.begin]);const iso=/^\\d{4}-\\d{2}-\\d{2}$/.test(stamp)?stamp+'T12:00:00+03:00':stamp.replace(' ','T')+(stamp.endsWith('Z')||/[+-]\\d{2}:?\\d{2}$/.test(stamp)?'':'+03:00');return {time:Math.floor(Date.parse(iso)/1000),open:Number(r[ix.open]),high:Number(r[ix.high]),low:Number(r[ix.low]),close:Number(r[ix.close]),volume:Number(r[ix.volume]||0)}}).filter(c=>Number.isFinite(c.time)&&Number.isFinite(c.close)&&c.close>0).sort((a,b)=>a.time-b.time);
  cache[code]={records,candles,meta};return cache[code];
 }
 function reduceLots(lots,qty){let left=qty;while(left>0&&lots.length){const n=Math.min(left,lots[0].qty);lots[0].qty-=n;left-=n;if(!lots[0].qty)lots.shift()}return left}
@@ -85,7 +85,7 @@ function calculate(data,limit){
  return {price,history,dist,merged,asOf:last.time};
 }
 function draw(x){
- const svg=$('heat'),W=960,H=460,L=105,R=25,T=25,B=25,all=[...x.below,...x.above],ref=current.price;
+ const svg=$('heat'),W=960,H=460,L=105,R=25,T=25,B=25,all=[...x.below,...x.above],ref=current.result.price;
  const selectedZones=all.filter(z=>( $('cohort').value==='all'||z.cohort===$('cohort').value)&&($('side').value==='all'||z.side===$('side').value));
  const maxDistance=Math.max(ref*.02,...selectedZones.map(z=>Math.abs(z.price-ref)),1),lo=ref-maxDistance*1.12,hi=ref+maxDistance*1.12,y=p=>T+(hi-p)/(hi-lo)*(H-T-B),plotW=W-L-R,parts=[];
  for(let i=0;i<=8;i++){const p=hi-(hi-lo)*i/8,yy=y(p);parts.push('<line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" stroke="#293a50" stroke-dasharray="3 5"/><text x="'+(L-10)+'" y="'+(yy+4)+'" fill="#91a2b9" font-size="11" text-anchor="end">'+fmt(p,codeDecimals(selected))+'</text>')}
