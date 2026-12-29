@@ -42,30 +42,48 @@ function normalizeInstrument(meta, payload) {
 
 async function fetchInstrument(meta, fetchImpl = fetch) {
   const url = BASE + encodeURIComponent(meta.assetCode) + '?lang=ru';
-  let response;
   let lastError;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      response = await fetchImpl(url, {
+      const response = await fetchImpl(new URL(url), {
+        redirect: 'follow',
         signal: AbortSignal.timeout(TIMEOUT_MS),
         headers: { accept: 'application/json', 'user-agent': 'PriceSketch-MOEX-positioning/1.0' }
       });
-      if (response.ok) break;
-      if (![429, 500, 502, 503, 504].includes(response.status)) {
-        throw new Error(meta.secId + ': HTTP ' + response.status);
+      if (!response.ok) {
+        const error = new Error(meta.secId + ': HTTP ' + response.status);
+        if ([429, 500, 502, 503, 504].includes(response.status)) throw error;
+        throw error;
       }
-      lastError = new Error(meta.secId + ': transient HTTP ' + response.status);
+      const finalUrl = new URL(response.url || url);
+      if (finalUrl.protocol !== 'https:' || !finalUrl.hostname.endsWith('moex.com')) {
+        throw new Error(meta.secId + ': rejected redirect origin ' + finalUrl.origin);
+      }
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error(meta.secId + ': empty response body');
+      const chunks = [];
+      let size = 0;
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        size += part.value.byteLength;
+        if (size > MAX_BYTES) {
+          await reader.cancel();
+          throw new Error(meta.secId + ': response exceeds ' + MAX_BYTES + ' bytes');
+        }
+        chunks.push(Buffer.from(part.value));
+      }
+      const text = Buffer.concat(chunks).toString('utf8');
+      let payload;
+      try { payload = JSON.parse(text); } catch { throw new Error(meta.secId + ': invalid JSON response'); }
+      return normalizeInstrument(meta, payload);
     } catch (error) {
       lastError = error;
+      if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 500 * attempt));
     }
-    if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 500 * attempt));
   }
-  if (!response?.ok) throw new Error(meta.secId + ': request failed after retries: ' + (lastError?.message || 'unknown error'));
-  const text = await response.text();
-  if (Buffer.byteLength(text, 'utf8') > MAX_BYTES) throw new Error(meta.secId + ': ответ превышает лимит');
-  let payload;
-  try { payload = JSON.parse(text); } catch { throw new Error(meta.secId + ': некорректный JSON'); }
-  return normalizeInstrument(meta, payload);
+  throw new Error(meta.secId + ': request failed after 3 attempts: ' +
+    String(lastError?.cause?.message || lastError?.message || lastError).slice(0, 400));
 }
 
 async function buildSnapshot(fetchImpl = fetch, now = new Date()) {
