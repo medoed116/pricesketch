@@ -236,15 +236,15 @@ async function inspectPage(label, url) {
 }
 
 async function probeOnlinePositions(label, assetCode) {
-  const url = `https://www.moex.com/api/v2/open-position-online/F/${encodeURIComponent(assetCode)}?lang=ru`;
+  const url = `https://web.moex.com/moex-web-iss-api/api/v2/open-position-online/F/${encodeURIComponent(assetCode)}?lang=ru`;
   const response = await get(url, 1024 * 1024);
   const contentType = response.headers.contentType ?? '';
   let payload = null;
   let parseError = null;
   try { payload = JSON.parse(response.body); } catch (error) { parseError = String(error.message).slice(0, 240); }
-  const rows = Array.isArray(payload?.open_positions_online) ? payload.open_positions_online : null;
+  const rows = Array.isArray(payload?.openpositions) ? payload.openpositions : null;
   const first = rows?.[0] ?? null;
-  const expectedFields = ['tradedate', 'tradetime', 'cnt_long', 'cnt_short', 'pos_long', 'pos_short'];
+  const expectedFields = ['tradedate', 'tradetime'];
   return {
     label, assetCode, requestedUrl: url, finalUrl: response.url, status: response.status,
     contentType, topLevelKeys: payload && typeof payload === 'object' ? Object.keys(payload) : [],
@@ -284,7 +284,7 @@ async function main() {
   const report = {
     version: 2,
     checkedAt: new Date().toISOString(),
-    method: 'official-moex-page-first-party-script-discovery-and-live-endpoint-probe',
+    method: 'official-moex-page-first-party-adapter-base-url-and-live-endpoint-probe',
     tls: 'Node certificate verification enabled; NODE_EXTRA_CA_CERTS supplied by existing workflow',
     credentialsUsed: false,
     results,
