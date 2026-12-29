@@ -18,7 +18,7 @@ h2{font-size:17px;margin:0 0 12px}.grid{display:grid;grid-template-columns:repea
 <header><div><div class="eyebrow">PRICESKETCH · MARKET STRUCTURE</div><div class="title">MOEX Positioning Map</div><div class="muted">V3.2 · фактическое агрегированное позиционирование</div></div><div class="status" id="status">Загрузка данных…</div></header>
 <nav id="tabs"><button class="tab active" data-code="IMOEXF">IMOEXF</button><button class="tab" data-code="CNYRUBF">CNYRUBF</button><button class="tab" data-code="USDRUBF">USDRUBF</button></nav>
 <section class="panel"><h2 id="instrumentTitle">Позиционирование</h2><div class="grid">
-<div class="metric"><small>Всего открытых контрактов</small><strong id="total">—</strong></div>
+<div class="metric"><small>Открытый интерес · контрактов</small><strong id="total">—</strong></div>
 <div class="metric"><small>Long · физлица + юрлица</small><strong id="long">—</strong></div>
 <div class="metric"><small>Short · физлица + юрлица</small><strong id="short">—</strong></div>
 <div class="metric"><small>Снимок MOEX, МСК</small><strong id="stamp">—</strong></div>
@@ -54,7 +54,7 @@ h2{font-size:17px;margin:0 0 12px}.grid{display:grid;grid-template-columns:repea
    if(data.version!==1||data.method!=='moex-open-position-online-v1')throw Error('Неизвестный формат снимка');
    const age=Date.now()-Date.parse(data.checkedAt);
    if(!Number.isFinite(age)||age< -60000||age>20*60*1000)throw Error('Снимок устарел');
-   for(const code of Object.keys(meta)){const x=data.instruments?.[code];if(!x||!Number.isFinite(x.total)||x.total!==x.longTotal+x.shortTotal||x.longTotal!==x.shortTotal)throw Error('Некорректные данные '+code);}
+   for(const code of Object.keys(meta)){const x=data.instruments?.[code];if(!x||!Number.isFinite(x.total)||x.total!==x.longTotal||x.longTotal!==x.shortTotal)throw Error('Некорректные данные '+code);}
    report=data;$('status').textContent='Данные MOEX · '+data.sourceUpdate;render();
   }catch(e){$('status').innerHTML='<span class="error">'+String(e.message||e).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</span>';}
  }
