@@ -19,7 +19,7 @@ class El{
  dispatch(k){assert.equal(typeof this.listeners[k],'function');return this.listeners[k]()}
 }
 const elements=Object.fromEntries(ids.map(id=>[id,new El(id)]));
-elements.cohort.value='all';elements.side.value='all';elements.period.value='252';
+elements.cohort.value='all';elements.side.value='all';elements.period.value='365';
 const buttons=['IMOEXF','CNYRUBF','USDRUBF'].map(code=>new El('button',{code}));
 const document={getElementById:id=>elements[id]||(elements[id]=new El(id)),querySelectorAll:s=>s==='.instrument'?buttons:[]};
 const margin={version:1,retrievedAt:'2026-12-30T00:00:00.000Z',instruments:{
@@ -51,7 +51,7 @@ async function main(){
  assert.match(elements.status.textContent,/MOEX/);
  assert.match(elements.price.textContent,/2.?171/);
  assert.match(elements.heat.innerHTML,/ТЕКУЩАЯ/);
- console.log('runtime-debug',{price:elements.price.textContent,margin:elements.margin.textContent,move:elements.move.textContent,history:elements.history.textContent,below:elements.below.innerHTML,above:elements.above.innerHTML,calls});
+
  assert.match(elements.below.innerHTML,/Физлица/);
  assert.match(elements.above.innerHTML,/Физлица/);
  assert.match(elements.heading.textContent,/IMOEXF/);
