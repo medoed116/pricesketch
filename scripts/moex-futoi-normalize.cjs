@@ -15,7 +15,7 @@ function rowsFromIss(payload) {
   }
   const columns = table.columns.map(x => String(x).toUpperCase());
   const missing = REQUIRED.filter(x => !columns.includes(x));
-  if (!columns.includes('TRADETIME') && !columns.includes('MOMENT')) missing.push('TRADETIME|MOMENT');
+  if (missing.length) throw new Error('В FUTOI отсутствуют поля: ' + missing.join(', '));
   if (missing.length) throw new Error('В FUTOI отсутствуют поля: ' + missing.join(', '));
   return table.data.map((values, index) => {
     if (!Array.isArray(values) || values.length !== columns.length) {
@@ -38,21 +38,23 @@ function normalizeRows(input, options = {}) {
     const ticker = String(row.TICKER ?? row.ticker ?? '').trim().toUpperCase();
     const clgroup = String(row.CLGROUP ?? row.clgroup ?? '').trim().toUpperCase();
     const date = String(row.TRADEDATE ?? row.tradedate ?? '').slice(0, 10);
-    const tradeTime = String(row.TRADETIME ?? row.tradetime ?? row.MOMENT ?? row.moment ?? '');
-    const rawSystemTime = String(row.SYSTIME ?? row.systime ?? '');
-    const systime = rawSystemTime.includes(' ') ? rawSystemTime : (date + ' ' + rawSystemTime);
+    const tradeTime = String(row.TRADETIME ?? row.tradetime ?? '');
+    const systime = String(row.SYSTIME ?? row.systime ?? '');
     const sessionId = safeInt(row.SESS_ID ?? row.sess_id, 'SESS_ID');
     const seqnum = safeInt(row.SEQNUM ?? row.seqnum, 'SEQNUM');
     if (!/^[A-Z0-9]{1,8}$/.test(ticker)) throw new Error('Некорректный TICKER в строке ' + i);
     if (!['FIZ', 'YUR'].includes(clgroup)) throw new Error('Неизвестный CLGROUP в строке ' + i);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (expectedDate && date !== expectedDate)) {
+    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+      Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
+    if (!validDate || (expectedDate && date !== expectedDate)) {
       throw new Error('Несовпадение даты FUTOI в строке ' + i);
     }
     if (!/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(tradeTime)) {
       throw new Error('Некорректный TRADETIME FUTOI в строке ' + i);
     }
-    const parsedSystemTime = Date.parse(systime.replace(' ', 'T') + (/[zZ]|[+-]\d\d:\d\d$/.test(systime) ? '' : '+03:00'));
-    if (!systime || !Number.isFinite(parsedSystemTime)) {
+    const validSystemTime = /^\d{4}-\d{2}-\d{2} ([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(systime) &&
+      Number.isFinite(Date.parse(systime.replace(' ', 'T') + '+03:00'));
+    if (!validSystemTime) {
       throw new Error('Некорректный SYSTIME FUTOI в строке ' + i);
     }
     const pos = safeInt(row.POS ?? row.pos, 'POS');
@@ -70,6 +72,7 @@ function normalizeRows(input, options = {}) {
     const item = groups.get(key) ?? {
       ticker, date, tradeTime, systime, sessionId, seqnum, groups: {}
     };
+    if (item.tradeTime !== tradeTime) throw new Error('Разное TRADETIME внутри снимка ' + key);
     if (item.groups[clgroup]) throw new Error('Дублирующая группа ' + key + '|' + clgroup);
     item.groups[clgroup] = { net: pos, long, short, longCount, shortCount };
     groups.set(key, item);
