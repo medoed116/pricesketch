@@ -6,20 +6,29 @@ Status: research/design baseline, 2026-12-29. This document does not change the 
 
 The V3.1 live map is not a liquidation model. `scripts/oi-m5.cjs` collects aggregate `OPENPOSITION`, trade price and `QUANTITY` from the MOEX ISS futures trade tape. `scripts/oi-m5-v3.cjs` converts positive aggregate-OI changes into scenario price buckets using a volatility-derived offset. It has no long/short split, participant segment, entry-price distribution, client equity, broker risk category or liquidation threshold. Its output must remain labelled as a scenario OI map.
 
-A better source exists for the three selected perpetual futures: MOEX's official perpetual-futures product pages publish open-position statistics split into individuals/legal entities and long/short, plus participant counts. The pages state a 15-minute delay. The exact machine-readable endpoint used by those pages has not yet been verified; do not scrape an assumed endpoint or silently depend on page HTML.
+A materially better source has been confirmed on all three official MOEX perpetual-futures pages: the Open Positions panel publishes long/short positions split by individuals/legal entities, participant counts, daily changes, total open interest and a source update time. MOEX's 2026-12-22 announcement says the open-position service is updated every five minutes and published in real time. This is distinct from the quotes panel, which is delayed by 15 minutes.
 
 ## Sources and what they actually provide
 
-### A. MOEX perpetual-futures pages — candidate source, not yet machine-validated
+### A. MOEX perpetual-futures pages — source content confirmed, machine API pending
 
-Official product pages to inspect:
+Official pages:
 - IMOEXF: https://www.moex.com/ru/derivatives/perpetual-futures/IMOEXF
 - CNYRUBF: https://www.moex.com/ru/derivatives/perpetual-futures/CNYRUBF
 - USDRUBF: https://www.moex.com/ru/derivatives/perpetual-futures/USDRUBF
+- Market-wide open positions: https://www.moex.com/ru/derivatives/open-positions
+- MOEX announcement (2026-12-22): https://www.moex.com/n107393
 
-The product pages are the correct first place to investigate current perpetual-contract positioning and margin context. However, this audit has **not** captured a reproducible machine-readable response from these pages. Do not treat a visual page label, an inferred embedded request, or a search snippet as a verified API contract. The exact availability of FIZ/YUR long/short quantities, participant counts, total OI, risk-category margin values, update cadence, delay, and historical retention for all three perpetual tickers remains unverified until raw responses are captured and reconciled.
+The page content has now been independently confirmed for all three exact perpetual SECIDs. It exposes FIZ/YUR long and short contract counts, participant counts, daily change in contracts and percent, total OI, and a displayed last-update time. The reported totals reconcile exactly on each page:
+- IMOEXF: 924,456 + 110,243 longs = 752,990 + 281,709 shorts = 2,069,398 total.
+- CNYRUBF: 3,777,614 + 4,801,408 longs = 980,094 + 7,598,928 shorts = 17,158,044 total.
+- USDRUBF: 373,255 + 82,256 longs = 191,801 + 263,710 shorts = 911,022 total.
 
-These pages remain a candidate source only. The V3.2 collector must fail closed until the schema and entitlement are proven for each exact instrument.
+These are page-observed sample values, not hard-coded inputs or a retained data series. The reconciliation is a strong schema invariant for the collector: `FIZ_LONG + YUR_LONG == FIZ_SHORT + YUR_SHORT == TOTAL_OI`. Validate nulls and source timestamps explicitly.
+
+MOEX's 2026-12-22 announcement states that open-position data is updated every five minutes and published in real time. The 15-minute delay shown on the perpetual pages applies to the quotes panel, not to the Open Positions panel. Preserve separate freshness metadata for each source. The page exposes a last-update time (UTC+3); raw timezone semantics and publication lag still need validation against captured responses.
+
+**Not yet verified:** the page's underlying JSON/XHR route, response schema/versioning, anonymous access/CORS behavior, exact history/export route and retention, and whether margin-by-side/risk-category data can be obtained through the same route. The pages show separate buy/sell initial margin and risk-category-adjusted values, but this audit has not captured their machine-readable fields. Do not implement an HTML scraper or guess an API URL. Keep the collector disabled until raw payloads are captured and reconciled for all three instruments.
 
 ### B. FUTOI / AlgoPack — historical intraday positioning, subject to entitlement and coverage
 
@@ -28,7 +37,7 @@ Documented endpoint:
 
 Fields include `ticker`, `clgroup`, `pos`, `pos_long`, `pos_short`, `pos_long_num`, `pos_short_num`, `tradedate`, `tradetime`, and `systime`.
 
-The current MOEX Documentation Hub describes public five-minute history with a minimum 15-day delay; the Starter token also has T-15-day access. The endpoint requires an authorized API token. FUTOI is documented as futures-underlying / short-code aggregate data and must not be treated as exact single-contract positioning without confirming its aggregation scope. The MOEX AlgoPack documentation describes FIZ/YUR segmentation and aggregation across active series for an underlying. This source is therefore suitable for delayed historical research/calibration if the exact asset coverage and token entitlement are confirmed; it is not a substitute for the current perpetual-page feed.
+The official FUTOI field reference documents `TRADETIME` as `time:10` and `SYSTIME` as `datetime:19`; it does not document a `MOMENT` alias in this schema. The normalizer was tightened to require the documented `TRADETIME` and strict `SYSTIME` format rather than silently interpreting an undocumented `MOMENT` value as a time-of-day. The endpoint requires an authorized API token. FUTOI is documented as futures-underlying / short-code aggregate data and must not be treated as exact single-contract positioning without confirming its aggregation scope.
 
 References:
 - https://docshub.moex.com/docs/protocols/ISS/data_mcp/tools_reference
