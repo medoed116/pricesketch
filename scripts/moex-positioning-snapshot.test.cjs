@@ -26,7 +26,8 @@ for (const meta of INSTRUMENTS) {
   assert.equal(x.tradedAt, '2026-12-29 19:31:00');
 }
 assert.throws(() => normalizeInstrument(INSTRUMENTS[0], payload('WRONG')), /нужного актива/);
-assert.throws(() => normalizeInstrument(INSTRUMENTS[0], payload('IMOEX','2026-12-28')), /timestamp|временн/i);
+const mixedTimestamp = payload('IMOEX'); mixedTimestamp[1].openpositions[2].tradedate = '2026-12-28';
+assert.throws(() => normalizeInstrument(INSTRUMENTS[0], mixedTimestamp), /временн/i);
 const imbalance=payload('IMOEX'); imbalance[1].openpositions[0].long_fiz++;
 assert.throws(() => normalizeInstrument(INSTRUMENTS[0], imbalance), /баланс/);
 const incomplete=payload('IMOEX'); incomplete[1].openpositions.pop();
