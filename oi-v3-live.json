@@ -2,7 +2,7 @@
   "version": 1,
   "method": "oi-m5-v3.1-live-scenario",
   "status": "unavailable",
-  "reason": "insufficient-contiguous-closed-bars-IMOEXF",
-  "checkedAt": "2026-12-29T04:52:57.027Z",
+  "reason": "insufficient-contiguous-closed-bars-USDRUBF",
+  "checkedAt": "2026-12-29T05:08:28.969Z",
   "instruments": {}
 }
