@@ -54,7 +54,13 @@ h2{font-size:17px;margin:0 0 12px}.grid{display:grid;grid-template-columns:repea
    if(data.version!==1||data.method!=='moex-open-position-online-v1')throw Error('Неизвестный формат снимка');
    const age=Date.now()-Date.parse(data.checkedAt);
    if(!Number.isFinite(age)||age< -60000||age>20*60*1000)throw Error('Снимок устарел');
-   for(const code of Object.keys(meta)){const x=data.instruments?.[code];if(!x||!Number.isFinite(x.total)||x.total!==x.longTotal||x.longTotal!==x.shortTotal)throw Error('Некорректные данные '+code);}
+   for(const code of Object.keys(meta)){
+    const x=data.instruments?.[code];
+    const values=x&&[x.total,x.grossSides,x.longFiz,x.shortFiz,x.longJur,x.shortJur,x.longTotal,x.shortTotal];
+    if(!values||!values.every(Number.isSafeInteger)||x.total!==x.longTotal||x.longTotal!==x.shortTotal||
+       x.longTotal!==x.longFiz+x.longJur||x.shortTotal!==x.shortFiz+x.shortJur||
+       x.grossSides!==x.longTotal+x.shortTotal)throw Error('Некорректные данные '+code);
+   }
    report=data;$('status').textContent='Данные MOEX · '+data.sourceUpdate;render();
   }catch(e){$('status').innerHTML='<span class="error">'+String(e.message||e).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</span>';}
  }
