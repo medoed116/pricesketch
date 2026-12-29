@@ -32,7 +32,7 @@ function normalizeDaily(meta,date,payload) {
   for(const k of ['long_fiz','short_fiz','long_jur','short_jur','total'])if(!isInt(row[k]))throw Error(meta.secId+': некорректное поле '+k);
   const long=row.long_fiz+row.long_jur,short=row.short_fiz+row.short_jur;
   if(long!==short||row.total!==long+short)throw Error(meta.secId+': нарушен баланс Long/Short');
-  return {date,tradedAt:stamp,secId:meta.secId,assetCode:meta.assetCode,longFiz:row.long_fiz,shortFiz:row.short_fiz,longJur:row.long_jur,shortJur:row.short_jur,longTotal:long,shortTotal:short,openInterest:long};
+  return {date,tradedAt:stamp,secId:meta.secId,assetCode:meta.assetCode,longFiz:row.long_fiz,shortFiz:row.short_fiz,longJur:row.long_jur,shortJur:row.short_jur,longTotal:long,shortTotal:short,grossSides:row.total,openInterest:long};
 }
 async function fetchDaily(meta,date,fetchImpl=null) {
  const url=BASE+encodeURIComponent(meta.assetCode)+'?lang=ru&date='+encodeURIComponent(date);
