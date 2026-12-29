@@ -109,9 +109,10 @@ function buildMap({ records, candles, code, referencePrice, initialMargin, stepP
     const merged = new Map();
     for (const z of zones[key]) {
       const bucket = Math.round(z.price / minStep);
-      const prev = merged.get(bucket);
+      const key = bucket + ':' + z.cohort;
+      const prev = merged.get(key);
       if (prev) { prev.quantity += z.quantity; prev.entries++; }
-      else merged.set(bucket, { ...z, entries: 1, bucket });
+      else merged.set(key, { ...z, entries: 1, bucket });
     }
     zones[key] = [...merged.values()].map(z => ({ ...z, price: z.bucket*minStep,
       weightPct: totalWeight ? z.quantity/totalWeight*100 : 0,
