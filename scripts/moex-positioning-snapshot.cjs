@@ -22,7 +22,7 @@ function normalizeInstrument(meta, payload) {
   const rows = block?.openpositions;
   if (!Array.isArray(rows) || rows.length !== 4) throw new Error(meta.secId + ': ожидаются четыре строки MOEX');
   const stamps = new Set(rows.map(r => String(r.tradedate || '') + ' ' + String(r.tradetime || '')));
-  if (stamps.size !== 1 || !/^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d$/.test([...stamps][0])) {
+  if (stamps.size !== 1 || !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test([...stamps][0])) {
     throw new Error(meta.secId + ': несовпадающие или некорректные временные метки');
   }
   const row = rows.find(r => r.title === 'Кол-во контрактов, шт.' && r.type === 'F');
@@ -72,7 +72,7 @@ async function buildSnapshot(fetchImpl = fetch, now = new Date()) {
 if (require.main === module) {
   const output = process.argv[2] || 'moex-positioning-v3-2.json';
   buildSnapshot().then(result => {
-    fs.writeFileSync(output, JSON.stringify(result, null, 2) + '\\n');
+    fs.writeFileSync(output, JSON.stringify(result, null, 2) + '\n');
     console.log('MOEX positioning snapshot:', result.sourceUpdate, Object.keys(result.instruments).join(', '));
   }).catch(error => {
     console.error(error.message);
