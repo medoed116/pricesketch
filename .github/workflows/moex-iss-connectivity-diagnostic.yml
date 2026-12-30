@@ -1,0 +1,75 @@
+name: MOEX ISS connectivity diagnostic
+
+on:
+  push:
+    branches:
+      - feature/moex-margin-map-v3-3-interactive-map
+    paths:
+      - .github/workflows/moex-iss-connectivity-diagnostic.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install and validate official Russian Trusted CA
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 2 --max-time 30 https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o /tmp/russian_trusted_root_ca.crt
+          curl --fail --silent --show-error --location --retry 2 --max-time 30 https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt -o /tmp/russian_trusted_sub_ca.crt
+          openssl x509 -in /tmp/russian_trusted_root_ca.crt -noout -subject -fingerprint -sha256
+          openssl x509 -in /tmp/russian_trusted_sub_ca.crt -noout -subject -issuer -fingerprint -sha256
+          openssl verify -CAfile /tmp/russian_trusted_root_ca.crt /tmp/russian_trusted_sub_ca.crt
+          { cat /tmp/russian_trusted_root_ca.crt; printf '\n'; cat /tmp/russian_trusted_sub_ca.crt; printf '\n'; } > /tmp/russian_trusted_chain.crt
+          openssl crl2pkcs7 -nocrl -certfile /tmp/russian_trusted_chain.crt | openssl pkcs7 -print_certs -noout
+          sudo install -m 0644 /tmp/russian_trusted_root_ca.crt /usr/local/share/ca-certificates/russian-trusted-root-ca.crt
+          sudo update-ca-certificates
+
+      - name: Diagnose DNS, IPv4, IPv6, curl and Node fetch
+        shell: bash
+        run: |
+          set +e
+          URL='https://iss.moex.com/iss/engines/futures/markets/forts/securities/IMOEXF/candles.json?iss.meta=off&interval=24&from=2026-01-01&till=2026-12-30'
+          echo '===== DNS ====='
+          getent ahosts iss.moex.com
+          echo "DNS_EXIT=$?"
+          echo '===== CURL IPv4 with retry ====='
+          curl -4 --silent --show-error --location --retry 2 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 35 --output /tmp/moex-v4.json --write-out 'V4_HTTP=%{http_code} V4_VERIFY=%{ssl_verify_result} V4_IP=%{remote_ip}\n' "$URL"
+          echo "CURL_V4_EXIT=$?"
+          if [ -s /tmp/moex-v4.json ]; then wc -c /tmp/moex-v4.json; head -c 180 /tmp/moex-v4.json; echo; fi
+          echo '===== CURL IPv6 ====='
+          curl -6 --silent --show-error --location --connect-timeout 8 --max-time 12 --output /tmp/moex-v6.json --write-out 'V6_HTTP=%{http_code} V6_VERIFY=%{ssl_verify_result} V6_IP=%{remote_ip}\n' "$URL"
+          echo "CURL_V6_EXIT=$?"
+          echo '===== NODE fetch with official root + intermediate bundle ====='
+          NODE_EXTRA_CA_CERTS=/tmp/russian_trusted_chain.crt MOEX_URL="$URL" node --input-type=module -e "
+            console.log('NODE_VERSION=' + process.version);
+            try {
+              const r = await fetch(process.env.MOEX_URL, {signal: AbortSignal.timeout(25000)});
+              const t = await r.text();
+              console.log('NODE_HTTP=' + r.status + ' NODE_BYTES=' + t.length);
+              console.log('NODE_PREVIEW=' + t.slice(0,180));
+            } catch(e) {
+              console.log('NODE_ERROR=' + e.name + ': ' + e.message);
+              console.log('NODE_CAUSE=' + (e.cause?.code || '') + ' ' + (e.cause?.message || ''));
+              process.exitCode=1;
+            }
+          "
+          echo "NODE_BUNDLE_EXIT=$?"
+          echo '===== NODE fetch with system CA enabled ====='
+          NODE_USE_SYSTEM_CA=1 NODE_EXTRA_CA_CERTS=/tmp/russian_trusted_root_ca.crt MOEX_URL="$URL" node --input-type=module -e "
+            try {
+              const r = await fetch(process.env.MOEX_URL, {signal: AbortSignal.timeout(25000)});
+              const t = await r.text();
+              console.log('NODE_SYSTEM_HTTP=' + r.status + ' NODE_SYSTEM_BYTES=' + t.length);
+            } catch(e) {
+              console.log('NODE_SYSTEM_ERROR=' + e.name + ': ' + e.message);
+              console.log('NODE_SYSTEM_CAUSE=' + (e.cause?.code || '') + ' ' + (e.cause?.message || ''));
+              process.exitCode=1;
+            }
+          "
+          echo "NODE_SYSTEM_EXIT=$?"
+          exit 0

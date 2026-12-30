@@ -1,0 +1,89 @@
+name: MOEX liquidation map V3.3 and official margin data
+on:
+  push:
+    branches: [feature/moex-margin-map-v3-3-interactive-map]
+    paths:
+      - 'public/moex-margin-map-v3/index.html'
+      - 'scripts/moex-liquidation-model*'
+      - 'scripts/moex-margin-collector*'
+      - 'scripts/moex-margin-map-v3-page.test.cjs'
+      - '.github/workflows/moex-liquidation-map-v3-3.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '15 7,11,15,19 * * 1-5'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'public/moex-margin-map-v3/index.html'
+      - 'scripts/moex-liquidation-model*'
+      - 'scripts/moex-margin-collector*'
+      - 'scripts/moex-margin-map-v3-page.test.cjs'
+      - '.github/workflows/moex-liquidation-map-v3-3.yml'
+permissions:
+  contents: read
+jobs:
+  test-and-refresh-margin:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        if: github.event_name != 'schedule'
+        with:
+          bun-version: 1.4.5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+        if: github.event_name != 'schedule'
+      - run: bun run build
+        if: github.event_name != 'schedule'
+      - run: node scripts/moex-liquidation-model.test.cjs
+        if: github.event_name != 'schedule'
+      - run: node scripts/moex-margin-collector.test.cjs
+        if: github.event_name != 'schedule'
+      - name: Prepare official MOEX certificate trust
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/moex-ca"
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o "$RUNNER_TEMP/moex-ca/root.crt"
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt -o "$RUNNER_TEMP/moex-ca/sub.crt"
+          openssl verify -CAfile "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"
+          : > "$RUNNER_TEMP/moex-ca/bundle.pem"
+          for cert in "$RUNNER_TEMP/moex-ca/root.crt" "$RUNNER_TEMP/moex-ca/sub.crt"; do
+            openssl x509 -in "$cert" -outform PEM >> "$RUNNER_TEMP/moex-ca/bundle.pem"
+            printf '\n' >> "$RUNNER_TEMP/moex-ca/bundle.pem"
+          done
+          echo "NODE_EXTRA_CA_CERTS=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
+          echo "MOEX_CURL_CA_BUNDLE=$RUNNER_TEMP/moex-ca/bundle.pem" >> "$GITHUB_ENV"
+      - run: node scripts/moex-margin-map-v3-page.test.cjs
+        if: github.event_name != 'schedule'
+      - uses: actions/setup-python@v5
+        if: github.event_name != 'schedule'
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.52.0
+        if: github.event_name != 'schedule'
+      - run: python -m playwright install --with-deps chromium webkit
+        if: github.event_name != 'schedule'
+      - run: python tests/moex-liquidation-map-v3-3-browser.py
+        if: github.event_name != 'schedule'
+      - name: Refresh official MOEX margin snapshot
+        run: node scripts/moex-margin-collector.cjs public/moex-margin-map-v3/margin.json
+      - name: Commit updated margin snapshot
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- public/moex-margin-map-v3/margin.json; then
+            echo "MOEX margin snapshot is unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/moex-margin-map-v3/margin.json
+          git commit -m "Refresh official MOEX futures margin rates"
+          git push origin HEAD:$GITHUB_REF_NAME

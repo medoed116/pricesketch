@@ -1,111 +1,79 @@
 'use strict';
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-
-const html = fs.readFileSync('public/moex-margin-map-v3/index.html', 'utf8');
-assert.match(html, /MOEX Liquidation Heatmap/);
-assert.match(html, /не вероятность ликвидации/);
-assert.match(html, /data\/oi-m5-v3-live\/oi-v3-live\.json/);
-assert.match(html, /id="heat"/);
-assert.match(html, /data-code="IMOEXF"/);
-assert.match(html, /data-code="CNYRUBF"/);
-assert.match(html, /data-code="USDRUBF"/);
-const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-assert.equal(scripts.length, 1, 'expected one inline script');
-const source = scripts[0][1];
-new vm.Script(source, { filename: 'moex-margin-map-v3-page.js' });
-
-const NOW = 1_798_543_200_000;
-class FixedDate extends Date { static now() { return NOW; } }
-class FakeElement {
-  constructor(id = '', dataset = {}) {
-    this.id=id; this.dataset=dataset; this.textContent=''; this.innerHTML='';
-    this.value=''; this.style={}; this.children=[]; this.listeners={};
-    this.classList={add:()=>{},remove:()=>{},toggle:()=>{}};
-  }
-  addEventListener(type, callback) { this.listeners[type]=callback; }
-  append(...items) { this.children.push(...items); }
-  replaceChildren(...items) { this.children=items; }
-  dispatch(type,event={}) {
-    assert.equal(typeof this.listeners[type],'function','expected event handler');
-    return this.listeners[type](event);
-  }
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const html=fs.readFileSync('public/moex-margin-map-v3/index.html','utf8');
+assert.match(html,/Liquidation Heatmap/);
+assert.ok(html.includes('margin.json'));
+assert.match(html,/CANDLES_ROOT/);
+assert.match(html,/data-code="IMOEXF"/);
+assert.match(html,/data-code="CNYRUBF"/);
+assert.match(html,/data-code="USDRUBF"/);
+assert.match(html,/FIFO/);
+assert.match(html,/Браузер не подключается к MOEX ISS напрямую/);
+const scriptStart=html.indexOf('<script>')+'<script>'.length;
+const scriptEnd=html.indexOf('</script>',scriptStart);
+assert.ok(scriptStart>=8&&scriptEnd>scriptStart);
+const scripts=[html.slice(scriptStart,scriptEnd)];
+new vm.Script(scripts[0],{filename:'moex-liquidation-map-v3-3.js'});
+assert.equal(scripts[0].includes('https://iss.moex.com'),false);
+const ids=['status','price','margin','move','history','heading','heat','below','above','cohort','side','period','zoom','foot'];
+class El{
+ constructor(id='',dataset={}){this.id=id;this.dataset=dataset;this.textContent='';this.innerHTML='';this.value='';this.listeners={};this.classList={toggle:()=>{}}}
+ addEventListener(k,fn){this.listeners[k]=fn}
+ dispatch(k){assert.equal(typeof this.listeners[k],'function');return this.listeners[k]()}
 }
-const ids=['status','reference','buffer','lastbar','session','chartTitle','heat','below','above',
-  'q-IMOEXF','q-CNYRUBF','q-USDRUBF'];
-const elements=Object.fromEntries(ids.map(id=>[id,new FakeElement(id)]));
-const buttons=['IMOEXF','CNYRUBF','USDRUBF'].map(code=>new FakeElement('button',{code}));
-const documentListeners={};
-const document={
-  visibilityState:'visible',
-  getElementById:id=>elements[id]||(elements[id]=new FakeElement(id)),
-  querySelectorAll:selector=>selector==='.instrument'?buttons:[],
-  addEventListener:(type,callback)=>{documentListeners[type]=callback;},
+const elements=Object.fromEntries(ids.map(id=>[id,new El(id)]));
+elements.cohort.value='all';elements.side.value='all';elements.period.value='365';elements.zoom.value='20';
+const buttons=['IMOEXF','CNYRUBF','USDRUBF'].map(code=>new El('button',{code}));
+const document={getElementById:id=>elements[id]||(elements[id]=new El(id)),querySelectorAll:s=>s==='.instrument'?buttons:[]};
+const margin={version:1,retrievedAt:new Date().toISOString(),instruments:{
+ IMOEXF:{buy:2172.15,sell:2173.34,asOf:'2026-12-29',concentrationLevel:1},
+ CNYRUBF:{buy:983.94,sell:984.47,asOf:'2026-12-29',concentrationLevel:1},
+ USDRUBF:{buy:12307.35,sell:12311.39,asOf:'2026-12-29',concentrationLevel:1}
+}};
+const calls=[];
+const fetchMock=async url=>{
+ calls.push(url);
+ if(url.includes('/margin.json'))return {ok:true,json:async()=>margin};
+ if(url.includes('/candles/')){
+  const code=['IMOEXF','CNYRUBF','USDRUBF'].find(x=>url.endsWith('/'+x+'.json'));
+  const base=code==='IMOEXF'?2170:code==='CNYRUBF'?12.3:82;
+  return {ok:true,json:async()=>({version:1,secId:code,fetchedAt:new Date().toISOString(),candles:[
+   {date:'2026-12-28',open:base,high:base+1,low:base-1,close:base,volume:100},
+   {date:'2026-12-29',open:base+1,high:base+2,low:base,close:base+1,volume:110}
+  ]})};
+ }
+ const code=['IMOEXF','CNYRUBF','USDRUBF'].find(x=>url.includes('/'+x+'/'));
+ if(!code)throw Error('Unexpected fetch '+url);
+ if(url.endsWith('/2025.json'))return {ok:true,json:async()=>({version:2,records:[]})};
+ const records=[
+  {date:'2026-12-28',secId:code,longFiz:100,shortFiz:100,longJur:50,shortJur:50,longTotal:150,shortTotal:150,openInterest:150,cohortsComplete:true,oiChangeLongFiz:0,oiChangeShortFiz:0,oiChangeLongJur:0,oiChangeShortJur:0},
+  {date:'2026-12-29',secId:code,longFiz:110,shortFiz:107,longJur:52,shortJur:55,longTotal:162,shortTotal:162,openInterest:162,cohortsComplete:true,oiChangeLongFiz:10,oiChangeShortFiz:5,oiChangeLongJur:2,oiChangeShortJur:3}
+ ];
+ return {ok:true,json:async()=>({version:2,records})};
 };
-function instrument(price,session='2026-12-29') {
-  return {session,referencePrice:price,lastClosedBar:'2026-12-29 12:20',
-    lastTrade:'2026-12-29 12:23:56',bars:12,scenarioOffsetPct:.2,
-    zones:{below:[{price:price*.998,distancePct:.2,relativeWeight:100}],
-      above:[{price:price*1.003,distancePct:.3,relativeWeight:65}]}};
-}
-function snapshot({checkedAt=new Date(NOW-5000).toISOString(),omit=null}={}) {
-  const instruments={IMOEXF:instrument(2170),CNYRUBF:instrument(12.306),USDRUBF:instrument(82.38)};
-  if(omit) delete instruments[omit];
-  return {version:1,method:'oi-m5-v3.1-live-scenario',status:'provisional',checkedAt,instruments};
-}
-const requests=[];
-let currentPayload=snapshot();
-const fetchMock=async(url,options)=>{
-  requests.push({url,options});
-  if(currentPayload instanceof Error) throw currentPayload;
-  return {ok:true,status:200,json:async()=>currentPayload};
-};
-let intervalCallback,intervalMs;
-const setIntervalMock=(callback,ms)=>{intervalCallback=callback;intervalMs=ms;return 1;};
-async function settle(){for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));}
+async function settle(){for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve))}
 async function main(){
-  vm.runInNewContext(source,{document,fetch:fetchMock,Date:FixedDate,setInterval:setIntervalMock});
-  await settle();
-  assert.equal(requests.length,1,'page fetches live snapshot on startup');
-  assert.match(requests[0].url,/oi-v3-live\.json\?t=1798543200000$/);
-  assert.equal(requests[0].options.cache,'no-store');
-  assert.match(elements.status.textContent,/Предварительные данные/);
-  assert.match(elements.reference.textContent,/2.?170/);
-  assert.match(elements.heat.innerHTML,/ОПОРНАЯ/);
-  assert.match(elements.heat.innerHTML,/2\s*170/);
-  assert.match(elements.below.innerHTML,/Удаление/);
-  assert.match(elements.above.innerHTML,/Удаление/);
-  assert.match(elements.chartTitle.textContent,/IMOEXF/);
-
-  await buttons[1].dispatch('click');
-  assert.equal(requests.length,1,'instrument selection does not refetch');
-  assert.match(elements.chartTitle.textContent,/CNYRUBF/);
-  assert.match(elements.reference.textContent,/12[,.]306/);
-
-  await buttons[2].dispatch('click');
-  assert.match(elements.chartTitle.textContent,/USDRUBF/);
-  assert.match(elements.reference.textContent,/82[,.]38/);
-
-  currentPayload=snapshot({checkedAt:new Date(NOW-26*60*1000).toISOString()});
-  await intervalCallback(); await settle();
-  assert.match(elements.status.innerHTML,/Снимок устарел/);
-
-  currentPayload=snapshot({omit:'USDRUBF'});
-  await intervalCallback(); await settle();
-  assert.match(elements.status.innerHTML,/Неполные данные USDRUBF/);
-
-  currentPayload=new Error('network unavailable');
-  await intervalCallback(); await settle();
-  assert.match(elements.status.innerHTML,/network unavailable/);
-
-  assert.equal(intervalMs,60000,'automatic refresh interval is 60 seconds');
-  const beforeHiddenTick=requests.length;
-  document.visibilityState='hidden'; intervalCallback(); await settle();
-  assert.equal(requests.length,beforeHiddenTick,'hidden page does not poll');
-  document.visibilityState='visible'; documentListeners.visibilitychange(); await settle();
-  assert.equal(requests.length,beforeHiddenTick+1,'returning to visible page refreshes');
-  assert.match(elements.status.innerHTML,/network unavailable/);
-  console.log('MOEX V3.1 heatmap runtime test passed: live fetch, cache bypass, render, instrument selection, periodic/visibility refresh, stale/incomplete rejection and network errors');
+ vm.runInNewContext(scripts[0],{document,fetch:fetchMock,Date});
+ await settle();
+ assert.match(elements.status.textContent,/MOEX/);
+ assert.match(elements.price.textContent,/2.?171/);
+ assert.match(elements.heat.innerHTML,/ТЕКУЩАЯ/);
+ assert.match(elements.below.innerHTML,/Физлица/);
+ assert.match(elements.below.innerHTML,/базовый остаток/);
+ assert.match(elements.above.innerHTML,/Физлица/);
+ assert.match(elements.heading.textContent,/IMOEXF/);
+ elements.zoom.value='5';elements.zoom.dispatch('change');
+ assert.match(elements.heat.innerHTML,/Нет уровней в выбранном ценовом диапазоне/);
+ elements.zoom.value='20';elements.zoom.dispatch('change');
+ assert(calls.some(x=>x.includes('/margin.json')));
+ assert(calls.some(x=>x.includes('/candles/IMOEXF.json')));
+ await buttons[1].dispatch('click');await settle();
+ assert.match(elements.heading.textContent,/CNYRUBF/);
+ await buttons[2].dispatch('click');await settle();
+ assert.match(elements.heading.textContent,/USDRUBF/);
+ assert.match(elements.margin.textContent,/12.?307/);
+ console.log('MOEX V3.3 page runtime tests passed');
 }
-main().catch(error=>{console.error(error);process.exitCode=1;});
+main().catch(e=>{console.error(e);process.exitCode=1});

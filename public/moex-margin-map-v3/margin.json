@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "source": "MOEX official perpetual-futures instrument cards",
+  "sourceUrlTemplate": "https://www.moex.com/ru/derivatives/perpetual-futures/{code}",
+  "retrievedAt": "2026-12-29T22:47:33.605Z",
+  "instruments": {
+    "IMOEXF": {
+      "buy": 2172.15,
+      "sell": 2173.34,
+      "asOf": "2026-12-29",
+      "concentrationLevel": 1
+    },
+    "CNYRUBF": {
+      "buy": 983.94,
+      "sell": 984.47,
+      "asOf": "2026-12-29",
+      "concentrationLevel": 1
+    },
+    "USDRUBF": {
+      "buy": 12307.35,
+      "sell": 12311.39,
+      "asOf": "2026-12-29",
+      "concentrationLevel": 1
+    }
+  }
+}
