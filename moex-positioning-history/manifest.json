@@ -4,13 +4,13 @@
   "source": "MOEX ISS statistics futures FORTS openpositions",
   "sourceUrlTemplate": "https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/{asset}.json",
   "granularity": "daily",
-  "checkedAt": "2026-12-29T22:51:19.283Z",
+  "checkedAt": "2026-12-31T01:07:59.228Z",
   "instruments": {
     "IMOEXF": {
       "firstDate": "2023-11-14",
-      "lastDate": "2026-12-29",
-      "tradingDates": 796,
-      "sourceRows": 1592,
+      "lastDate": "2026-12-30",
+      "tradingDates": 797,
+      "sourceRows": 1594,
       "incompleteCohortDates": [],
       "files": [
         {
@@ -30,17 +30,16 @@
         },
         {
           "path": "IMOEXF/2026.json",
-          "records": 252,
-          "bytes": 124828
+          "records": 253,
+          "bytes": 125324
         }
-      ],
-      "dailyMergedAt": "2026-12-29T22:51:19.283Z"
+      ]
     },
     "CNYRUBF": {
       "firstDate": "2022-04-21",
-      "lastDate": "2026-12-29",
-      "tradingDates": 1192,
-      "sourceRows": 2380,
+      "lastDate": "2026-12-30",
+      "tradingDates": 1193,
+      "sourceRows": 2382,
       "incompleteCohortDates": [
         "2022-04-21",
         "2022-04-22",
@@ -70,17 +69,16 @@
         },
         {
           "path": "CNYRUBF/2026.json",
-          "records": 252,
-          "bytes": 130488
+          "records": 253,
+          "bytes": 131004
         }
-      ],
-      "dailyMergedAt": "2026-12-29T22:51:19.283Z"
+      ]
     },
     "USDRUBF": {
       "firstDate": "2019-01-03",
-      "lastDate": "2026-12-29",
-      "tradingDates": 2009,
-      "sourceRows": 4018,
+      "lastDate": "2026-12-30",
+      "tradingDates": 2010,
+      "sourceRows": 4020,
       "incompleteCohortDates": [],
       "files": [
         {
@@ -120,12 +118,11 @@
         },
         {
           "path": "USDRUBF/2026.json",
-          "records": 252,
-          "bytes": 127184
+          "records": 253,
+          "bytes": 127686
         }
-      ],
-      "dailyMergedAt": "2026-12-29T22:51:19.283Z"
+      ]
     }
   },
-  "recordCount": 3997
+  "recordCount": 4000
 }
