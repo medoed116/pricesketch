@@ -1,7 +1,7 @@
 {
   "version": 1,
   "method": "moex-open-position-daily-history-v1",
-  "checkedAt": "2026-12-29T22:51:13.968Z",
+  "checkedAt": "2026-12-31T01:08:02.260Z",
   "source": "MOEX official open-position historical API",
   "granularity": "daily",
   "records": [
@@ -214,6 +214,90 @@
       "shortTotal": 4037906,
       "grossSides": 8075812,
       "openInterest": 4037906
+    },
+    {
+      "date": "2026-12-29",
+      "tradedAt": "2026-12-29",
+      "secId": "CNYRUBF",
+      "assetCode": "CNY",
+      "longFiz": 4999978,
+      "shortFiz": 463418,
+      "longJur": 14631923,
+      "shortJur": 19168483,
+      "longTotal": 19631901,
+      "shortTotal": 19631901,
+      "grossSides": 39263802,
+      "openInterest": 19631901
+    },
+    {
+      "date": "2026-12-29",
+      "tradedAt": "2026-12-29",
+      "secId": "IMOEXF",
+      "assetCode": "IMOEX",
+      "longFiz": 860086,
+      "shortFiz": 703600,
+      "longJur": 102704,
+      "shortJur": 259190,
+      "longTotal": 962790,
+      "shortTotal": 962790,
+      "grossSides": 1925580,
+      "openInterest": 962790
+    },
+    {
+      "date": "2026-12-29",
+      "tradedAt": "2026-12-29",
+      "secId": "USDRUBF",
+      "assetCode": "Si",
+      "longFiz": 1374551,
+      "shortFiz": 74762,
+      "longJur": 2663031,
+      "shortJur": 3962820,
+      "longTotal": 4037582,
+      "shortTotal": 4037582,
+      "grossSides": 8075164,
+      "openInterest": 4037582
+    },
+    {
+      "date": "2026-12-30",
+      "tradedAt": "2026-12-30",
+      "secId": "CNYRUBF",
+      "assetCode": "CNY",
+      "longFiz": 4820928,
+      "shortFiz": 412637,
+      "longJur": 15937209,
+      "shortJur": 20345500,
+      "longTotal": 20758137,
+      "shortTotal": 20758137,
+      "grossSides": 41516274,
+      "openInterest": 20758137
+    },
+    {
+      "date": "2026-12-30",
+      "tradedAt": "2026-12-30",
+      "secId": "IMOEXF",
+      "assetCode": "IMOEX",
+      "longFiz": 841518,
+      "shortFiz": 671402,
+      "longJur": 115229,
+      "shortJur": 285345,
+      "longTotal": 956747,
+      "shortTotal": 956747,
+      "grossSides": 1913494,
+      "openInterest": 956747
+    },
+    {
+      "date": "2026-12-30",
+      "tradedAt": "2026-12-30",
+      "secId": "USDRUBF",
+      "assetCode": "Si",
+      "longFiz": 1291277,
+      "shortFiz": 56081,
+      "longJur": 2754609,
+      "shortJur": 3989805,
+      "longTotal": 4045886,
+      "shortTotal": 4045886,
+      "grossSides": 8091772,
+      "openInterest": 4045886
     }
   ]
 }
